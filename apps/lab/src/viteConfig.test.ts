@@ -29,3 +29,35 @@ it("allows credentialed dev and preview proxies while requiring explicit opt-in 
   vi.stubEnv("VITE_STUDIO_BUS", "true");
   expect(build().define?.__R2_USE_BUS__).toBe("true");
 });
+
+it("only enables Claude in the explicit local Flow modes and never serializes keys", () => {
+  vi.stubEnv("STUDIO_BUS_READ_TOKEN", "private-monitor");
+  vi.stubEnv("ANTHROPIC_API_KEY", "private-prompt-key");
+  vi.stubEnv("GEMINI_API_KEY", "private-render-key");
+  vi.stubEnv("R2_FLOW_MODEL", undefined);
+  vi.stubEnv("R2_FLOW_RENDER", undefined);
+  const capabilities = (mode: string, command: "build" | "serve" = "serve", isPreview = false) => {
+    const result = config({ mode, command, isPreview });
+    expect(JSON.stringify(result)).not.toContain("private-");
+    return JSON.parse(result.define?.__R2_FLOW__ as string);
+  };
+  const disabled = { writer: null, render: false };
+  for (const mode of ["development", "studio", "production", "test"]) {
+    expect(capabilities(mode)).toEqual(disabled);
+  }
+  expect(config({ command: "serve", mode: "flow" }).server?.proxy).toBeUndefined();
+  expect(config({ command: "serve", mode: "t3-flow" }).server?.proxy?.["/api/"]).toBeDefined();
+  for (const mode of ["flow", "t3-flow"]) {
+    expect(capabilities(mode)).toEqual({ writer: "haiku", render: false });
+    expect(capabilities(mode, "build")).toEqual(disabled);
+    expect(capabilities(mode, "serve", true)).toEqual(disabled);
+  }
+  vi.stubEnv("R2_FLOW_MODEL", "sonnet");
+  vi.stubEnv("R2_FLOW_RENDER", "1");
+  expect(capabilities("flow")).toEqual({ writer: "sonnet", render: true });
+  expect(capabilities("studio")).toEqual(disabled);
+  vi.stubEnv("GEMINI_API_KEY", undefined);
+  expect(() => capabilities("flow")).toThrow("GEMINI_API_KEY");
+  vi.stubEnv("R2_FLOW_MODEL", "unknown");
+  expect(() => capabilities("flow")).toThrow("R2_FLOW_MODEL");
+});

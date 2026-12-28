@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 const interactive = process.argv.includes("--t3");
+const flow = process.argv.includes("--flow");
 const generate = () => randomBytes(32).toString("hex");
 const combined = process.env.STUDIO_BUS_TOKEN?.trim();
 const requestedRead = process.env.STUDIO_BUS_READ_TOKEN?.trim() || combined;
@@ -64,6 +65,10 @@ const busEnv = {
   STUDIO_BUS_ORIGINS: process.env.STUDIO_BUS_ORIGINS || localOrigins.join(","),
 };
 const labEnv = { ...busEnv };
+for (const key of ["ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) {
+  delete busEnv[key];
+  if (!flow) delete labEnv[key];
+}
 // The lab needs a scoped proxy credential only. Never give Vite a T3 token,
 // a webhook secret or (for live observation) a write credential.
 for (const key of Object.keys(labEnv)) {
@@ -79,5 +84,5 @@ const args = ["--import", "tsx", "src/cli.ts"];
 if (interactive) args.push("--t3");
 const bus = run("../packages/studio-bus/", args, busEnv, true);
 bus.once("message", (message) => {
-  if (!stopping && message === "listening") run("../apps/lab/", [vite], labEnv);
+  if (!stopping && message === "listening") run("../apps/lab/", flow ? [vite, "--mode", "t3-flow"] : [vite], labEnv);
 });

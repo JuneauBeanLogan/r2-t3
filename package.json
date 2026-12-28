@@ -11,8 +11,10 @@
   },
   "scripts": {
     "studio": "pnpm --filter @r2-t3/lab exec vite --mode studio",
+    "studio:flow": "pnpm --filter @r2-t3/lab exec vite --mode flow",
     "dev": "node scripts/dev.mjs",
     "dev:t3": "node scripts/dev.mjs --t3",
+    "dev:t3:flow": "node scripts/dev.mjs --t3 --flow",
     "build": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" build",
     "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" typecheck && pnpm --filter @r2-t3/studio-bus exec tsc -p ../../examples/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json",
     "test": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" test",
