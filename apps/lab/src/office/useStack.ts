@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { place, readStack, type Pin } from "./stack.ts";
-import { blank } from "../flow/draft.ts";
+import { useDirector } from "../flow/useDirector.ts";
 
 const STORAGE = "r2-t3:my-stack";
 
@@ -19,7 +19,12 @@ export function useStack(active: boolean, demo: boolean) {
   const [slot, setSlot] = useState<number | null>(null);
   const [temporary, setTemporary] = useState(false);
   const [directing, setDirecting] = useState(false);
-  const [draft, setDraft] = useState(blank);
+  const director = useDirector(active && slot !== null && directing);
+
+  function resume() {
+    setSlot(Math.max(0, pins.indexOf("flow")));
+    setDirecting(true);
+  }
 
   useLayoutEffect(() => {
     if (!active) {
@@ -27,10 +32,11 @@ export function useStack(active: boolean, demo: boolean) {
       return;
     }
     // A direct link works even if the shelf has since been rearranged.
-    const sync = () => {
-      if (location.hash === "#flow") {
-        setSlot(Math.max(0, pins.indexOf("flow")));
-        setDirecting(true);
+    const sync = (event?: HashChangeEvent) => {
+      if (location.hash === "#flow") resume();
+      else if (event?.oldURL.endsWith("#flow")) {
+        setSlot(null);
+        setDirecting(false);
       }
     };
     sync();
@@ -45,11 +51,14 @@ export function useStack(active: boolean, demo: boolean) {
   }
 
   // Talk can offer its unsent text to the director. The actual provider
-  // request is always a separate gesture inside the projector.
+  // request is always a separate gesture inside the projector. A new
+  // idea never replaces a draft still being written or waiting for review.
   function develop(idea: string) {
-    setDraft((current) => ({ ...current, brief: { ...current.brief, idea }, reviewing: false }));
-    setSlot(Math.max(0, pins.indexOf("flow")));
-    setDirecting(true);
+    const { draft } = director;
+    if (!director.ticket && !director.pending) {
+      director.update({ ...draft, brief: { ...draft.brief, idea }, reviewing: false });
+    }
+    resume();
   }
 
   function equip(index: number, pin: Pin) {
@@ -62,7 +71,7 @@ export function useStack(active: boolean, demo: boolean) {
       setTemporary(true);
     }
   }
-  return { pins, slot, open, close: () => open(null), equip, temporary, directing, draft, setDraft, develop };
+  return { pins, slot, open, close: () => open(null), equip, temporary, directing, director, develop, resume };
 }
 
 export type PersonalStack = ReturnType<typeof useStack>;

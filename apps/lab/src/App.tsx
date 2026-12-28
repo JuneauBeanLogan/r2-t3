@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { BotId } from "./bots.ts";
+import { FlowTicket } from "./flow/Ticket.tsx";
+import type { Ticket } from "./flow/useDirector.ts";
 import { Activity, Threads } from "./office/Live.tsx";
 import { Office, ThreadOffice } from "./office/Office.tsx";
 import { sampleMonitor } from "./office/sample.ts";
@@ -73,7 +75,7 @@ function Monitor({ lab }: { lab: Lab }) {
   // Keep both monitor panels mounted so search, expanded rows and
   // scroll position survive a trip to the office.
   return (
-    <Shell lab={lab} {...nav}>
+    <Shell lab={lab} {...nav} ticket={stack.director.ticket} resume={stack.resume}>
       {{
         office: <ThreadOffice lab={lab} stack={stack} active={nav.tab === "office"} follow={follow} onRelease={clear} onThreads={() => nav.select("threads")} />,
         activity: <Activity lab={lab} onFollow={watch} />,
@@ -104,7 +106,8 @@ function Simulator({ lab }: { lab: Lab }) {
   }, [nav.tab, heard, clear]);
 
   return (
-    <Shell lab={lab} {...nav} previewing={!!follow} unread={nav.tab !== "talk" && heard > read}>
+    <Shell lab={lab} {...nav} ticket={stack.director.ticket} resume={stack.resume}
+      previewing={!!follow} unread={nav.tab !== "talk" && heard > read}>
       {{
         office: (
           <>
@@ -139,6 +142,7 @@ function Simulator({ lab }: { lab: Lab }) {
             active={nav.tab === "talk"}
             writing={writing}
             onSent={() => setWriting(false)}
+            resumeFlow={!!stack.director.ticket}
             onDevelop={sample ? (idea) => {
               stack.develop(idea);
               nav.select("office");
@@ -171,12 +175,14 @@ interface ShellProps {
   tab: Tab;
   select: (next: Tab) => void;
   tabs: readonly Tab[];
+  ticket: Ticket | null;
+  resume: () => void;
   unread?: boolean;
   previewing?: boolean;
   children: Partial<Record<Tab, ReactNode>>;
 }
 
-function Shell({ lab, tab, select, tabs, unread, previewing, children }: ShellProps) {
+function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, children }: ShellProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => {
     const color = tab === "office" ? "#10212d" : "#f6f5f3";
@@ -194,7 +200,10 @@ function Shell({ lab, tab, select, tabs, unread, previewing, children }: ShellPr
 
   return (
     <main className="app" data-tab={tab}>
-      <Brand />
+      <div className="identity">
+        <Brand />
+        <FlowTicket state={ticket} onOpen={() => { resume(); select("office"); }} />
+      </div>
       <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
       <div className="tabs" role="tablist" aria-label="R2-T3" onKeyDown={onTabKey}>
         {tabs.map((id, index) => (

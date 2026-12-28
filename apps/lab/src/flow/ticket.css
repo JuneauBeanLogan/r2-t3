@@ -1,0 +1,56 @@
+.identity {
+  grid-area: brand;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  container-type: inline-size;
+  gap: 12px;
+  min-height: 58px;
+}
+.flow-ticket {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 132px;
+  gap: 8px;
+  text-align: left;
+  padding: 2px 9px;
+  border: 1px solid #967858;
+  background: #203446;
+  color: #ffe7b0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.15;
+  border-radius: 13px;
+}
+.flow-ticket .equipment { width: 38px; }
+.flow-ticket small { display: block; font-size: 12px; font-weight: 450; }
+.flow-ticket[data-ticket=ready] { color: #0e3535; background: #9bf1d7; border-color: #498577; }
+.flow-ticket[data-ticket=attention] { color: #432538; background: #ffc988; }
+.tool-shelf [data-ticket] .film-bulb { stroke: #fff6bb; stroke-width: 5; }
+.tool-shelf [data-ticket=ready] .equipment { filter: drop-shadow(0 0 5px #93ffdc); }
+.tool-shelf [data-ticket=ready] bdi { color: #bcffec; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-ticket=writing] .film-reel, [data-ticket=framing] .film-reel { animation: projector-spin 2s linear infinite; }
+  .flow-ticket { animation: issue-ticket .28s var(--ease); }
+  [data-ticket=ready] .equipment { animation: lift-ticket .48s var(--ease); }
+}
+@keyframes issue-ticket { from { opacity: .6; transform: translateY(6px); } }
+@keyframes lift-ticket { 42% { transform: translateY(-3px) rotate(-10deg); } }
+
+/* Headers share space with tabs in landscape and on tablets. */
+@media (max-height: 539px) and (orientation: landscape) {
+  .app[data-tab=office] .identity { min-height: 52px; gap: 6px; }
+}
+@container (max-width: 329px) {
+  .flow-ticket { flex-direction: column; padding: 2px; gap: 0; width: 64px; font-size: 12px; }
+  .flow-ticket .equipment { width: 30px; }
+  .flow-ticket small { display: none; }
+}
+@container (max-width: 251px) {
+  .identity:has(.flow-ticket) .brand { margin-block: 0; }
+}
+@container (max-width: 189px) {
+  .identity:has(.flow-ticket) .brand span { display: none; }
+  .flow-ticket { width: 56px; }
+}

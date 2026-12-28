@@ -47,7 +47,8 @@ export function ToolShelf({ stack, plan, scale, lit }: { stack: PersonalStack; p
           {stack.pins.map((pin, index) => {
             const tool = toolFor(pin);
             return (
-              <button type="button" key={index} data-machine={tool?.machine} data-lit={lit === index || undefined} aria-haspopup="dialog"
+              <button type="button" key={index} data-machine={tool?.machine} data-lit={lit === index || undefined}
+                data-ticket={pin === "flow" ? stack.director.ticket ?? undefined : undefined} aria-haspopup="dialog"
                 aria-label={tool?.name ?? "Add a tool to slot " + (index + 1)} onClick={() => stack.open(index, true)}>
                 {tool ? <><Equipment machine={tool.machine} /><bdi>{tool.short ?? tool.name}</bdi></>
                   : <span aria-hidden="true">+</span>}
@@ -119,7 +120,7 @@ function Editor({ pin, pins, onChoose, onCancel }: {
 export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) {
   if (!stack.directing) return <StackSettings stack={stack} show={show} />;
   const slot = stack.slot!;
-  return <FlowDirector draft={stack.draft} setDraft={stack.setDraft}
+  return <FlowDirector director={stack.director}
     close={stack.close} settings={() => stack.open(slot)}
     play={show?.available ? () => {
       show.start("film", stack.pins[slot] === "flow" ? slot : undefined);
@@ -194,7 +195,7 @@ function StackSettings({ stack, show }: { stack: PersonalStack; show?: Show }) {
               </div>
               {pin === "flow" ? (
                 <button type="button" className="tool-play" onClick={() => stack.open(slot, true)}>
-                  <span>Shape a video prompt<small>{stack.draft.result ? "Return to your draft" : "Open the director"}</small></span>
+                  <span>Shape a video prompt<small>{stack.director.ticket || stack.director.draft.result ? "Return to your draft" : "Open the director"}</small></span>
                 </button>
               ) : show && (
                 <button type="button" className="tool-play" onClick={() => watch(machine.scene)} disabled={!show.available}>

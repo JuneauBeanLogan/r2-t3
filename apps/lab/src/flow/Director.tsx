@@ -1,8 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Equipment } from "../office/Equipment.tsx";
-import { isBrief, WRITERS, type Writer } from "./brief.ts";
-import { direct, render, describeError } from "./client.ts";
-import type { Draft } from "./draft.ts";
+import { isBrief, WRITERS } from "./brief.ts";
+import type { DirectorState } from "./useDirector.ts";
 import { AtWork } from "./Frames.tsx";
 import { Idea } from "./Idea.tsx";
 import { localDraft } from "./local.ts";
@@ -10,89 +9,30 @@ import { Review } from "./Review.tsx";
 import "./director.css";
 
 interface Props {
-  draft: Draft;
-  setDraft: (value: Draft) => void;
+  director: DirectorState;
   close: () => void;
   settings: () => void;
   play?: () => void;
   queued: boolean;
 }
 
-export function FlowDirector({ draft, setDraft, close, settings, play, queued }: Props) {
+export function FlowDirector({ director, close, settings, play, queued }: Props) {
   const title = useId();
   const modal = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const request = useRef<AbortController | null>(null);
-  const [pending, setPending] = useState<Writer | "render" | null>(null);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
+  const { draft, pending, note, error, update, run, stop } = director;
   const { result, brief, reviewing } = draft;
 
   useLayoutEffect(() => {
     const dialog = modal.current!;
     dialog.showModal();
-    return () => {
-      request.current?.abort();
-      dialog.close();
-    };
+    return () => dialog.close();
   }, []);
 
   useLayoutEffect(() => {
     modal.current!.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
   }, [pending, reviewing]);
-
-  function update(next: Draft) {
-    setError("");
-    setDraft(next);
-  }
-
-  async function run(operation: Writer | "render") {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    // The phone can lose the connection mid-shot. The server's own timeout
-    // may never make it through a stalled gateway.
-    const deadline = window.setTimeout(() => {
-      if (request.current !== controller || controller.signal.aborted) return;
-      controller.abort();
-      request.current = null;
-      setPending(null);
-      setError(operation === "render"
-        ? "No clip came back in time. Check Google billing before retrying."
-        : "The director took too long. Your idea is still here.");
-    }, operation === "render" ? 195_000 : operation === "qwen" ? 90_000 : 45_000);
-    setError("");
-    setNote("");
-    setPending(operation);
-    try {
-      if (operation === "render") {
-        if (!result) return;
-        // Closing the panel aborts the transfer, but cannot undo billing.
-        setDraft({ ...draft, result: { ...result, renderUnconfirmed: true } });
-        const clip = await render(result.text.trim(), result.source.aspect, controller.signal);
-        if (!controller.signal.aborted) update({ ...draft, result: { ...result, clip, renderUnconfirmed: false } });
-      } else {
-        const text = await direct(brief, operation, controller.signal, setNote);
-        if (!controller.signal.aborted) update({ ...draft, reviewing: true, result: { text, source: brief, writer: operation } });
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) setError(describeError(error) + (operation === "render" ? " Check Google billing before retrying." : ""));
-    } finally {
-      window.clearTimeout(deadline);
-      if (!controller.signal.aborted) {
-        request.current = null;
-        setPending(null);
-      }
-    }
-  }
-
-  function stop() {
-    request.current?.abort();
-    request.current = null;
-    setPending(null);
-    setError(pending === "render" ? "Stopped waiting. Google may still finish and charge for this clip." : "Stopped. Your idea is still here.");
-  }
 
   return (
     <dialog ref={modal} className="flow" aria-labelledby={title} onCancel={close}
@@ -107,7 +47,16 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
             {result?.clip ? "Your clip is ready." : "Your prompt is ready."}
           </span>}
           {!pending && <button type="button" className="flow-link" onClick={settings}>My stack</button>}
-          <button type="button" className="icon-button" aria-label="Close Flow" onClick={close}>×</button>
+          {pending && pending !== "render" ? (
+            <button type="button" className="flow-link flow-minimize" aria-label="Minimize Flow" onClick={close}>
+              Minimize
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+            </button>
+          ) : (
+            <button type="button" className="icon-button" aria-label="Close Flow" onClick={close}>×</button>
+          )}
         </header>
         {error && <p className="flow-error" role="alert">{error}</p>}
         {reviewing && result?.renderUnconfirmed && !pending && !error &&
@@ -121,7 +70,8 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
               <small>{note ? "Camera" : "Your idea"}</small>
               <p dir="auto">{note || brief.idea}</p>
             </div>}
-            {pending === "render" && <small>Stopping here may still incur a charge.</small>}
+            <small>{pending === "render" ? "Stopping here may still incur a charge."
+              : "The projector keeps working when minimized."}</small>
             <button type="button" className="flow-link" onClick={stop}>Stop waiting</button>
           </div>
         ) : reviewing && result ? (

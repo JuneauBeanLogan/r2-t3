@@ -43,6 +43,7 @@
 }
 .flow .icon-button { color: #dbeaf0; font-size: 24px; }
 .flow .flow-link { color: var(--mint); font-size: 14px; }
+.flow-minimize { display: flex; align-items: center; gap: 5px; }
 .flow :focus-visible { outline: 2px solid #ffda8d; outline-offset: 2px; }
 .flow :disabled { opacity: .52; }
 .flow-idea, .flow-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 15px; }
@@ -163,7 +164,8 @@
 .flow-clip a { margin: 8px 0 5px; }
 .flow-wait { text-align: center; padding: 16px 0 0; }
 .flow-wait > p { font-size: 17px; color: #fffaec; margin: 12px 0 4px; }
-.flow-wait button { display: block; margin: 14px auto 0; }
+.flow-wait > small { display: block; margin-top: 12px; color: var(--pale); }
+.flow-wait button { display: block; margin: 4px auto 0; }
 .flow-note {
   margin: 14px auto 0;
   text-align: left;
@@ -189,9 +191,10 @@
     column-gap: 15px;
     align-items: center;
   }
-  .flow-wait .flow-workshop { grid-row: 1 / 4; }
+  .flow-wait .flow-workshop { grid-row: 1 / 5; }
   .flow-wait > p { margin-top: 0; font-size: 15px; }
   .flow-note { margin-top: 4px; width: 100%; }
+  .flow-wait > small { margin-top: 6px; font-size: 12px; }
   .flow-wait button { margin-top: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {

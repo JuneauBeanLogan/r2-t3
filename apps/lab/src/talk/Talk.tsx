@@ -31,9 +31,10 @@ const FOLD_MS = 340;
 
 type Visit = (bot: BotId | null, orders?: Assignment[]) => void;
 
-export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop }: {
+export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop, resumeFlow }: {
   active: boolean; lab: Lab; conversation: Conversation; onVisit: Visit; writing: boolean; onSent: () => void;
   onDevelop?: (idea: string) => void;
+  resumeFlow?: boolean;
 }) {
   const { about, setAbout, send } = conversation;
   const draft = useDraft(active);
@@ -137,7 +138,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
       )}
       {onDevelop && film && <button type="button" className="offer-flow" aria-haspopup="dialog"
         onClick={() => { field.current?.blur(); onDevelop(idea); }}>
-        <Equipment machine="projector" />Shape a video prompt in Flow
+        <Equipment machine="projector" />{resumeFlow ? "Return to current Flow draft" : "Shape a video prompt in Flow"}
       </button>}
       <Composer canSend={canSend} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
