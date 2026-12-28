@@ -13,3 +13,5 @@ coverage
 .r2-t3
 *.log
 .pnpm-store
+/test-results/
+/playwright-report/

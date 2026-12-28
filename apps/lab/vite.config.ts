@@ -44,19 +44,20 @@ function localServer(port: number) {
     port,
     strictPort: true,
     cors: false as const,
-    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.r2-t3/**"] },
+    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.r2-t3/**", "**/*.jsonl", "**/*.jsonl.*"] },
     proxy: read ? { "/api/": api } : undefined,
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
   define: {
-    __R2_USE_BUS__: JSON.stringify(Boolean(read) || process.env.VITE_STUDIO_BUS === "true"),
+    // A developer's shell credentials must not change a static deployment.
+    __R2_USE_BUS__: JSON.stringify((command === "serve" && !!read) || process.env.VITE_STUDIO_BUS === "true"),
   },
   resolve: {
     alias: { "@r2-t3/shared": fileURLToPath(new URL("./src/shared.ts", import.meta.url)) },
   },
   server: localServer(labPort),
   preview: localServer(4173),
-});
+}));

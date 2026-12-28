@@ -2,7 +2,7 @@
   "name": "r2-t3",
   "version": "0.1.0",
   "private": true,
-  "description": "R2-T3: standalone multi-agent Studio Bus, Living Lab, and thumb-first computer controls on top of T3 Code",
+  "description": "R2-T3: One Step Closer to JARVIS. A read-only T3 Code monitor and a local team simulator.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.33.4",
@@ -13,9 +13,15 @@
     "dev": "node scripts/dev.mjs",
     "dev:t3": "node scripts/dev.mjs --t3",
     "build": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" build",
-    "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" typecheck && pnpm --filter @r2-t3/studio-bus exec tsc -p ../../examples/tsconfig.json --noEmit",
-    "test": "pnpm -r --filter \"./packages/*\" test",
+    "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" typecheck && pnpm --filter @r2-t3/studio-bus exec tsc -p ../../examples/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json",
+    "test": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" test",
+    "test:e2e": "playwright test",
     "start": "pnpm --filter @r2-t3/studio-bus start",
     "doctor": "pnpm --filter @r2-t3/studio-bus run doctor"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }
