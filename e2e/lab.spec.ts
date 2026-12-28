@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { Server } from "node:http";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { StudioBus } from "../packages/studio-bus/src/bus.ts";
 import { startServer } from "../packages/studio-bus/src/server.ts";
 import { Simulator } from "../packages/studio-bus/src/simulator.ts";
@@ -55,6 +55,19 @@ function threads() {
   }, "test")[0]!);
 }
 
+const approval = {
+  type: "thread.needs_input", id: "private-open", threadId: "private-id-0",
+  kind: "approval", requestId: "private-approval", occurredAt: "2026-12-26T19:01:00Z",
+} as const;
+
+function trackWrites(page: Page) {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) writes.push(request.url());
+  });
+  return writes;
+}
+
 test("an empty T3 workspace distinguishes a successful first sync from an outage", async ({ page }) => {
   const bus = new StudioBus({ mode: "t3-degraded" });
   await serve(bus);
@@ -65,6 +78,9 @@ test("an empty T3 workspace distinguishes a successful first sync from an outage
   bus.setMode("t3-live");
   await expect(page.getByRole("heading", { name: "Connected to T3 Code" })).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("tab", { name: "The Office" }).tap();
+  await expect(page.getByText("No threads yet. Start one in T3 Code.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Bots" })).toHaveCount(0);
   for (const [width, height] of [[320, 568], [1280, 780]] as const) {
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
@@ -72,43 +88,106 @@ test("an empty T3 workspace distinguishes a successful first sync from an outage
   }
 });
 
-test("read-only activity and thread search follow the same waiting agent", async ({ page }) => {
+test("read-only activity and filtered threads retain their place across tabs", async ({ page }) => {
   const bus = new StudioBus({ mode: "t3-live" });
   const rows = threads();
   bus.reconcileThreads(rows);
   await serve(bus);
-  const writes: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST") writes.push(request.url());
-  });
+  const writes = trackWrites(page);
   await page.goto("/");
   await expect(page.getByText("T3 · Read only", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Needs attention 1" })).toBeVisible();
-  const request = {
-    type: "thread.needs_input", id: "private-open", threadId: "private-id-0",
-    kind: "approval", requestId: "private-approval", occurredAt: "2026-12-26T19:01:00Z",
-  } as const;
-  bus.publishBatch(mapMilestone(request, request.occurredAt, { environmentId: "test" }));
-  await expect(page.getByRole("heading", { name: "Needs attention 2" })).toBeVisible();
-  await expect(page.getByText("Awaiting approval")).toBeVisible();
+  const activity = page.getByRole("tabpanel", { name: "Activity" });
+  await expect(activity.getByRole("heading", { name: "Needs attention 1" })).toBeVisible();
+  bus.publishBatch(mapMilestone(approval, undefined, { environmentId: "test" }));
+  await expect(activity.getByRole("heading", { name: "Needs attention 2" })).toBeVisible();
+  const card = activity.locator("details").filter({ hasText: "Awaiting approval" });
+  await expect(card.locator("summary")).toContainText(rows[0]!.payload.name!);
+  await card.locator("summary").tap();
+  const history = card.getByRole("list", { name: "Recent events" });
+  await expect(history).toContainText("Thread needs approval");
   await expect(page.getByRole("button", { name: /Approve|Deny|Pause|Nudge|Send/ })).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Threads" }).click();
-  await expect(page.getByRole("button", { name: /Show more/ })).toBeVisible();
-  await page.getByRole("button", { name: /Show more/ }).click();
-  await expect(page.locator("summary")).toHaveCount(32);
-  await page.getByRole("searchbox").fill("Anthropic");
-  await page.getByRole("checkbox").check();
-  await expect(page.locator("summary")).toHaveCount(1);
-  await page.locator("summary").click();
-  await expect(page.getByText("Review the request in T3 Code.", { exact: true })).toBeVisible();
+  const list = page.getByRole("tabpanel", { name: "Threads" });
+  await page.getByRole("tab", { name: "Threads" }).tap();
+  const entries = list.locator("summary");
+  await expect(entries).toHaveCount(30);
+  await list.getByRole("button", { name: /Show more/ }).tap();
+  await expect(entries).toHaveCount(32);
+  const search = list.getByRole("searchbox");
+  await search.fill("Anthropic");
+  await search.press("Enter");
+  await expect(search).not.toBeFocused();
+  await list.getByRole("checkbox").check();
+  await expect(list.getByRole("heading")).toContainText("1 of 32");
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText(rows[0]!.payload.name!);
+  await entries.tap();
+  const context = list.getByText("Review the request in T3 Code.", { exact: true });
+  await expect(context).toBeVisible();
+  await page.getByRole("tab", { name: "The Office" }).tap();
+  await page.getByRole("button", { name: "Threads", exact: true }).tap();
+  await expect(search).toHaveValue("Anthropic");
+  await expect(list.getByRole("checkbox")).toBeChecked();
+  await expect(context).toBeVisible();
+  await page.getByRole("tab", { name: "Activity" }).tap();
+  await expect(history).toBeVisible();
+  await page.getByRole("tab", { name: "Threads" }).tap();
   await expect(page.locator("body")).not.toContainText(/private-id|Private thread|private-approval/);
 
   bus.publishBatch(mapMilestone({
-    ...request, id: "private-close", type: "thread.input_resolved", resolution: "resolved",
+    ...approval, id: "private-close", type: "thread.input_resolved", resolution: "resolved",
     occurredAt: "2026-12-26T19:02:00Z",
   }, undefined, { environmentId: "test" }));
-  await expect(page.getByText("No matching threads or workflows.")).toBeVisible();
+  await expect(list.getByText("No matching threads or workflows.")).toBeVisible();
+  await expect(list.getByRole("heading")).toContainText("0 of 32");
+  await list.getByRole("button", { name: "Clear filters" }).tap();
+  await expect(search).toHaveValue("");
+  await expect(list.getByRole("checkbox")).not.toBeChecked();
+  await expect(entries).toHaveCount(30);
+  expect(writes).toEqual([]);
+});
+
+test("the four-seat T3 office follows a selected thread, never a replacement in its seat", async ({ page }) => {
+  const bus = new StudioBus({ mode: "t3-live" });
+  const rows = threads();
+  const name = rows[0]!.payload.name!;
+  bus.reconcileThreads(rows);
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#office");
+  const office = page.getByRole("tabpanel", { name: "The Office" });
+  const roster = office.getByRole("group", { name: "Bots" }).getByRole("button");
+  await expect(office.getByText("Showing 4 of 32. Requests come first.")).toBeVisible();
+  await expect(roster).toHaveCount(4);
+  await expect(roster.first()).toHaveAccessibleName(rows[1]!.payload.name!);
+  await office.getByRole("button", { name: `${name}: Running` }).tap();
+  const detail = page.getByRole("dialog", { name });
+  await expect(detail.getByText("Running", { exact: true })).toBeVisible();
+
+  // A new request promotes the inspected thread ahead of the blocked one.
+  bus.publishBatch(mapMilestone(approval, undefined, { environmentId: "test" }));
+  await expect(detail.getByText("Needs approval", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button")).toHaveCount(1);
+  await expect(detail.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(detail.getByRole("textbox")).toHaveCount(0);
+  bus.setMode("t3-degraded");
+  await expect(detail.getByText(/Updates interrupted/)).toBeVisible();
+  bus.setMode("t3-live");
+  await expect(detail.getByText("Review and respond in T3 Code.")).toBeVisible();
+  await detail.getByRole("button", { name: "Close" }).tap();
+  await expect(roster.first()).toHaveAccessibleName(name);
+
+  await roster.first().tap();
+  await expect(detail).toBeVisible();
+  bus.reconcileThreads(rows.slice(1));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(roster).toHaveCount(4);
+  await expect(office).not.toContainText(name);
+  // Restoring the thread must not reopen an inspector that has already closed.
+  bus.reconcileThreads(rows);
+  await expect(page.getByText("Showing 4 of 32. Requests come first.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(office).not.toContainText(/private-id|Private thread|private-approval/);
   expect(writes).toEqual([]);
 });
 
@@ -118,17 +197,22 @@ test("degradation and a dropped stream preserve the last live snapshot until rec
   bus.reconcileThreads([first!]);
   await serve(bus);
   await page.goto("/#threads");
+  const list = page.getByRole("tabpanel", { name: "Threads" });
   await expect(page.getByText("T3 · Read only", { exact: true })).toBeVisible();
+  await list.locator("summary").tap();
   bus.setMode("t3-degraded");
   await expect(page.getByText("T3 · Stale", { exact: true })).toBeVisible();
-  await expect(page.getByText(/may be out of date/)).toBeVisible();
+  await expect(list.getByText(/may be out of date/)).toBeVisible();
   await closeServer();
   await expect(page.getByText("Reconnecting", { exact: true })).toBeVisible();
-  await expect(page.getByText(first!.payload.name!)).toBeVisible();
+  await expect(list.getByText(first!.payload.name!)).toBeVisible();
   await expect(page.getByRole("tab", { name: "Talk to R2-T3" })).toHaveCount(0);
+  bus.publishBatch(mapMilestone(approval, undefined, { environmentId: "test" }));
   bus.setMode("t3-live");
   await serve(bus);
   await expect(page.getByText("T3 · Read only", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(list.locator("details[open]")).toContainText("Awaiting approval");
+  await expect(list.getByText("Review the request in T3 Code.", { exact: true })).toBeVisible();
 });
 
 test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", async ({ page }) => {
@@ -139,6 +223,12 @@ test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", as
   await serve(bus);
   await page.goto("/");
   await expect(page.getByText("Simulator", { exact: true })).toBeVisible();
+  const office = page.getByRole("tab", { name: "The Office" });
+  const talk = page.getByRole("tab", { name: "Talk to R2-T3" });
+  await expect(office).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await office.press("ArrowRight");
+  await expect(talk).toBeFocused();
   const draft = page.getByRole("textbox");
   const example = "Dot, plan the next release";
   await page.getByRole("button", { name: example }).tap();
@@ -146,8 +236,7 @@ test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", as
   await expect(draft).toBeFocused();
   expect(bus.store.messages.some((entry) => entry.from === "operator")).toBe(false);
   await draft.fill("");
-  await page.getByRole("tab", { name: "Talk to R2-T3" }).press("ArrowRight");
-  const office = page.getByRole("tab", { name: "The Office" });
+  await talk.press("ArrowLeft");
   await expect(office).toBeFocused();
   const dot = page.getByRole("group", { name: "Bots" }).getByRole("button", { name: "Dot" });
   await dot.tap();

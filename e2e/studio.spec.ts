@@ -1,0 +1,145 @@
+import { expect, test, type Page } from "@playwright/test";
+
+test.use({ baseURL: "http://127.0.0.1:4194" });
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const tab = (page: Page, name: RegExp) => page.getByRole("tab", { name });
+const actor = (page: Page, name: string) => page.getByRole("group", { name: "Bots" }).getByRole("button", { name });
+
+async function send(page: Page, prompt: string) {
+  const input = page.getByRole("textbox", { name: "Message R2-T3" });
+  await input.fill(prompt);
+  await button(page, "Send").tap();
+  await expect(input).not.toBeFocused();
+}
+
+test("a first run has a moving lead and an accessible inspector even while paused", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await expect(tab(page, /Office/)).toHaveAttribute("aria-selected", "true");
+  await expect(button(page, "Local simulator")).toBeVisible();
+  await button(page, "Pet the studio cat").tap();
+  await expect(button(page, "The studio cat is purring")).toBeVisible();
+  await button(page, "Switch to daylight").tap();
+  await button(page, "Run").tap();
+  await expect(page.locator(".room")).toHaveAttribute("data-project", "rocket");
+  await expect(page.locator(".walker[data-lead]")).toHaveAttribute("data-bot", "dot");
+  await expect(page.locator(".miniature .project-sketch")).toBeVisible();
+  await button(page, "Pause scene").tap();
+  await actor(page, "Dot").tap();
+  const close = button(page, "Close");
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.tap();
+  await tab(page, /Talk/).tap();
+  await tab(page, /Office/).tap();
+  await expect(button(page, "Switch to northern lights")).toBeVisible();
+  await button(page, "Resume scene").tap();
+  await expect(page.locator(".walker[data-lead]")).toHaveAttribute("data-bot", "muse", { timeout: 7000 });
+  await expect(page.locator(".walker[data-lead]")).toHaveAttribute("data-zone", "table");
+  await expect(page.locator(".in-use")).toHaveAttribute("data-tool", "brush");
+  await button(page, "End scene").tap();
+  await expect(page.locator("[data-keepsake]")).toHaveCount(0);
+  await expect(button(page, "Run")).toBeVisible();
+});
+
+test("the clock stops offstage and resumes the same step, even in reduced motion", async ({ page }) => {
+  const origin = new Date("2026-01-02T10:00:00Z");
+  await page.clock.install({ time: origin });
+  await page.clock.pauseAt(new Date(origin.getTime() + 2000));
+  await page.goto("/#office");
+  const room = page.locator(".room");
+  await page.getByRole("combobox").selectOption("garden");
+  await button(page, "Run").tap();
+  await expect(room).toHaveAttribute("data-step", "0");
+  expect(await room.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.clock.fastForward(3000);
+  await tab(page, /Talk/).tap();
+  await page.clock.fastForward(20_000);
+  await tab(page, /Office/).tap();
+  await expect(room).toHaveAttribute("data-step", "0");
+  await page.clock.fastForward(1450);
+  await expect(room).toHaveAttribute("data-step", "1");
+  await button(page, "Pause scene").tap();
+  await page.clock.fastForward(8000);
+  await expect(room).toHaveAttribute("data-step", "1");
+  await button(page, "Resume scene").tap();
+  for (const next of ["2", "3", "4"]) {
+    await page.clock.fastForward(4400);
+    await expect(room).toHaveAttribute("data-step", next);
+  }
+  await expect(page.locator(".miniature .bloom")).toHaveCount(3);
+  await page.clock.fastForward(4900);
+  await expect(page.locator('[data-keepsake="garden"]')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-keepsake="garden"]')).toBeVisible();
+});
+
+test("custom prompts can queue, replay without resending, and share a scene with the menu", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" || new URL(request.url()).pathname.startsWith("/api/")) calls.push(request.url());
+  });
+  await page.goto("/");
+  await page.getByRole("combobox").selectOption("write");
+  await expect(page.getByRole("textbox")).toBeFocused();
+  await expect(page.getByText(/Other tasks take flight/)).toBeVisible();
+  await send(page, "Dot, make a birthday card");
+  const watch = page.getByRole("button", { name: "Watch in The Office" });
+  await expect(watch).toHaveCount(1);
+  await send(page, "Dot, plan a wedding");
+  await expect(watch).toHaveCount(2);
+  await watch.first().tap();
+  await expect(page.locator(".run-caption")).toContainText("1 queued");
+  const lead = page.locator(".bubble[data-featured=true]");
+  await expect(lead).toContainText(/birthday card/i);
+  await button(page, "Next scene").tap();
+  await expect(lead).toContainText(/wedding/i);
+  await button(page, "End scene").tap();
+  await tab(page, /Talk/).tap();
+  await watch.first().tap();
+  await expect(lead).toContainText(/birthday card/i);
+  await button(page, "End scene").tap();
+  await tab(page, /Talk/).tap();
+  await expect(page.locator(".message.you")).toHaveCount(2);
+  await send(page, "Launch a tiny rocket");
+  await expect(watch).toHaveCount(3);
+  await watch.last().tap();
+  await expect(page.locator(".room")).toHaveAttribute("data-project", "rocket");
+  await expect(page.locator(".walker[data-crew=true]")).toHaveCount(4);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/birthday|wedding/i);
+  expect(calls).toEqual([]);
+});
+
+test("the phone preview keeps sample threads separate from the local studio", async ({ page }) => {
+  await page.goto("/#threads");
+  const view = page.getByRole("tabpanel", { name: "Threads" });
+  await expect(view.getByText("Sample data · Read only")).toBeVisible();
+  await expect(button(page, "T3 preview")).toBeVisible();
+  await view.getByRole("searchbox").fill("iPhone");
+  await expect(view.getByRole("heading", { name: /1 of 6/ })).toBeVisible();
+  await tab(page, /Talk/).tap();
+  await page.getByRole("textbox").fill("Dot, design a surprise");
+  await page.goBack();
+  await expect(view.getByRole("searchbox")).toHaveValue("iPhone");
+  await expect(view).not.toContainText("surprise");
+  await page.goForward();
+  await expect(page.getByRole("textbox")).toHaveValue("Dot, design a surprise");
+});
+
+test("the studio fits small phones, rotation and tablet layouts", async ({ page }) => {
+  await page.goto("/");
+  for (const [width, height] of [[320,568],[375,667],[568,320],[844,390],[768,1024],[1366,768]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.locator(".floor").evaluate((element) => {
+      const rect = element.querySelector(".room")!.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return rect.width > 240 && rect.bottom <= box.bottom + 1 && rect.right <= box.right + 1 &&
+        element.scrollHeight <= element.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth;
+    }), { message: `Room must fit ${width} × ${height}` }).toBe(true);
+    await expect(button(page, "Run")).toBeInViewport({ ratio: .98 });
+    const undersized = await page.locator("button:visible,select:visible").evaluateAll((items) =>
+      items.filter((node) => node.clientWidth + 2 < 44 || node.clientHeight + 2 < 44).map((node) => node.outerHTML.slice(0, 100)));
+    expect(undersized, `${width} × ${height}`).toEqual([]);
+  }
+});

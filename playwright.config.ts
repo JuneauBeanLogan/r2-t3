@@ -5,7 +5,7 @@ const baseURL = "http://127.0.0.1:4193";
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
-  timeout: 20_000,
+  timeout: 35_000,
   use: {
     baseURL,
     viewport: { width: 390, height: 844 },
@@ -14,7 +14,7 @@ export default defineConfig({
     reducedMotion: "reduce",
     trace: "retain-on-failure",
   },
-  webServer: {
+  webServer: [{
     command: "pnpm --filter @r2-t3/lab dev",
     url: baseURL,
     env: {
@@ -24,5 +24,16 @@ export default defineConfig({
       STUDIO_BUS_READ_TOKEN: "e2e-read",
       STUDIO_BUS_WRITE_TOKEN: "e2e-write",
     },
-  },
+  }, {
+    // Build into a private test directory. A running preview or developer's
+    // chosen VITE_STUDIO_BUS setting must not affect these phone tests.
+    command: "pnpm --filter @r2-t3/lab exec vite build --outDir .vite/phone && pnpm --filter @r2-t3/lab exec vite preview --outDir .vite/phone --port 4194",
+    url: "http://127.0.0.1:4194",
+    env: {
+      STUDIO_BUS_READ_TOKEN: "",
+      STUDIO_BUS_WRITE_TOKEN: "",
+      STUDIO_BUS_TOKEN: "",
+      VITE_STUDIO_BUS: "false",
+    },
+  }],
 });
