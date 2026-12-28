@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Equipment } from "./Equipment.tsx";
+import { FlowDirector } from "../flow/Director.tsx";
 import { LABEL_LIMIT, MACHINES, TOOLS, toolFor, toolLabel, type Machine, type Pin, type Stack, type ToolId } from "./stack.ts";
 import { PROJECTS, type Project } from "./projects.ts";
 import type { PersonalStack } from "./useStack.ts";
@@ -47,7 +48,7 @@ export function ToolShelf({ stack, plan, scale, lit }: { stack: PersonalStack; p
             const tool = toolFor(pin);
             return (
               <button type="button" key={index} data-machine={tool?.machine} data-lit={lit === index || undefined} aria-haspopup="dialog"
-                aria-label={tool?.name ?? "Add a tool to slot " + (index + 1)} onClick={() => stack.open(index)}>
+                aria-label={tool?.name ?? "Add a tool to slot " + (index + 1)} onClick={() => stack.open(index, true)}>
                 {tool ? <><Equipment machine={tool.machine} /><bdi>{tool.short ?? tool.name}</bdi></>
                   : <span aria-hidden="true">+</span>}
               </button>
@@ -116,6 +117,17 @@ function Editor({ pin, pins, onChoose, onCancel }: {
 }
 
 export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) {
+  if (!stack.directing) return <StackSettings stack={stack} show={show} />;
+  const slot = stack.slot!;
+  return <FlowDirector draft={stack.draft} setDraft={stack.setDraft}
+    close={stack.close} settings={() => stack.open(slot)}
+    play={show?.available ? () => {
+      show.start("film", stack.pins[slot] === "flow" ? slot : undefined);
+      stack.close();
+    } : undefined} queued={!!show?.run} />;
+}
+
+function StackSettings({ stack, show }: { stack: PersonalStack; show?: Show }) {
   const slot = stack.slot!;
   const dialog = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLHeadingElement>(null);
@@ -180,7 +192,11 @@ export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) 
                   </a>
                 )}
               </div>
-              {show && (
+              {pin === "flow" ? (
+                <button type="button" className="tool-play" onClick={() => stack.open(slot, true)}>
+                  <span>Shape a video prompt<small>{stack.draft.result ? "Return to your draft" : "Open the director"}</small></span>
+                </button>
+              ) : show && (
                 <button type="button" className="tool-play" onClick={() => watch(machine.scene)} disabled={!show.available}>
                   <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 2v16l14-8Z" /></svg>
                   <span>{PROJECTS[machine.scene]}<small>{show.available ? (show.run ? "Queue local scene" : "Play local scene") : "Resume a bot first"}</small></span>

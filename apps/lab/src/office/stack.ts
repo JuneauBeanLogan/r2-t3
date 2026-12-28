@@ -1,4 +1,5 @@
 import type { Project, Run } from "./projects.ts";
+import { FLOW_URL } from "../flow/brief.ts";
 
 // Equipment is a personal display preference, separate from model selection,
 // MCP capabilities and T3 thread state. Only built-in tools can have links.
@@ -23,7 +24,7 @@ export type Tool = {
 };
 
 export const TOOLS = {
-  flow: { name: "Google Flow", short: "Flow", machine: "projector", href: "https://labs.google/fx/tools/flow" },
+  flow: { name: "Google Flow", short: "Flow", machine: "projector", href: FLOW_URL },
   github: { name: "GitHub", machine: "press", href: "https://github.com/" },
   figma: { name: "Figma", machine: "easel", href: "https://www.figma.com/" },
   linear: { name: "Linear", machine: "notebook", href: "https://linear.app/" },

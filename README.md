@@ -14,7 +14,7 @@ pnpm install --frozen-lockfile
 pnpm studio
 ```
 
-1. Open [The Office](http://127.0.0.1:5173/#office). Tap the **Flow** projector and choose **Make a short film**. Watch the crew cast the studio cat. After the screening, tap the miniature on the table to replay it.
+1. Open [The Office](http://127.0.0.1:5173/#office). Tap the **Flow** projector, then **Try an idea**. Pick **Paper** and **Shape my prompt**. You can edit every word. Choose **Watch the office short** from the idea screen for a separate, hand-illustrated film starring the studio cat.
 2. Try **My stack**. Tap a slot and choose **Change tool**. Pick a tool from the catalog or **Name my own** and choose an illustration. Choosing an existing tool swaps its position. **Remove** clears a slot.
 3. Use the prompt picker and **Run** to launch a rocket, grow a garden or paint the northern lights. Tap any character to inspect their work. Switching away pauses the scene. Reduced motion keeps the steps and captions.
 4. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Assignments outside the illustrated projects become paper planes.
@@ -22,7 +22,19 @@ pnpm studio
 
 The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance, your shelf and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
 
-The shelf is a set of three personal shortcuts. Only **Open ↗** visits a tool’s site, without sending your prompt. Placing equipment or playing a local scene never signs in, invokes an API or checks a subscription. The demo starts with GitHub, Figma and Google Flow. A fresh T3 monitor starts with an empty shelf.
+The shelf holds three personal shortcuts. Placing equipment or playing a local scene never signs in, invokes an API or checks a subscription. The demo starts with GitHub, Figma and Google Flow. A fresh T3 monitor starts with an empty shelf.
+
+### Turn a rough idea into a Flow prompt
+
+Open [the projector](http://127.0.0.1:5173/#flow). Think of it as a director with a little instruction card. You give it an idea, a look and a frame. It suggests what the camera sees first, how the scene moves and where the shot ends.
+
+The **built-in guide** runs in your browser. It uses English scene rules and leaves unfamiliar input alone. You can edit the prompt, go back to your idea and return to the previous draft. Closing the panel keeps your draft in memory until reload.
+
+**Copy & open Flow** copies the edited text and opens [Google Flow](https://flow.google.com/). Choose a project, switch to video, paste, check the format and tap **Generate**. [Flow controls the generation](https://support.google.com/flow/answer/16353334?hl=en) and may use credits. R2-T3 has no verified way to prefill or submit a consumer Flow project.
+
+For a model-written draft, make an Anthropic API key available to the local server as `ANTHROPIC_API_KEY` and run `pnpm studio:flow`. Use `pnpm dev:t3:flow` to put the same projector beside the read-only monitor. Each **Shape with Haiku** tap sends one new request to Anthropic and may incur API charges. Set `R2_FLOW_MODEL=sonnet` to choose Sonnet. The model receives only the scene and choices, with no T3 data, past messages or tools.
+
+Optional **Render here with Gemini** creates a separate MP4 using [Google’s Omni API](https://aistudio.google.com/docs/omni). It requires `R2_FLOW_RENDER=1` and `GEMINI_API_KEY` in a Flow mode, plus approval for each clip. [Gemini API billing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) is separate from your Flow account. Save your clip before refreshing. Read the [security notes](./SECURITY.md#flow-director) before connecting paid services.
 
 ## Connect to T3 Code
 

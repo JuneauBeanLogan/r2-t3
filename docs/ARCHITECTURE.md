@@ -31,6 +31,14 @@ To add a model line, update `MODEL_LINE_FAMILY` in the shared contract and brows
 
 To add a piece of equipment, map a catalog name to a drawing and a local scene in `stack.ts`. Add a drawing to [Equipment](../apps/lab/src/office/Equipment.tsx) when needed. Office preferences stay out of the bus and its journal.
 
+### From equipment to an action
+
+The projector is the first tool that takes a [typed brief](../apps/lab/src/flow/brief.ts). A named shortcut that shares the projector drawing has no such capability. The browser owns the draft and the choice of writer. It can use the [local guide](../apps/lab/src/flow/local.ts) or, in a connected session, make one same-origin POST to the [director](../apps/lab/server/director.ts). The director has no dependency on thread state, MCP, the bus or the shelf.
+
+The [Claude writer](../apps/lab/server/claude.ts) pairs a versioned instruction with a single JSON brief and checks the structured reply. The user reviews the text. From there, copying opens a fixed external destination. Generating a video is a separate [Gemini operation](../apps/lab/server/omni.ts) with its own key and explicit approval. Neither step starts automatically when a draft is ready. Closing the panel aborts a pending request. Only bounded, validated results or short error categories cross back to the client.
+
+Keep new actions similarly narrow. Define their inputs and output first. Give the user a chance to inspect what leaves the app. Keep effects such as posting, purchasing or rendering behind their own visible controls. A tool on a shelf never implies authorization.
+
 ## Following T3
 
 `pnpm dev:t3` uses `T3_MCP_URL` or asks `t3 mcp url --json`. Without `T3_MCP_TOKEN` it starts OAuth. Choose **Read only**. Use HTTPS outside loopback. `T3_ENVIRONMENT_ID` scopes local references and defaults to a hash of the endpoint. It never selects a linked T3 environment.

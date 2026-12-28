@@ -2,9 +2,9 @@
 
 ## Unreleased
 
+- The Flow projector turns rough ideas into editable video prompts. Choose a free built-in guide or connect Claude. Hand off by clipboard, or explicitly approve a separately billed Gemini API render.
 - Added recognized model labels and search, including Gemini, without storing provider instance names.
 - Added a personal equipment shelf, a short film starring the studio cat and replayable workshop keepsakes.
-
 - Fixed startup on T3 Code 0.1.18 with Workflows disabled. R2-T3 discovers pollable events and lists threads in the selected environment.
 - Added `pnpm dev:t3` for temporary read-only access, plus a separate journal and cursor file for each environment.
 - Added Activity, Threads and The Office to the read-only monitor. Pin a thread to follow its status. The monitor keeps its last snapshot during an outage and warns when event history is incomplete.

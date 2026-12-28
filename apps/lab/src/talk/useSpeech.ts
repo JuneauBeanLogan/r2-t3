@@ -48,7 +48,11 @@ export function useSpeech(onHeard: (text: string) => void): Speech {
     return () => window.clearTimeout(timer);
   }, [problem]);
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => {
+    const recognition = active.current;
+    active.current = null;
+    recognition?.abort();
+  }, []);
 
   const stop = useCallback(() => {
     const recognition = active.current;

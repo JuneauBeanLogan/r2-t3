@@ -68,6 +68,23 @@ function trackWrites(page: Page) {
   return writes;
 }
 
+test("the Flow link opens over the read-only office without creating a T3 conversation", async ({ page }) => {
+  const bus = new StudioBus({ mode: "t3-live" });
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#flow");
+  const dialog = page.getByRole("dialog", { name: "Google Flow" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /office short/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Try an idea" }).tap();
+  await dialog.getByRole("button", { name: "Shape my prompt" }).tap();
+  await expect(dialog.getByRole("textbox")).toHaveValue(/orange cat/);
+  await dialog.getByRole("button", { name: "Close Flow" }).tap();
+  await expect(page.getByRole("tab", { name: /Office/ })).toHaveAttribute("aria-selected", "true");
+  expect(writes).toEqual([]);
+  expect(bus.snapshot().messages).toHaveLength(0);
+});
+
 test("an empty T3 workspace distinguishes a successful first sync from an outage", async ({ page }) => {
   const bus = new StudioBus({ mode: "t3-degraded" });
   await serve(bus);

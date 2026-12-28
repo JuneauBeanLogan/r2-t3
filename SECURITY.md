@@ -18,6 +18,13 @@ The bus listens at `127.0.0.1:8787` by default. The dev launcher restricts both 
 - An optional T3 [webhook receiver](./docs/STUDIO_BUS_PROTOCOL.md#signed-t3-webhooks) authenticates the raw body, message ID and timestamp with `T3_WEBHOOK_SECRET`. Use a dedicated secret that matches the subscribing MCP client’s `delivery.secret`. R2-T3 creates no webhook subscriptions.
 - The simulator has its own journal. Its controls cannot operate a T3 thread. Browser dictation is optional and may send audio to the speech service used by your browser.
 
+## Flow director
+
+- The standard launchers, static builds and previews have no paid provider routes. The two explicit Flow modes run a separate HTTP handler on the lab’s IPv4 loopback server. Keep the server private. Its exact Host and Origin checks help protect against requests from other websites. Other software on your machine can still make requests and incur charges.
+- Export provider keys only in the launcher’s shell. Never use a `VITE_` prefix, paste keys into the app or check them into source control. Use workspace-scoped keys, spending limits and a trusted machine. The T3 adapter and Studio Bus have no role in these requests.
+- The built-in guide works without an API. Browser dictation can use a remote speech service. Drafting with Claude sends the idea, style and aspect ratio to Anthropic. A confirmed Gemini render sends the reviewed prompt and frame settings to Google. Provider terms, retention and billing apply. Requests have no automatic retries. Stopping a request cannot reverse a provider charge.
+- **Copy & open Flow** puts your edited prompt on the system clipboard. It opens a fixed URL in a separate tab. Pasting the prompt shares it with Google. The lab keeps draft text and rendered video in page memory and excludes them from shelf storage, the journal and URLs.
+
 ## Local data
 
 The default bus journal lives under `packages/studio-bus/.r2-t3/`. Keep the journal and cursor files private. On POSIX systems new files use mode 0600. Stable opaque references allow observations to be matched across restarts. They still reveal timing, status and relationships. The bus records custom producer data and simulator messages, so never include secrets in them.

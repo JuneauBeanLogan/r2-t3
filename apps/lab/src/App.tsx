@@ -39,7 +39,8 @@ export function App() {
 }
 
 function useTabs(tabs: readonly Tab[], initial: Tab) {
-  const current = () => tabs.find((item) => window.location.hash === "#" + item) ?? initial;
+  const current = (): Tab => window.location.hash === "#flow" ? "office" :
+    tabs.find((item) => window.location.hash === "#" + item) ?? initial;
   const [tab, setTab] = useState(current);
   useEffect(() => {
     const sync = () => setTab(current());

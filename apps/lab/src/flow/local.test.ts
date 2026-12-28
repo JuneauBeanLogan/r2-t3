@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { PROMPT_LIMIT, type Aspect, type Style } from "./brief.ts";
+import { localDraft } from "./local.ts";
+
+function draft(idea: string, style: Style = "auto", aspect: Aspect = "9:16") {
+  return localDraft({ idea, style, aspect });
+}
+
+const sailing = "um, like, a little orange cat sailing under the northern lights";
+
+describe("on-device Flow guide", () => {
+  it("turns a spoken idea into one framed action with a visible ending", () => {
+    const prompt = draft(sailing);
+    expect(prompt).toMatch(/^Open on a little orange cat sailing under the northern lights\./);
+    expect(prompt).toMatch(/six-second shot in 9:16.*water level.*ear flicks.*bow parts its reflection/);
+    expect(prompt).toMatch(/Water taps/);
+    expect(prompt).not.toMatch(/music|score|soundtrack|dialogue|voiceover/i);
+    expect(prompt.split(/\s+/).length).toBeLessThanOrEqual(90);
+    expect(draft(sailing, "auto", "16:9")).toMatch(/16:9.*Track alongside/);
+  });
+
+  it.each([
+    ["cinematic", "deep shadows"],
+    ["miniature", "painted wood"],
+    ["paper", "hand-cut paper"],
+    ["natural", "available light"],
+  ] as const)("applies the %s treatment to the same subject", (style, detail) => {
+    const prompt = draft("Hey Flow, could you make me a short video of two foxes in snow?", style);
+    expect(prompt).toContain("two foxes in snow.");
+    expect(prompt).toContain(detail);
+    expect(prompt).not.toMatch(/Hey Flow|could you/);
+  });
+
+  it("keeps dialogue and lettering exact and ignores scene cues inside quotes", () => {
+    const idea = 'A woman says “Um, like, a little boat?” Her sign reads "NO RAIN".';
+    const prompt = draft(idea);
+    expect(prompt.startsWith(idea)).toBe(true);
+    expect(prompt).not.toMatch(/water level|hull|drops meet|patter/);
+    expect(draft("Like a bird, the dancer lifts her arms.")).toMatch(/^Like a bird/);
+  });
+
+  it("honors camera, audio, duration and exclusions in the idea", () => {
+    const idea = "8s locked camera on a boat at night. Only distant bells. No subtitles.";
+    const prompt = draft(idea, "natural");
+    expect(prompt.startsWith(idea)).toBe(true);
+    expect(prompt).not.toMatch(/six-second|water level|taps softly|music/i);
+    expect(draft("A cup of coffee without steam.")).not.toMatch(/curl of steam|steam to rise/);
+    expect(draft("A porcelain bowl without wood or brush marks.", "miniature")).not.toMatch(/painted wood|the brush marks/);
+    expect(draft("A robot, no flowers or rain.")).not.toMatch(/leaf|patter/);
+    expect(draft("A sailboat on a lake. Silent for ten seconds.")).not.toMatch(/six-second|taps softly/i);
+  });
+
+  it("chooses the workbench for a model being built and the launch pad for liftoff", () => {
+    expect(draft("Um, I want a video of two agents making a rocket in a workshop."))
+      .toMatch(/^Open on two agents.*brass task lamp/);
+    expect(draft("A little rocket launching into the sky.")).toContain("ignition");
+    expect(draft("Hesitation")).toContain("photograph");
+  });
+
+  it.each(["Un renard sans chapeau. Pancarte « Salut ! »", "Um gato laranja no mar.", "Un robot en la playa.", "夜空を見上げる猫。"])(
+    "keeps unfamiliar speech in its original language", (idea) => expect(draft(idea)).toBe(idea),
+  );
+
+  it("budgets whole additions around the original idea, including a final exclusion", () => {
+    const idea = "A boat. ".padEnd(PROMPT_LIMIT - 11, "x") + " No people.";
+    expect(idea).toHaveLength(PROMPT_LIMIT);
+    expect(draft(idea, "paper")).toBe(idea);
+    const shorter = idea.slice(0, -90) + " No people.";
+    const prompt = draft(shorter, "paper");
+    expect(prompt.startsWith(shorter)).toBe(true);
+    expect(prompt.length).toBeLessThanOrEqual(PROMPT_LIMIT);
+    expect(prompt.endsWith(".")).toBe(true);
+  });
+});

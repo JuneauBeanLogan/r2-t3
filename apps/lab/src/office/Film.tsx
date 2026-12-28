@@ -5,7 +5,7 @@ import "./film.css";
 
 // An illustrated film cell. The same artwork lives on a strip on the table,
 // on the screen, and in the souvenir. Only the projected copy moves.
-function NightSail({ captain, playing }: { captain: boolean; playing?: boolean }) {
+export function NightSail({ captain, playing }: { captain: boolean; playing?: boolean }) {
   const sky = useId();
   return (
     <svg width="160" height="86" viewBox="0 0 160 86" overflow="hidden" aria-hidden="true">

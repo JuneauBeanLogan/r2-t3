@@ -207,8 +207,9 @@ test("a personal stack survives reload and follows a sample without connecting t
   const rail = page.getByRole("group", { name: "Office equipment" });
   const dialog = page.getByRole("dialog", { name: "My stack" });
   await rail.getByRole("button", { name: "Google Flow" }).tap();
+  await page.getByRole("dialog", { name: "Google Flow" }).getByRole("button", { name: "My stack" }).tap();
   const link = dialog.getByRole("link", { name: /Open Google Flow/ });
-  await expect(link).toHaveAttribute("href", "https://labs.google/fx/tools/flow");
+  await expect(link).toHaveAttribute("href", "https://flow.google.com/");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await button(page, "Change tool").tap();
   await button(page, "Name my own").tap();
@@ -242,7 +243,7 @@ test("the projector rolls a local screening and the clock stops while arranging 
   await page.goto("/");
   const room = page.locator(".room");
   await button(page, "Google Flow").tap();
-  await page.getByRole("button", { name: /Make a short film/ }).tap();
+  await page.getByRole("button", { name: /Watch the office short/ }).tap();
   await expect(room).toHaveAttribute("data-project", "film");
   await page.clock.fastForward(3100);
   await button(page, "My stack").tap();
