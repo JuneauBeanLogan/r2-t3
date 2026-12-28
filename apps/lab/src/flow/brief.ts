@@ -14,7 +14,12 @@ export interface FlowBrief {
   style: Style;
 }
 
-export type Writer = "haiku" | "sonnet";
+export type ClaudeWriter = "haiku" | "sonnet";
+export type Writer = ClaudeWriter | "qwen";
+export const WRITERS: Record<Writer, string> = { haiku: "Haiku", sonnet: "Sonnet", qwen: "Qwen" };
+export function fullName(writer: Writer) {
+  return writer === "qwen" ? WRITERS.qwen : "Claude " + WRITERS[writer];
+}
 export interface Director {
   writer: Writer | null;
   render: boolean;
@@ -22,6 +27,9 @@ export interface Director {
 
 export const IDEA_LIMIT = 2400;
 export const PROMPT_LIMIT = 2400;
+// The workspace writer adds to an intact idea. Leave room for its two
+// sentences plus the timing, frame and look. A longer idea can use the guide.
+export const WORKSPACE_IDEA_LIMIT = PROMPT_LIMIT - 600;
 export const FLOW_URL = "https://flow.google.com/";
 
 export function isAspect(aspect: unknown): aspect is Aspect {

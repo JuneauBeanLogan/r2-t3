@@ -1,4 +1,5 @@
 import { FLOW_URL, PROMPT_LIMIT, type Aspect, type FlowBrief, type Writer } from "./brief.ts";
+import { lines } from "./lines.ts";
 
 const messages = {
   denied: "Check the provider key and access on this computer.",
@@ -13,8 +14,12 @@ const messages = {
 
 async function send(action: "prompt" | "render", input: object, signal: AbortSignal, writer?: Writer) {
   const response = await fetch("/r2-flow/" + action, {
-    method: "POST", body: JSON.stringify(input), credentials: "omit", redirect: "error", signal,
-    headers: { "Content-Type": "application/json", "X-R2-Flow": "1", ...(writer && { "X-R2-Writer": writer }) },
+    method: "POST", body: JSON.stringify(input), redirect: "error", signal,
+    // The private preview gateway authenticates its own page and API alike.
+    // Local, paid writers and rendering never need browser credentials.
+    credentials: writer === "qwen" ? "same-origin" : "omit",
+    headers: { "Content-Type": "application/json", "X-R2-Flow": "1", ...(writer && { "X-R2-Writer": writer }),
+      ...(writer === "qwen" && { Accept: "application/x-ndjson" }) },
   });
   if (response.ok) return response;
   const problem = await response.json().catch(() => null) as { error?: unknown } | null;
@@ -27,9 +32,19 @@ export function describeError(error: unknown) {
     ? messages[error.message as keyof typeof messages] : messages.provider;
 }
 
-export async function direct(brief: FlowBrief, writer: Writer, signal: AbortSignal): Promise<string> {
+export async function direct(brief: FlowBrief, writer: Writer, signal: AbortSignal, camera: (text: string) => void): Promise<string> {
   const response = await send("prompt", brief, signal, writer);
-  const result: unknown = await response.json();
+  let result: unknown;
+  if (response.headers.get("content-type")?.split(";")[0] === "application/x-ndjson" && response.body) {
+    for await (const line of lines(response.body, 32 * 1024)) {
+      signal.throwIfAborted();
+      const item: unknown = JSON.parse(line);
+      if (!item || typeof item !== "object") throw new Error("provider");
+      if ("error" in item && typeof item.error === "string") throw new Error(item.error);
+      if ("camera" in item && typeof item.camera === "string") camera(item.camera);
+      else result = item;
+    }
+  } else result = await response.json();
   if (!result || typeof result !== "object" || !("prompt" in result) || typeof result.prompt !== "string" ||
       !result.prompt.trim() || result.prompt.length > PROMPT_LIMIT) throw new Error("provider");
   return result.prompt.trim();

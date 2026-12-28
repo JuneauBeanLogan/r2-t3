@@ -73,6 +73,47 @@ describe("Flow director capabilities", () => {
 });
 
 describe("Flow director over loopback HTTP", () => {
+  it("streams one complete camera direction and ends with a draft or a safe failure", async () => {
+    const provider = vi.fn<typeof fetch>();
+    let fail = false;
+    const post = await serve(provider, {
+      writer: "qwen",
+      compose: async (_brief, _signal, publish) => {
+        publish("At water level.");
+        publish("Duplicate.");
+        if (fail) throw new Error("private model failure");
+        return "A boat. At water level.";
+      },
+    });
+    const headers = { "x-r2-writer": "qwen", accept: "application/x-ndjson" };
+    const draft = await post("prompt", brief, headers);
+    expect(draft.headers["cache-control"]).toBe("no-store");
+    expect(draft.headers["content-type"]).toBe("application/x-ndjson");
+    expect(draft.data.toString()).toBe('{"camera":"At water level."}\n{"prompt":"A boat. At water level."}\n');
+    const plain = await post("prompt", brief, { "x-r2-writer": "qwen" });
+    expect(JSON.parse(plain.data.toString())).toEqual({ prompt: "A boat. At water level." });
+    fail = true;
+    const failed = await post("prompt", brief, headers);
+    expect(failed.data.toString()).toBe('{"camera":"At water level."}\n{"error":"provider"}\n');
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("can expose only the workspace writer at an exact private preview origin", async () => {
+    const request = vi.fn<typeof fetch>();
+    const compose = vi.fn().mockResolvedValue("A workspace draft.");
+    const post = await serve(request, { writer: "qwen", previewHost: "private.test", compose });
+    const headers = { host: "private.test", origin: "https://private.test", "x-r2-writer": "qwen" };
+    expect((await post("prompt", brief, headers)).status).toBe(200);
+    expect((await post("prompt", brief, { ...headers, origin: "http://private.test" })).status).toBe(403);
+    expect((await post("prompt", brief, { ...headers, origin: "https://another.test" })).status).toBe(403);
+    expect((await post("prompt", brief, { ...headers, "x-r2-writer": "sonnet" })).status).toBe(409);
+    expect((await post("render", render, headers)).status).toBe(404);
+    const paid = await serve(request);
+    expect((await paid("prompt", brief, { ...headers, "x-r2-writer": "haiku" })).status).toBe(403);
+    expect(compose).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("rejects cross-site, forged-host and unmarked requests before calling either provider", async () => {
     const provider = vi.fn<typeof fetch>();
     const post = await serve(provider);

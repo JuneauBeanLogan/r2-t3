@@ -21,6 +21,7 @@ test("a rough idea becomes an editable private prompt and follows you back to th
   await button(page, "Paper cutout").tap();
   await button(page, "Wide 16:9").tap();
   await button(page, "Shape my prompt").tap();
+  await expect(page.getByRole("heading", { name: "Google Flow" })).toHaveAccessibleDescription("Your prompt is ready.");
   await expect(prompt(page)).toHaveValue(/little orange cat.*16:9.*hand-cut paper.*reflection/);
   const revised = "A private draft with a blue paper boat.";
   await prompt(page).fill(revised);
@@ -76,9 +77,14 @@ test("only a tap copies the final edit and opens the fixed Flow URL without a pr
   await button(page, "Google Flow").tap();
   await idea(page).fill("Um, can you make a video of a silver robot in a workshop?");
   await button(page, "Shape my prompt").tap();
+  await expect(page.locator("body")).not.toHaveAttribute("data-copied");
+  await button(page, "Copy only").tap();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", await prompt(page).inputValue());
+  await expect(page.getByRole("link", { name: "Open Flow" })).toBeVisible();
   const final = "At night the robot stamps a tiny silver star.";
   await prompt(page).fill(final);
-  await expect(page.locator("body")).not.toHaveAttribute("data-copied");
+  await expect(page.locator("body")).not.toHaveAttribute("data-copied", final);
+  await expect(page.getByRole("link", { name: "Open Flow" })).toHaveCount(0);
   expect(visits).toEqual([]);
   const target = context.waitForEvent("page");
   await button(page, "Copy & open Flow").tap();

@@ -3,6 +3,20 @@ import { expect, test, type Page } from "@playwright/test";
 test.use({ baseURL: "http://127.0.0.1:4195", viewport: { width: 390, height: 664 } });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+test("a stalled writer releases the phone and leaves the idea editable", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/#flow");
+  const input = page.getByRole("textbox", { name: "What’s the scene?" });
+  await input.fill("Wait for a comet");
+  await button(page, "Shape with Sonnet").tap();
+  await expect(button(page, "Stop waiting")).toBeVisible();
+  await page.clock.fastForward(46_000);
+  await expect(page.getByRole("alert")).toContainText("took too long");
+  await expect(input).toHaveValue("Wait for a comet");
+  await expect(input).toBeEditable();
+  await expect(button(page, "Shape with Sonnet")).toBeEnabled();
+});
+
 test("an interrupted or declined Claude draft keeps the idea and the free guide stays selected", async ({ page }) => {
   const writers: string[] = [];
   page.on("request", (request) => {

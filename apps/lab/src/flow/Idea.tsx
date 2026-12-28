@@ -1,11 +1,10 @@
 import { useId, useRef, useState } from "react";
 import { NightSail } from "../office/Film.tsx";
 import { useSpeech } from "../talk/useSpeech.ts";
-import { IDEA_LIMIT, isBrief, STYLES, type FlowBrief, type Writer } from "./brief.ts";
+import { fullName, IDEA_LIMIT, isBrief, STYLES, WORKSPACE_IDEA_LIMIT, WRITERS, type FlowBrief, type Writer } from "./brief.ts";
 import { Frames } from "./Frames.tsx";
 
 const EXAMPLE = "um, like, a little orange cat sailing under the northern lights";
-export const models = { haiku: "Haiku", sonnet: "Sonnet" };
 
 interface Props {
   brief: FlowBrief;
@@ -25,12 +24,13 @@ export function Idea({ brief, writer, select, update, shape, play, queued, resto
   const speech = useSpeech((words) => {
     update({ ...brief, idea: [beforeSpeech.current, words].filter(Boolean).join(" ").slice(0, IDEA_LIMIT) });
   });
-  const remaining = IDEA_LIMIT - brief.idea.length;
+  const remaining = (writer === "qwen" ? WORKSPACE_IDEA_LIMIT : IDEA_LIMIT) - brief.idea.length;
+  const ready = isBrief(brief) && remaining >= 0;
   return (
     <form className="flow-idea" onSubmit={(e) => {
       e.preventDefault();
       speech.stop();
-      if (isBrief(brief)) shape(writer);
+      if (ready) shape(writer);
     }}>
       <div>
         <div className="flow-label">
@@ -40,7 +40,7 @@ export function Idea({ brief, writer, select, update, shape, play, queued, resto
               Try an idea
             </button>
           )}
-          {remaining < 150 && <small aria-live="polite">{remaining} left</small>}
+          {remaining < 150 && <small aria-live="polite">{remaining < 0 ? -remaining + " over" : remaining + " left"}</small>}
         </div>
         <div className="flow-input">
           <textarea id={field} autoComplete="off" spellCheck={false} rows={3} maxLength={IDEA_LIMIT} value={brief.idea}
@@ -83,16 +83,18 @@ export function Idea({ brief, writer, select, update, shape, play, queued, resto
         ))}
       </div>
       <div className="flow-go">
-        <button type="submit" className="flow-primary" disabled={!isBrief(brief)}>
-          {writer ? "Shape with " + models[writer] : "Shape my prompt"}
+        <button type="submit" className="flow-primary" disabled={!ready}>
+          {writer ? "Shape with " + WRITERS[writer] : "Shape my prompt"}
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 10h14M11 4l6 6-6 6" />
           </svg>
         </button>
-        <p>{writer ? "Sends your idea and choices to Anthropic. API charges apply." : "Built-in guide · Writes on this device"}</p>
+        <p>{remaining < 0 ? "Shorten your idea for Qwen or use the instant guide." :
+          writer === "qwen" ? "Sends your idea to this workspace · No API fee" :
+          writer ? "Sends your idea and choices to Anthropic. API charges apply." : "Built-in guide · Writes on this device"}</p>
         {__R2_FLOW__.writer && <button className="flow-link" type="button"
           onClick={() => select(writer ? null : __R2_FLOW__.writer)}>
-          {writer ? "Use the free guide" : "Use Claude " + models[__R2_FLOW__.writer]}
+          {writer === "qwen" ? "Use the instant guide" : writer ? "Use the free guide" : "Use " + fullName(__R2_FLOW__.writer)}
         </button>}
         {restore && <button className="flow-link" type="button" onClick={restore}>Return to my prompt</button>}
       </div>

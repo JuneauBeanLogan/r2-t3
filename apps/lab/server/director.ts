@@ -1,15 +1,21 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import { isAspect, isBrief, PROMPT_LIMIT, type Director, type Writer } from "../src/flow/brief.ts";
+import { isAspect, isBrief, PROMPT_LIMIT, type ClaudeWriter, type Director, type FlowBrief } from "../src/flow/brief.ts";
 import { writePrompt } from "./claude.ts";
 import { renderClip } from "./omni.ts";
 import { FlowError, isRecord } from "./serviceError.ts";
 
-interface Settings {
-  writer: Writer;
+// A private, self-hosted preview has a writer only. It cannot bill either API.
+type Settings = {
+  writer: "qwen";
+  compose: (brief: FlowBrief, signal: AbortSignal, camera: (text: string) => void) => Promise<string>;
+  previewHost?: string;
+  google?: never;
+} | {
+  writer: ClaudeWriter;
   anthropic?: string;
   google?: string;
-}
+};
 const LIMIT = 16 * 1024;
 const ROUTE = "/r2-flow/";
 const STATUS = { busy: 429, denied: 403, refused: 422, timeout: 504, invalid: 400, provider: 502 };
@@ -36,7 +42,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 /**
- * A separate loopback endpoint, with no access to T3 or the Studio Bus.
+ * An independent endpoint with no access to T3 or the Studio Bus.
  * One explicit click authorizes one operation. No retries or stored jobs.
  */
 export function directorHandler(port: number, settings: Settings, request: typeof fetch = fetch) {
@@ -47,14 +53,17 @@ export function directorHandler(port: number, settings: Settings, request: typeo
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const { host, origin } = req.headers;
-    if (req.socket.remoteAddress !== "127.0.0.1" || !host || !hosts.includes(host) || origin !== "http://" + host ||
+    const loopback = req.socket.remoteAddress === "127.0.0.1" && host && hosts.includes(host) && origin === "http://" + host;
+    const preview = settings.writer === "qwen" && settings.previewHost && host === settings.previewHost && origin === "https://" + host;
+    if ((!loopback && !preview) ||
         (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") ||
         req.headers["x-r2-flow"] !== "1") return reply(res, 403, { error: "denied" });
     if (req.method !== "POST" || req.headers["content-type"]?.split(";")[0] !== "application/json") {
       return reply(res, 400, { error: "invalid" });
     }
     const action = req.url === ROUTE + "prompt" ? "prompt" : req.url === ROUTE + "render" ? "render" : null;
-    if (!action || !(action === "prompt" ? settings.anthropic : settings.google)) {
+    const enabled = settings.writer === "qwen" || !!settings.anthropic;
+    if (!action || !(action === "prompt" ? enabled : settings.google)) {
       return reply(res, 404, { error: "disabled" });
     }
     // Never charge a different model after a settings change in another tab.
@@ -62,8 +71,13 @@ export function directorHandler(port: number, settings: Settings, request: typeo
       return reply(res, 409, { error: "stale" });
     }
     const abort = new AbortController();
+    const publishCamera = (camera: string) => {
+      if (req.headers.accept !== "application/x-ndjson" || res.headersSent || abort.signal.aborted) return;
+      res.writeHead(200, { "content-type": "application/x-ndjson", "x-accel-buffering": "no" });
+      res.write(JSON.stringify({ camera }) + "\n");
+    };
     const stop = () => abort.abort();
-    const timeout = setTimeout(stop, action === "prompt" ? 30_000 : 180_000);
+    const timeout = setTimeout(stop, action === "render" ? 180_000 : settings.writer === "qwen" ? 75_000 : 30_000);
     res.once("close", stop);
     let acquired = false;
     try {
@@ -76,7 +90,10 @@ export function directorHandler(port: number, settings: Settings, request: typeo
       if (action === "prompt") {
         if (!isBrief(input)) throw new FlowError("invalid");
         starts.prompt.push(now);
-        const prompt = await writePrompt(input, settings.writer, settings.anthropic!, abort.signal, request);
+        const prompt = settings.writer === "qwen"
+          ? await settings.compose(input, abort.signal, publishCamera)
+          : await writePrompt(input, settings.writer, settings.anthropic!, abort.signal, request);
+        if (res.headersSent) return void res.end(JSON.stringify({ prompt }) + "\n");
         return reply(res, 200, { prompt });
       }
       if (!isRecord(input) || Object.keys(input).length !== 3 || input.approve !== "paid-google-video" ||
@@ -88,7 +105,9 @@ export function directorHandler(port: number, settings: Settings, request: typeo
       res.end(clip);
     } catch (error) {
       const code = abort.signal.aborted ? "timeout" : error instanceof FlowError ? error.code : "provider";
-      if (!res.destroyed && !res.headersSent) reply(res, STATUS[code], { error: code });
+      if (res.destroyed) return;
+      if (res.headersSent) res.end(JSON.stringify({ error: code }) + "\n");
+      else reply(res, STATUS[code], { error: code });
     } finally {
       clearTimeout(timeout);
       res.off("close", stop);
@@ -109,14 +128,15 @@ export function directorPlugin(port: number, enabled: boolean): { plugin?: Plugi
   const handle = directorHandler(port, { writer, anthropic, google });
   return {
     capabilities: { writer: anthropic ? writer : null, render: !!google },
-    plugin: {
-      name: "r2-local-director",
-      configureServer(server) {
-        server.middlewares.use((req, res, next) => {
-          if (!req.url?.startsWith(ROUTE)) return next();
-          void handle(req, res);
-        });
-      },
-    },
+    plugin: { name: "r2-local-director", configureServer: mountDirector(handle) },
+  };
+}
+
+export function mountDirector(handle: ReturnType<typeof directorHandler>) {
+  return ({ middlewares }: Pick<import("vite").ViteDevServer, "middlewares">) => {
+    middlewares.use((req, res, next) => {
+      if (!req.url?.startsWith(ROUTE)) return next();
+      void handle(req, res);
+    });
   };
 }

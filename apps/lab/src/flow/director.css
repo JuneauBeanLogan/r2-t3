@@ -149,6 +149,8 @@
 .flow-sample > svg:last-child { color: #ffd58b; flex: none; margin-left: auto; }
 .flow-sample small { display: block; margin-top: 2px; font-weight: normal; }
 .flow-review > .flow-label { margin-bottom: -13px; }
+.flow-review .flow-label label { display: flex; align-items: center; gap: 6px; }
+.flow-review .flow-go p { margin: 0 auto 9px; text-wrap: balance; }
 .flow-review .flow-caption { margin: 7px 0 0; }
 .flow-review textarea { height: clamp(156px,40dvh,334px); }
 .flow-confirm { border-top: 1px solid #ffffff20; padding-top: 8px; }
@@ -157,26 +159,49 @@
 .flow .flow-confirm button:last-child { background: #ffc988; color: #2c1609; }
 .flow-clip video { display: block; width: 100%; max-height: 44dvh; background: #091b24; border-radius: 13px; }
 .flow-clip a { margin: 8px 0 5px; }
-.flow-wait { text-align: center; padding: 46px 0 27px; }
-.flow-wait p { font-size: 17px; color: #fffaec; margin: 12px 0 4px; }
+.flow-wait { text-align: center; padding: 16px 0 0; }
+.flow-wait > p { font-size: 17px; color: #fffaec; margin: 12px 0 4px; }
 .flow-wait button { display: block; margin: 14px auto 0; }
-.flow-workshop { position: relative; padding-bottom: 24px; overflow: hidden; }
-.flow-reel { display: flex; width: 200%; background: #0b1725; padding: 7px 0; }
-.flow-reel svg { display: block; width: 12.5%; padding: 0 3px; border-radius: 8px; }
-.flow-workshop > svg { position: absolute; bottom: 0; left: calc(50% - 28px); width: 56px; filter: drop-shadow(0 3px 2px #142b3999); }
+.flow-note {
+  margin: 14px auto 0;
+  text-align: left;
+  background: #0f2230;
+  border-radius: 13px;
+  padding: 10px 14px 13px;
+}
+.flow-note small { display: block; font-weight: 600; color: #ffd392; margin-bottom: 4px; }
+.flow-note p {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  color: #fffbee;
+}
+@media (orientation: landscape) and (max-height: 470px) {
+  .flow .flow-wait:has(.flow-note) {
+    max-width: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 15px;
+    align-items: center;
+  }
+  .flow-wait .flow-workshop { grid-row: 1 / 4; }
+  .flow-wait > p { margin-top: 0; font-size: 15px; }
+  .flow-note { margin-top: 4px; width: 100%; }
+  .flow-wait button { margin-top: 2px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .flow[open] { animation: raise-viewfinder .24s var(--ease) both; }
   .flow-review textarea { animation: pull-print .28s var(--ease) both; }
   .flow button:active:not(:disabled) { transform: scale(.975); }
   .flow-frames [aria-pressed=true] svg { animation: pull-print .28s var(--ease); }
-  .flow-reel { animation: feed-reel 8s linear infinite; }
-  .flow-workshop .figure { animation: check-frame 1.32s infinite ease-in-out; }
+  .flow-note { animation: pull-print .26s var(--ease) both; }
   .flow .film-reel { transform-box: fill-box; transform-origin: center; animation: roll-director 7s linear infinite; }
 }
 @keyframes raise-viewfinder { from { opacity: .5; transform: translateY(16px); } }
 @keyframes pull-print { from { opacity: .72; transform: translateY(-5px); } }
-@keyframes feed-reel { to { transform: translateX(-50%); } }
-@keyframes check-frame { 40% { transform: translateY(-5px) rotate(-4deg); } }
 @keyframes roll-director { to { transform: rotate(360deg); } }
 @media (max-width: 360px), (max-height: 600px) {
   .flow { width: min(424px,100% - 14px); max-height: calc(var(--app-height) - 14px); }

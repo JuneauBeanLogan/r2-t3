@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Equipment } from "../office/Equipment.tsx";
-import { isBrief, type Writer } from "./brief.ts";
+import { isBrief, WRITERS, type Writer } from "./brief.ts";
 import { direct, render, describeError } from "./client.ts";
 import type { Draft } from "./draft.ts";
 import { AtWork } from "./Frames.tsx";
-import { Idea, models } from "./Idea.tsx";
+import { Idea } from "./Idea.tsx";
 import { localDraft } from "./local.ts";
 import { Review } from "./Review.tsx";
 import "./director.css";
@@ -24,6 +24,7 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
   const heading = useRef<HTMLHeadingElement>(null);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<Writer | "render" | null>(null);
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const { result, brief, reviewing } = draft;
 
@@ -50,7 +51,19 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
+    // The phone can lose the connection mid-shot. The server's own timeout
+    // may never make it through a stalled gateway.
+    const deadline = window.setTimeout(() => {
+      if (request.current !== controller || controller.signal.aborted) return;
+      controller.abort();
+      request.current = null;
+      setPending(null);
+      setError(operation === "render"
+        ? "No clip came back in time. Check Google billing before retrying."
+        : "The director took too long. Your idea is still here.");
+    }, operation === "render" ? 195_000 : operation === "qwen" ? 90_000 : 45_000);
     setError("");
+    setNote("");
     setPending(operation);
     try {
       if (operation === "render") {
@@ -60,12 +73,13 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
         const clip = await render(result.text.trim(), result.source.aspect, controller.signal);
         if (!controller.signal.aborted) update({ ...draft, result: { ...result, clip, renderUnconfirmed: false } });
       } else {
-        const text = await direct(brief, operation, controller.signal);
+        const text = await direct(brief, operation, controller.signal, setNote);
         if (!controller.signal.aborted) update({ ...draft, reviewing: true, result: { text, source: brief, writer: operation } });
       }
     } catch (error) {
       if (!controller.signal.aborted) setError(describeError(error) + (operation === "render" ? " Check Google billing before retrying." : ""));
     } finally {
+      window.clearTimeout(deadline);
       if (!controller.signal.aborted) {
         request.current = null;
         setPending(null);
@@ -86,7 +100,12 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
       <article>
         <header>
           <Equipment machine="projector" />
-          <h2 id={title} ref={heading} tabIndex={-1}>Google Flow</h2>
+          <h2 id={title} ref={heading} tabIndex={-1} aria-describedby={reviewing && !pending ? title + "-ready" : undefined}>
+            Google Flow
+          </h2>
+          {reviewing && !pending && <span className="visually-hidden" id={title + "-ready"}>
+            {result?.clip ? "Your clip is ready." : "Your prompt is ready."}
+          </span>}
           {!pending && <button type="button" className="flow-link" onClick={settings}>My stack</button>}
           <button type="button" className="icon-button" aria-label="Close Flow" onClick={close}>×</button>
         </header>
@@ -95,8 +114,13 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
           <p className="flow-error" role="alert">Your last render wasn’t confirmed. Check Google billing before trying again.</p>}
         {pending ? (
           <div className="flow-wait">
-            <AtWork rendering={pending === "render"} />
-            <p role="status">{pending === "render" ? "Gemini is filming your scene…" : models[pending] + " is writing your shot…"}</p>
+            <AtWork task={pending} look={brief.style} ready={!!note} />
+            <p role="status">{pending === "render" ? "Gemini is filming your scene…" : WRITERS[pending] +
+              (note ? " is writing the last frame…" : " is writing your shot…")}</p>
+            {pending !== "render" && <div className="flow-note" key={note ? "camera" : "idea"}>
+              <small>{note ? "Camera" : "Your idea"}</small>
+              <p dir="auto">{note || brief.idea}</p>
+            </div>}
             {pending === "render" && <small>Stopping here may still incur a charge.</small>}
             <button type="button" className="flow-link" onClick={stop}>Stop waiting</button>
           </div>

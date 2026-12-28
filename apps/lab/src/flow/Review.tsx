@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { FLOW_URL, PROMPT_LIMIT, STYLES } from "./brief.ts";
+import { FLOW_URL, fullName, PROMPT_LIMIT, STYLES } from "./brief.ts";
 import { transfer, type Handoff } from "./client.ts";
 import type { Draft } from "./draft.ts";
-import { models } from "./Idea.tsx";
+import { CameraCard } from "./Frames.tsx";
 
 const messages: Record<Handoff, string> = {
   manual: "Copy the selected text, then open Flow.",
-  copied: "Copied. Paste it into a video project in Flow.",
+  copied: "Copied. Paste into a video project in Flow and tap Generate.",
   blocked: "Copied. Tap Open Flow to continue.",
   opened: "Copied. Paste it into your Flow project and tap Generate.",
 };
@@ -74,9 +74,14 @@ export function Review({ result: { text, source, writer, clip }, back, change, r
       {clip && <Clip blob={clip} />}
       <div>
         <div className="flow-label">
-          <label htmlFor={field}>Your Flow prompt</label>
+          <label htmlFor={field}>
+            <svg width="29" height="26" viewBox="-20 -7 40 35" aria-hidden="true">
+              <g transform="rotate(-9 0 10)"><CameraCard /></g>
+            </svg>
+            Your Flow prompt
+          </label>
           <button className="flow-link" type="button" onClick={() => copy(false)} disabled={!valid}>
-            {message && message !== "manual" ? "Copied" : "Copy"}
+            {message && message !== "manual" ? "Copy again" : "Copy only"}
           </button>
         </div>
         <textarea ref={area} id={field} rows={10} value={text} dir="auto" autoComplete="off" readOnly={!!clip}
@@ -88,12 +93,13 @@ export function Review({ result: { text, source, writer, clip }, back, change, r
             change(event.target.value);
           }} />
         <div className="flow-caption">
-          <span>{writer ? "Claude " + models[writer] : "Built-in guide"}</span>
+          <span>{writer ? "Written with " + fullName(writer) : "Built-in guide"}</span>
           <span>{text.length > PROMPT_LIMIT - 150 ? (PROMPT_LIMIT - text.length) + " left" : clip ? "Rendered prompt" : "Tap to edit"}</span>
         </div>
       </div>
       <div className="flow-go">
-        {message === "manual" || message === "blocked" ? (
+        <p role="status">{message ? messages[message] : "To make the video, paste this into a Flow project and tap Generate."}</p>
+        {message === "manual" || message === "blocked" || message === "copied" ? (
           <a className="flow-primary" href={FLOW_URL} target="_blank" rel="noopener noreferrer">Open Flow</a>
         ) : (
           <button className="flow-primary" type="button" onClick={() => copy(true)} disabled={!valid}>
@@ -103,7 +109,6 @@ export function Review({ result: { text, source, writer, clip }, back, change, r
             </svg>
           </button>
         )}
-        <p role="status">{message ? messages[message] : "In Flow, paste into a video project and tap Generate."}</p>
       </div>
       {__R2_FLOW__.render && !clip && (confirm ? (
         <div className="flow-confirm" role="group" aria-label="Confirm video generation" aria-describedby={field + "-cost"}>
