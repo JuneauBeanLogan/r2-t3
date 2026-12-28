@@ -1,0 +1,306 @@
+import type { ApprovalDecision, LabState } from "@r2-t3/shared";
+import { BOT_IDS, PROFILES, describe, type Bot, type BotId } from "../bots.ts";
+import type { BotApproval, Link } from "../useLab.ts";
+
+/**
+ * R2-T3's side of the conversation. The Studio Bus has no chat endpoint, so questions are answered
+ * from the state the bus reports and instructions become nudges, pauses, and approvals.
+ * This module is pure: it reads what the user said and returns what to say and do.
+ */
+
+export type Step =
+  | { do: "nudge"; bot: BotId; text: string }
+  | { do: "pause"; bot: BotId; paused: boolean }
+  | { do: "resolve"; approvalId: string; decision: ApprovalDecision };
+
+export interface Turn {
+  text: string;
+  steps: Step[];
+  /** The bot this turn was about, so "it" works in the next message. */
+  topic: BotId | null;
+}
+
+export interface Context {
+  bots: Bot[];
+  approvals: BotApproval[];
+  link: Link;
+  mode: LabState["mode"];
+  /** Set when the user arrived through "Talk about this". */
+  about: BotId | null;
+  /** The bot the last turn was about. */
+  topic: BotId | null;
+}
+
+const NAME = String.raw`(?:dot|claude|duet|grok(?:[\s-]?bot)?|muse|every(?:one|body)|all four|all of them|the (?:bots|team|others)|them all)`;
+const NAMES = String.raw`@?${NAME}(?:\s*(?:,\s*and|,|and|&)\s*@?${NAME})*`;
+const PRONOUN = String.raw`(?:it|them|they|this bot|that bot)`;
+
+const MATCHERS: Record<BotId, RegExp> = {
+  dot: /\bdot\b/i,
+  claude: /\b(claude|duet)\b/i,
+  grokbot: /\bgrok([\s-]?bot)?\b/i,
+  muse: /\bmuse\b/i,
+};
+const EVERYONE = /\b(every(one|body)|all four|all of them|them all|the (bots|team|others))\b/i;
+
+const LEAD_IN = /^(?:(?:hey|hi|ok|okay|so|now|please|just|r2(?:-?t3)?|(?:can|could|would|will) you(?: please)?|i(?:'d| would) like you to|i (?:want|need) you to|let'?s)[\s,]+)+/i;
+const QUESTION = /^(who|what|where|when|why|how|which|is|are|was|were|does|do|did|has|have|any)\b|\?\s*$/i;
+const VERB =
+  /^(add|build|change|check|clean|compare|copy|create|cut|debug|deploy|design|document|draft|draw|edit|explore|find|finish|fix|get|help|improve|investigate|launch|look|make|merge|move|name|open|organi[sz]e|plan|polish|prep|prepare|prioriti[sz]e|proofread|publish|read|record|refactor|release|remove|rename|research|review|rewrite|run|schedule|ship|shorten|sketch|sort|summari[sz]e|test|tidy|tighten|translate|try|tune|update|upgrade|verify|work|write)\b/i;
+
+const FIT: Array<[BotId, RegExp]> = [
+  ["muse", /\b(design|icons?|logo|colou?rs?|palette|brand|poster|illustrat\w*|draw|headline|tagline|name|storyboard|mood ?board|copy)\b/i],
+  ["claude", /\b(review|refactor|rewrite|draft|docs?|document\w*|summari[sz]e|edit|proofread|write|read|pr|pull request)\b/i],
+  ["grokbot", /\b(build|deploy|ship|launch|release|tests?|servers?|ci|bugs?|fix|debug|run|benchmark|performance)\b/i],
+];
+
+function named(text: string): BotId[] {
+  if (EVERYONE.test(text)) return [...BOT_IDS];
+  return BOT_IDS.filter((id) => MATCHERS[id].test(text));
+}
+
+function list(ids: BotId[]): string {
+  const names = ids.map((id) => PROFILES[id].name);
+  if (names.length === BOT_IDS.length) return "all four";
+  if (names.length < 2) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+}
+
+function say(text: string, topic: BotId | null = null, steps: Step[] = []): Turn {
+  return { text, steps, topic };
+}
+
+function clean(task: string): string {
+  const text = task.trim().replace(/^(to|please)\s+/i, "").replace(/[\s?.!]+$/, "").replace(/,?\s+please$/i, "");
+  return /^(get |grab |on )?(a |some )?coffee( break| run)?$/i.test(text) ? "Coffee run" : text;
+}
+
+function handOff(ids: BotId[], task: string, context: Context, reason = ""): Turn {
+  const present = ids.filter((id) => context.bots.find((bot) => bot.id === id)?.mood !== "away");
+  if (present.length === 0) {
+    return say(`I can’t reach ${list(ids)}. There’s been no check-in on the Studio Bus yet.`);
+  }
+  const text = clean(task);
+  const woken = present.filter((id) => context.bots.find((bot) => bot.id === id)?.mood === "paused");
+  const parts = [`${reason}I passed that to ${list(present)}.`];
+  if (woken.length > 0) {
+    parts.push(`${list(woken)} ${woken.length === 1 ? "was" : "were"} paused, so this starts things up again.`);
+  }
+  return say(
+    parts.join(" "),
+    present.length === 1 ? present[0]! : null,
+    present.map((bot) => ({ do: "nudge", bot, text })),
+  );
+}
+
+function togglePause(ids: BotId[], paused: boolean, context: Context): Turn {
+  const reachable = ids.filter((id) => context.bots.find((bot) => bot.id === id)?.mood !== "away");
+  if (reachable.length === 0) return say(`I can’t reach ${list(ids)}. There’s been no check-in on the Studio Bus yet.`);
+  const due = reachable.filter((id) => (context.bots.find((bot) => bot.id === id)?.mood === "paused") !== paused);
+  const topic = reachable.length === 1 ? reachable[0]! : null;
+  if (due.length === 0) {
+    const verb = reachable.length === 1 ? "is" : "are";
+    return say(`${sentence(list(reachable))} ${verb} already ${paused ? "paused" : "working"}.`, topic);
+  }
+  const steps: Step[] = due.map((bot) => ({ do: "pause", bot, paused }));
+  if (paused) {
+    return say(`Paused ${list(due)}. Say “resume ${due.length === 1 ? PROFILES[due[0]!].name : "everyone"}” when you’re ready.`, topic, steps);
+  }
+  return say(`${sentence(list(due))} ${due.length === 1 ? "is" : "are"} back at work.`, topic, steps);
+}
+
+function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function report(bot: Bot): string {
+  const line = describe(bot);
+  const quotable = bot.speech && bot.mood !== "away" && bot.mood !== "waiting" && bot.speech !== bot.task;
+  return quotable ? `${line} Last I heard: “${bot.speech}”` : line;
+}
+
+function roomReport(context: Context): string {
+  if (context.bots.every((bot) => bot.mood === "away")) {
+    return "None of the four have checked in on the Studio Bus yet. As soon as one does, you’ll see it in the office.";
+  }
+  return context.bots.map(describe).join("\n");
+}
+
+function connection(context: Context): string {
+  if (context.link === "live" && context.mode === "t3-live") {
+    return "This is live. I’m on the Studio Bus and it’s hearing from T3 Code.";
+  }
+  if (context.link === "live" && context.mode === "t3-degraded") {
+    return "I’m on the Studio Bus, but T3 Code isn’t answering it. What you see may be out of date.";
+  }
+  if (context.link === "live") {
+    return "I’m connected to the Studio Bus, and the bus is running its simulator. The bots move and answer, but no real work runs until T3 Code is hooked up.";
+  }
+  if (context.link === "reconnecting") return "The Studio Bus went quiet a moment ago. I’m trying to get it back.";
+  return "No Studio Bus is answering right now, so the office is a rehearsal in your browser. I’ll switch over when the bus shows up.";
+}
+
+function blockers(context: Context): string {
+  const pending = context.approvals.filter((approval) => approval.status === "pending");
+  const stuck = context.bots.filter((bot) => bot.mood === "blocked");
+  const paused = context.bots.filter((bot) => bot.mood === "paused");
+  const lines = [
+    ...pending.map((approval) => `${PROFILES[approval.bot].name} needs your OK: ${approval.title}.`),
+    ...stuck.map(describe),
+  ];
+  if (lines.length > 0) return lines.join("\n");
+  if (paused.length === 0) return "Nothing’s stuck, and nobody is waiting on you.";
+  return `Nothing’s stuck, but ${list(paused.map((bot) => bot.id))} ${paused.length === 1 ? "is" : "are"} paused until you say otherwise.`;
+}
+
+/** "Have Claude refactor the parser and pause Muse" is two instructions. */
+const NEXT_INSTRUCTION = new RegExp(
+  String.raw`(?:,\s*|\s+)(?:and then|and|then)\s+(?=(?:pause|stop|resume|wake|tell|ask|nudge|have|get)\s+(?:up\s+)?${NAME}\b)`,
+  "i",
+);
+
+export function converse(input: string, context: Context): Turn {
+  const turns = input.split(NEXT_INSTRUCTION).map((part) => converseOne(part, context));
+  if (turns.length === 1) return turns[0]!;
+  return {
+    text: turns.map((turn) => turn.text).join(" "),
+    steps: turns.flatMap((turn) => turn.steps),
+    topic: turns.at(-1)!.topic,
+  };
+}
+
+function converseOne(input: string, context: Context): Turn {
+  const raw = input.trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  const text = raw.replace(LEAD_IN, "").trim() || raw;
+  const mentions = named(text);
+  const focus = context.about ?? context.topic;
+  const refersBack = new RegExp(String.raw`\b${PRONOUN}\b`, "i").test(text);
+  const targets = mentions.length > 0 ? mentions : context.about ? [context.about] : refersBack && focus ? [focus] : [];
+  const bot = (id: BotId) => context.bots.find((item) => item.id === id)!;
+
+  // Approvals unlock real actions, so only an unambiguous answer counts.
+  const pending = context.approvals.filter((approval) => approval.status === "pending");
+  const verdict = /^(approve(d)?( it| that)?|yes,? approve( it)?|go ahead)[.!]*$/i.test(text)
+    ? "approve"
+    : /^(deny( it| that)?|denied|reject( it| that)?|no,? (deny|reject)( it)?|don'?t approve( it)?)[.!]*$/i.test(text)
+      ? "deny"
+      : null;
+  if (verdict) {
+    if (pending.length === 0) return say("Nothing is waiting for your OK right now.");
+    if (pending.length > 1) return say("More than one thing is waiting for you. Use the buttons above so we answer the right one.");
+    const approval = pending[0]!;
+    const name = PROFILES[approval.bot].name;
+    return say(verdict === "approve" ? `Approved. ${name} can carry on.` : `Denied. ${name} will hold there.`, approval.bot, [
+      { do: "resolve", approvalId: approval.id, decision: verdict },
+    ]);
+  }
+
+  if (pending.length > 0 && /^(yes|yeah|yep|sure|ok|okay|no|nope|do it)[.!]*$/i.test(raw)) {
+    return say(`Is that about ${PROFILES[pending[0]!.bot].name}? Say “approve” or “deny,” or use the buttons above.`);
+  }
+
+  // Pause and resume
+  const pause = /^(pause|stop|halt|freeze|hold)\b/i.test(text);
+  const resume = /^(resume|unpause|unfreeze|restart|continue|wake)\b/i.test(text);
+  if ((pause || resume) && targets.length > 0) return togglePause(targets, pause, context);
+  if (resume) {
+    const paused = context.bots.filter((item) => item.mood === "paused").map((item) => item.id);
+    return paused.length > 0 ? togglePause(paused, false, context) : say("Nobody is paused.");
+  }
+  if (pause) return say("Who should I pause? You can name one of them or say “everyone.”");
+
+  if (
+    /^(huddle|stand-?up)\b|\b(call|start|hold|have|do|for) an? (quick )?(huddle|stand-?up)\b|\bget (everyone|them all|the team|the bots) together\b/i.test(text) &&
+    !QUESTION.test(text)
+  ) {
+    const turn = handOff([...BOT_IDS], "Huddling", context);
+    return turn.steps.length > 0 ? { ...turn, text: "Calling a huddle. They’re heading to the war-room table now." } : turn;
+  }
+
+  // "Tell Dot to…" and "Dot, …" go to whoever is addressed, not to everyone the task mentions.
+  const told =
+    new RegExp(
+      String.raw`^(?:tell|ask|get|have|nudge|ping|remind|send|let|make|give)\s+(${NAMES})\b\s*(?:to\b|that\b|about\b|for\b|:|,)?\s*(.*)$`,
+      "is",
+    ).exec(text) ??
+    (focus ? new RegExp(String.raw`^(?:tell|ask|nudge|ping|remind)\s+(${PRONOUN})\s+(?:to\b|that\b|about\b)?\s*(.*)$`, "is").exec(text) : null);
+  if (told) {
+    const ids = named(told[1]!);
+    const to = ids.length > 0 ? ids : [focus!];
+    const task = clean(told[2] ?? "");
+    return task ? handOff(to, task, context) : say(`What should I tell ${list(to)}?`, to[0]!);
+  }
+  const addressed = new RegExp(String.raw`^(${NAMES})\s*[,:]\s*(.+)$`, "is").exec(text);
+  if (addressed && !QUESTION.test(addressed[2]!)) return handOff(named(addressed[1]!), addressed[2]!, context);
+
+  // Questions about the setup
+  if (/\bthe (green |amber |little |status )?dot\b/i.test(text)) {
+    return say(`That’s my link to the Studio Bus. Solid green means connected, an amber ring means not. ${connection(context)}`);
+  }
+  if (/\b(simulat\w*|rehears\w*|studio bus|connect(ed|ion)|offline|online|for real|real work)\b|\b(is|are) (this|it|you|they|these) (live|real|fake)\b/i.test(text)) {
+    return say(connection(context));
+  }
+  if (/\b(who|what) are you\b|\bwhat can (you|i) (do|ask)\b|^help\b|\bhow does this work\b/i.test(text)) {
+    return say(
+      "I’m R2-T3. I keep an eye on Dot, Claude, Grokbot, and Muse for you.\nAsk what any of them is doing, tell me what you need and I’ll hand it to the right one, or say “pause Muse” if someone should stop. The Office tab shows them at work.",
+    );
+  }
+  if (/\b(stuck|block(ed|er|ers|ing)|waiting (on|for) me|need(s)? (me|my|anything)|approvals?)\b/i.test(text) && mentions.length === 0) {
+    return say(blockers(context));
+  }
+
+  if (/^(who('s| is| are)|what('s| is)) (dot|claude|duet|grok([\s-]?bot)?|muse)\??$/i.test(text)) {
+    const one = bot(mentions[0]!);
+    return say(`${one.name} is one of the four in the office. ${roleLine(one.id)}\n${describe(one)}`, one.id);
+  }
+
+  if (targets.length > 0 && VERB.test(text) && !/\?\s*$/.test(text)) return handOff(targets, text, context);
+  if (targets.length > 0) {
+    if (targets.length === BOT_IDS.length) return say(roomReport(context));
+    return say(targets.map((id) => report(bot(id))).join("\n"), targets.length === 1 ? targets[0]! : null);
+  }
+
+  if (
+    /^(status|update|rundown|catch me up|office( update| status)?)\b/i.test(text) ||
+    (QUESTION.test(text) && /\b(status|up to|going on|happening|office|new|miss|working on|things|busy)\b/i.test(text))
+  ) {
+    return say(roomReport(context));
+  }
+  if (/\b(who('s| is)|anyone|anybody|somebody) (free|available|idle)\b/i.test(text)) {
+    const free = context.bots.filter((item) => item.mood === "idle").map((item) => item.id);
+    return say(
+      free.length > 0
+        ? `${sentence(list(free))} ${free.length === 1 ? "is" : "are"} free.`
+        : "Everyone has something on, but you can still hand them work. It goes to the front.",
+    );
+  }
+
+  if (/^(thanks|thank you|thx|cheers|great|nice|perfect|cool|awesome|love it)\b/i.test(text)) return say("Anytime.");
+  if (/^(hi|hey|hello|yo|good (morning|afternoon|evening))\b/i.test(raw) && raw.split(/\s+/).length <= 4) {
+    const working = context.bots.filter((item) => item.mood === "working");
+    return say(working.length > 0 ? `Hey. ${describe(working[0]!)} What do you need?` : "Hey. What do you need?");
+  }
+  if (/^(yes|yeah|yep|sure|ok|okay|no|nope)[.!]*$/i.test(raw)) return say("Okay. What’s next?");
+
+  // An instruction with nobody named goes to whoever suits it.
+  if (VERB.test(text) && !QUESTION.test(text)) {
+    const fit = FIT.find(([, pattern]) => pattern.test(text))?.[0] ?? "dot";
+    const reason = fit === "dot" ? "Dot plans the work, so " : `That’s ${PROFILES[fit].name}’s kind of thing, so `;
+    return handOff([fit], text, context, reason);
+  }
+
+  return say(
+    "I can’t help with that one. I know what the four bots are doing, and I can hand them work, pause them, or start them again.",
+  );
+}
+
+function roleLine(id: BotId): string {
+  const lines: Record<BotId, string> = {
+    dot: "Dot plans the work and keeps it moving.",
+    claude: "Claude reviews, refactors, and writes.",
+    grokbot: "Grokbot builds, tests, and launches.",
+    muse: "Muse handles design, color, and words.",
+  };
+  return lines[id];
+}

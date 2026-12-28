@@ -1,13 +1,12 @@
 {
-  "name": "R2-T3 Living Lab",
+  "name": "R2-T3",
   "short_name": "R2-T3",
-  "description": "Built in Alaska · 64.8°N. Multi-agent studio floor with thumb-first computer controls.",
+  "description": "Talk to R2-T3 and watch Dot, Claude, Grokbot, and Muse at work in the office.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#05080F",
-  "theme_color": "#05080F",
+  "background_color": "#f6f5f3",
+  "theme_color": "#f6f5f3",
   "icons": [
     {
       "src": "/favicon.svg",

@@ -1,269 +1,249 @@
-import type { Agent, LabState, StationId } from "@r2-t3/shared";
+import type { Agent, AgentKind, LabState, ModelFamily, StationId, StudioEvent } from "@r2-t3/shared";
 import { DEFAULT_FLEET, STATIONS } from "@r2-t3/shared";
-import { handoffFrame, labFrame, type BusFrame } from "./busFrames.ts";
 
-type Listener = (state: LabState) => void;
-type FrameListener = (frame: BusFrame) => void;
+/**
+ * A small studio that runs in the browser when no Studio Bus answers.
+ * It speaks the same LabState and StudioEvent shapes as the bus, so the UI cannot tell them apart.
+ */
 
-const CAST: Array<Pick<Agent, "id" | "kind" | "modelFamily" | "name" | "role" | "stationId"> & { computer?: boolean }> = [
-  { id: "grok-bot", kind: "grok-bot", modelFamily: "xai", name: "Grok Bot", role: "Aerospace · launch checklist", stationId: "computer-rig", computer: true },
-  { id: "dot", kind: "dot", modelFamily: "studio", name: "Dot", role: "Bus coordinator · razor grid", stationId: "review-desk" },
-  { id: "muse", kind: "muse", modelFamily: "studio", name: "Muse", role: "Social gremlin · infinite scroll", stationId: "code-bench" },
-  { id: "duet", kind: "duet", modelFamily: "anthropic", name: "Duet", role: "Claude poet · quiet refactor", stationId: "review-desk" },
-  { id: "astra", kind: "astra", modelFamily: "studio", name: "Astra", role: "Chalkboard · quantum notes", stationId: "build-bay" },
-  { id: "skydive", kind: "skydive", modelFamily: "studio", name: "Skydive", role: "Rig specialist", stationId: "build-bay" },
-  { id: "t3-forge", kind: "t3-thread", modelFamily: "openai", name: "Forge", role: "T3 · Codex", stationId: "code-bench" },
-  { id: "t3-neon", kind: "t3-thread", modelFamily: "google", name: "Neon", role: "T3 · Gemini wunderkind", stationId: "build-bay" },
-  { id: "slack-radio", kind: "slack-bridge", modelFamily: "squad", name: "Slack Radio", role: "Squad bridge", stationId: "slack-radio" },
-];
-
-function now(): string {
-  return new Date().toISOString();
+interface Beat {
+  stationId: StationId;
+  task: string;
+  speech: string;
+  seconds: number;
 }
 
+interface Member {
+  id: string;
+  kind: AgentKind;
+  modelFamily: ModelFamily;
+  name: string;
+  routine: Beat[];
+  huddle: string;
+  replies: string[];
+}
+
+const CAST: Member[] = [
+  {
+    id: "dot",
+    kind: "dot",
+    modelFamily: "studio",
+    name: "Dot",
+    routine: [
+      { stationId: "review-desk", task: "Sketching the API", speech: "Three endpoints. Any more and we’ve drawn it wrong.", seconds: 13 },
+      { stationId: "code-bench", task: "Sorting the backlog", speech: "Eleven tickets in, four worth doing today.", seconds: 11 },
+      { stationId: "slack-radio", task: "Coffee run", speech: "One flat white, measured.", seconds: 7 },
+      { stationId: "code-bench", task: "Writing the spec", speech: "Keeping it to one page.", seconds: 14 },
+      { stationId: "review-desk", task: "Mapping the handoffs", speech: "Every arrow needs an owner.", seconds: 10 },
+    ],
+    huddle: "Two minutes, standing up.",
+    replies: ["Got it. That goes to the top of my list.", "Logged. I’ll line it up next."],
+  },
+  {
+    id: "duet",
+    kind: "duet",
+    modelFamily: "anthropic",
+    name: "Claude",
+    routine: [
+      { stationId: "code-bench", task: "Reviewing a PR", speech: "Small diff, good tests. One naming question.", seconds: 15 },
+      { stationId: "review-desk", task: "Diagramming edge cases", speech: "The empty state is the one everyone forgets.", seconds: 10 },
+      { stationId: "code-bench", task: "Refactoring the parser", speech: "Same behavior, forty fewer lines.", seconds: 14 },
+      { stationId: "slack-radio", task: "Tea break", speech: "Back in five with fresh eyes.", seconds: 7 },
+      { stationId: "code-bench", task: "Writing tests", speech: "Starting with the case that scared me.", seconds: 12 },
+    ],
+    huddle: "I brought notes. Short ones.",
+    replies: ["Happy to. I’ll read it through before I touch anything.", "On it. I’ll start with the part that looks easiest to get wrong."],
+  },
+  {
+    id: "grok-bot",
+    kind: "grok-bot",
+    modelFamily: "xai",
+    name: "Grokbot",
+    routine: [
+      { stationId: "build-bay", task: "Checking the deploy", speech: "Servers are warm and a little bored.", seconds: 10 },
+      { stationId: "computer-rig", task: "Running the tests", speech: "Green so far. I don’t trust it yet.", seconds: 13 },
+      { stationId: "review-desk", task: "Plotting the launch", speech: "Countdowns look better on a whiteboard.", seconds: 9 },
+      { stationId: "computer-rig", task: "Fixing the build", speech: "It was a missing comma. It’s always a missing comma.", seconds: 13 },
+      { stationId: "slack-radio", task: "Coffee run", speech: "Refueling.", seconds: 7 },
+    ],
+    huddle: "Can we do this at launch speed?",
+    replies: ["Copy that. Spinning up.", "Roger. Strapping in."],
+  },
+  {
+    id: "muse",
+    kind: "muse",
+    modelFamily: "studio",
+    name: "Muse",
+    routine: [
+      { stationId: "code-bench", task: "Drawing icons", speech: "Sixteen pixels is plenty if you’re brave.", seconds: 11 },
+      { stationId: "slack-radio", task: "Coffee run", speech: "I do my best thinking in this line.", seconds: 7 },
+      { stationId: "review-desk", task: "Storyboarding the intro", speech: "Four frames. The third one is the good one.", seconds: 11 },
+      { stationId: "code-bench", task: "Choosing colors", speech: "It’s between two whites. This may take a while.", seconds: 13 },
+      { stationId: "code-bench", task: "Rewriting the headline", speech: "Shorter. Shorter. There.", seconds: 11 },
+    ],
+    huddle: "I drew us as sandwiches. You’ll see.",
+    replies: ["Ooh, yes. Clearing my desk.", "Love it. I already have two ideas and one of them is good."],
+  },
+];
+
+const HUDDLE_FIRST_MS = 26_000;
+const HUDDLE_EVERY_MS = 70_000;
+const HUDDLE_LENGTH_MS = 10_000;
+const NUDGE_LENGTH_MS = 40_000;
+const REPLY_DELAY_MS = 2_200;
+
+type StateListener = (state: LabState) => void;
+type EventListener = (event: StudioEvent, state: LabState) => void;
+
 function seed(): LabState {
-  const at = now();
+  const at = new Date().toISOString();
   return {
     mode: "simulator",
     stations: STATIONS,
-    agents: CAST.map((member) => ({
-      id: member.id,
-      kind: member.kind,
-      modelFamily: member.modelFamily,
-      name: member.name,
-      role: member.role,
-      stationId: member.stationId,
-      status: member.computer ? "working" : "idle",
-      task: member.computer ? "On the rig" : "Standing by",
-      speech: null,
-      threadId: member.kind === "t3-thread" ? `thread:${member.id}` : null,
-      computerStationId: member.computer ? "computer-rig" : null,
-      updatedAt: at,
-    })),
-    messages: [
-      {
-        id: "local_boot",
-        agentId: "slack-radio",
-        from: "Slack Radio",
-        text: "Studio Bus unreachable. Serving sample LabState.",
-        at,
-      },
-    ],
+    agents: CAST.map((member) => {
+      const beat = member.routine[0]!;
+      return {
+        id: member.id,
+        kind: member.kind,
+        modelFamily: member.modelFamily,
+        name: member.name,
+        role: "",
+        stationId: beat.stationId,
+        status: "working",
+        task: beat.task,
+        speech: beat.speech,
+        threadId: null,
+        computerStationId: null,
+        updatedAt: at,
+      };
+    }),
+    messages: [],
     milestones: [],
     approvals: [],
-    fleet: DEFAULT_FLEET.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } })),
-    computers: [
-      {
-        stationId: "computer-rig",
-        occupantId: "grok-bot",
-        mode: "running",
-        frame: {
-          stationId: "computer-rig",
-          kind: "terminal",
-          title: "grok@range — launch checklist",
-          lines: ["chassis seam OK", "telemetry lock OK", "range safety HOLD"],
-          capturedAt: at,
-        },
-        lastNudge: null,
-        updatedAt: at,
-      },
-    ],
+    computers: [],
+    fleet: DEFAULT_FLEET,
     updatedAt: at,
   };
 }
 
-export class LocalLab {
-  state = seed();
-  private listeners = new Set<Listener>();
-  private frameListeners = new Set<FrameListener>();
+class LocalLab {
+  private state = seed();
+  private stateListeners = new Set<StateListener>();
+  private eventListeners = new Set<EventListener>();
   private timer: number | null = null;
-  private step = 0;
-
-  subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    listener(this.state);
-    return () => this.listeners.delete(listener);
-  }
-
-  subscribeFrames(listener: FrameListener): () => void {
-    this.frameListeners.add(listener);
-    return () => this.frameListeners.delete(listener);
-  }
-
-  emitFrame(frame: BusFrame): void {
-    for (const listener of this.frameListeners) listener(frame);
-  }
-
-  start(): void {
-    if (this.timer !== null) return;
-    this.timer = window.setInterval(() => this.tick(), 3200);
-  }
-
-  stop(): void {
-    if (this.timer !== null) window.clearInterval(this.timer);
-    this.timer = null;
-  }
+  private replyTimers = new Set<number>();
+  private steps = new Map<string, number>(CAST.map((member) => [member.id, 0]));
+  private busyUntil = new Map<string, number>();
+  private nextHuddle = 0;
+  private sequence = 0;
 
   snapshot(): LabState {
     return this.state;
   }
 
-  restore(state: LabState): void {
-    this.state = { ...state, updatedAt: now() };
-    for (const listener of this.listeners) listener(this.state);
+  subscribe(onState: StateListener, onEvent: EventListener): () => void {
+    this.stateListeners.add(onState);
+    this.eventListeners.add(onEvent);
+    return () => {
+      this.stateListeners.delete(onState);
+      this.eventListeners.delete(onEvent);
+    };
   }
 
-  private emit(): void {
-    this.state = { ...this.state, updatedAt: now() };
-    for (const listener of this.listeners) listener(this.state);
+  start(): void {
+    if (this.timer !== null) return;
+    const now = Date.now();
+    this.nextHuddle = now + HUDDLE_FIRST_MS;
+    // Uneven first beats keep the four from moving in lockstep.
+    CAST.forEach((member, index) => this.busyUntil.set(member.id, now + 5_000 + index * 2_600));
+    this.timer = window.setInterval(() => this.tick(Date.now()), 1000);
   }
 
-  private tick(): void {
-    const agent = this.state.agents[this.step % this.state.agents.length]!;
-    if (agent.status === "waiting" || agent.status === "blocked") {
-      this.step += 1;
-      return;
-    }
-    const stations: StationId[] = ["code-bench", "review-desk", "build-bay", "computer-rig", "slack-radio"];
-    const stationId = agent.computerStationId ? "computer-rig" : stations[this.step % stations.length]!;
-    const speech = `${agent.name} checking in from the floor.`;
-    this.move(agent.id, stationId, speech);
-    this.step += 1;
-  }
-
-  move(agentId: string, stationId: StationId, speech: string): void {
-    const at = now();
-    const previous = this.state.agents.find((agent) => agent.id === agentId);
-    this.state.agents = this.state.agents.map((agent) =>
-      agent.id === agentId
-        ? { ...agent, stationId, status: "working", speech, task: speech, updatedAt: at }
-        : agent,
-    );
-    if (previous && previous.stationId !== stationId) {
-      this.emitFrame(handoffFrame(agentId, previous.stationId, stationId, previous.modelFamily));
-    }
-    this.emitFrame(
-      labFrame("agent.state", `${agentId} → ${stationId} · working`, previous?.modelFamily ?? "bus", agentId),
-    );
-    const agent = this.state.agents.find((item) => item.id === agentId);
-    this.state.messages = [
-      ...this.state.messages,
-      { id: `local_${at}`, agentId, from: agent?.name ?? agentId, text: speech, at },
-    ].slice(-40);
-    this.emitFrame(labFrame("agent.message", speech, agent?.modelFamily ?? "bus", agentId));
-    this.emit();
-  }
-
-  burst(): void {
-    this.move("duet", "review-desk", "Warm clay feet / a haiku compiles clean.");
-    window.setTimeout(() => this.move("astra", "build-bay", "ψ on the board. Orbit locked."), 1200);
-    window.setTimeout(() => this.move("t3-neon", "code-bench", "Wait, what is it building?"), 2400);
-    window.setTimeout(() => this.requestApproval(), 4000);
-  }
-
-  requestApproval(): void {
-    const at = now();
-    this.state.approvals = [
-      ...this.state.approvals.filter((item) => item.status === "pending"),
-      {
-        id: `appr_local_${at}`,
-        agentId: "grok-bot",
-        stationId: "computer-rig",
-        title: "Authorize device on the sharing page",
-        detail: "Sample floor: Grok Bot needs a human to approve the pairing click.",
-        command: "click #authorize-device",
-        status: "pending",
-        requestedAt: at,
-        resolvedAt: null,
-      },
-    ];
-    this.state.agents = this.state.agents.map((agent) =>
-      agent.id === "grok-bot" ? { ...agent, status: "waiting", speech: "Need a human on 2FA.", updatedAt: at } : agent,
-    );
-    this.emitFrame(labFrame("approval.requested", "Authorize device on the sharing page", "xai", "grok-bot"));
-    this.emit();
-  }
-
-  resolve(approvalId: string, decision: "approve" | "deny"): void {
-    const at = now();
-    this.state.approvals = this.state.approvals.map((item) =>
-      item.id === approvalId
-        ? { ...item, status: decision === "approve" ? "approved" : "denied", resolvedAt: at }
-        : item,
-    );
-    this.emitFrame(labFrame("approval.resolved", `${approvalId} ${decision}`, "bus"));
-    this.emit();
-  }
-
-  control(action: "pause" | "takeover" | "handback" | "resume"): void {
-    const rig = this.state.computers[0];
-    if (!rig) return;
-    if (action === "pause") rig.mode = "paused";
-    if (action === "resume" || action === "handback") rig.mode = "running";
-    if (action === "takeover") rig.mode = "taken-over";
-    rig.updatedAt = now();
-    this.emitFrame(
-      labFrame(
-        action === "takeover" ? "computer.takeover.requested" : "computer.control",
-        `${action} computer-rig`,
-        "xai",
-        "grok-bot",
-      ),
-    );
-    this.emit();
+  stop(): void {
+    if (this.timer !== null) window.clearInterval(this.timer);
+    this.timer = null;
+    for (const timer of this.replyTimers) window.clearTimeout(timer);
+    this.replyTimers.clear();
   }
 
   nudge(agentId: string, text: string): void {
-    this.move(agentId, this.state.agents.find((agent) => agent.id === agentId)?.stationId ?? "computer-rig", text);
+    const member = CAST.find((item) => item.id === agentId);
+    if (!member) throw new Error("that bot isn’t in the office");
+    this.busyUntil.set(agentId, Date.now() + NUDGE_LENGTH_MS);
+    this.patch(agentId, { status: "working", task: text, stationId: "code-bench" });
+    this.commit();
+
+    const reply = member.replies[this.sequence % member.replies.length]!;
+    const timer = window.setTimeout(() => {
+      this.replyTimers.delete(timer);
+      this.say(member, reply);
+    }, REPLY_DELAY_MS);
+    this.replyTimers.add(timer);
   }
 
-  rebalance(fromNodeId: string): void {
-    const fleet = (this.state.fleet ?? []).map((node) => ({
-      ...node,
-      worktrees: [...node.worktrees],
-      quotas: { ...node.quotas },
-    }));
-    const source = fleet.find((node) => node.id === fromNodeId);
-    const target = [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== fromNodeId);
-    if (!source || !target) return;
-    const donor =
-      source.load > 12
-        ? source
-        : [...fleet].sort((a, b) => b.load - a.load).find((node) => node.id !== source.id && node.load > 12) ?? source;
-    const receiver = donor.id === source.id ? [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== donor.id) : source;
-    if (!receiver) return;
-    const shift = Math.min(18, Math.max(0, donor.load - 8));
-    donor.load = Math.max(8, donor.load - shift);
-    donor.cpuHeadroom = 100 - donor.load;
-    receiver.load = Math.min(92, receiver.load + shift);
-    receiver.cpuHeadroom = 100 - receiver.load;
-    if (donor.worktrees.length > 1) {
-      const moved = donor.worktrees.pop();
-      if (moved) receiver.worktrees.push(moved);
-    }
-    this.state.fleet = fleet;
-    this.emitFrame(
-      labFrame("fleet.rebalanced", `${donor.name} → ${receiver.name} · ${donor.load}/${receiver.load}`, "bus"),
-    );
-    this.emit();
+  setPaused(agentId: string, paused: boolean): void {
+    this.busyUntil.set(agentId, Date.now() + 8_000);
+    this.patch(agentId, { status: paused ? "paused" : "working" });
+    this.commit();
   }
 
-  async chain(): Promise<void> {
-    this.move("grok-bot", "computer-rig", "Scaffold welded. Chassis is square.");
-    await new Promise((resolve) => window.setTimeout(resolve, 700));
-    this.move("duet", "review-desk", "Duet holds the quiet schema.");
-    this.move("astra", "review-desk", "Astra: keep the operator, drop the flourish.");
-    await new Promise((resolve) => window.setTimeout(resolve, 700));
-    this.move("t3-neon", "build-bay", "Edge-case audit passed. The inexplicable bit held.");
-    await new Promise((resolve) => window.setTimeout(resolve, 700));
-    this.requestApproval();
-    const pending = [...this.state.approvals].reverse().find((item) => item.status === "pending");
-    if (pending) {
-      pending.title = "4-stage chain converged — tap to ship";
-      pending.detail = "Grok Bot, Duet, Astra, and Neon finished the relay. One thumb ships it.";
-      pending.command = "ship mission-chain";
+  private tick(now: number): void {
+    let changed = false;
+    if (now >= this.nextHuddle) {
+      this.nextHuddle = now + HUDDLE_EVERY_MS;
+      for (const member of CAST) {
+        if (this.isPaused(member.id) || (this.busyUntil.get(member.id) ?? 0) > now + 15_000) continue;
+        this.patch(member.id, { task: "Huddling", stationId: "review-desk", speech: member.huddle, status: "working" });
+        this.busyUntil.set(member.id, now + HUDDLE_LENGTH_MS + Math.random() * 4_000);
+        changed = true;
+      }
     }
-    this.emit();
+    for (const member of CAST) {
+      if (this.isPaused(member.id) || now < (this.busyUntil.get(member.id) ?? 0)) continue;
+      const step = (this.steps.get(member.id) ?? 0) + 1;
+      const beat = member.routine[step % member.routine.length]!;
+      this.steps.set(member.id, step);
+      this.busyUntil.set(member.id, now + beat.seconds * 1000);
+      this.patch(member.id, { task: beat.task, stationId: beat.stationId, speech: beat.speech, status: "working" });
+      changed = true;
+    }
+    if (changed) this.commit();
+  }
+
+  private isPaused(agentId: string): boolean {
+    return this.state.agents.find((agent) => agent.id === agentId)?.status === "paused";
+  }
+
+  private patch(agentId: string, change: Partial<Agent>): void {
+    const updatedAt = new Date().toISOString();
+    this.state = {
+      ...this.state,
+      agents: this.state.agents.map((agent) => (agent.id === agentId ? { ...agent, ...change, updatedAt } : agent)),
+      updatedAt,
+    };
+  }
+
+  private say(member: Member, text: string): void {
+    const at = new Date().toISOString();
+    this.sequence += 1;
+    const id = `local_${this.sequence}`;
+    this.patch(member.id, { speech: text });
+    this.state = {
+      ...this.state,
+      messages: [...this.state.messages, { id, agentId: member.id, from: member.name, text, at }].slice(-40),
+    };
+    const event: StudioEvent = {
+      id,
+      type: "agent.message",
+      at,
+      source: "simulator",
+      payload: { agentId: member.id, from: member.name, text },
+    };
+    for (const listener of this.eventListeners) listener(event, this.state);
+  }
+
+  private commit(): void {
+    for (const listener of this.stateListeners) listener(this.state);
   }
 }
 

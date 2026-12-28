@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ApprovalDecision } from "@r2-t3/shared";
+import { PROFILES, type BotId } from "../bots.ts";
+import type { Lab } from "../useLab.ts";
+import { converse, type Step } from "./converse.ts";
+
+export type Entry =
+  | { id: number; at: number; from: "you"; text: string; to?: BotId }
+  | { id: number; at: number; from: "r2"; text: string }
+  | { id: number; at: number; from: "bot"; bot: BotId; text: string }
+  | { id: number; at: number; from: "approval"; bot: BotId; approvalId: string; title: string; detail: string };
+
+type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, "id" | "at"> : never) : never;
+
+export interface Conversation {
+  entries: Entry[];
+  thinking: boolean;
+  about: BotId | null;
+  setAbout: (bot: BotId | null) => void;
+  send: (text: string, channel: "text" | "voice") => void;
+  /** A nudge given in the office, so the reply makes sense when it lands here. */
+  nudge: (bot: BotId, text: string) => Promise<void>;
+  resolve: (approvalId: string, decision: ApprovalDecision) => Promise<void>;
+}
+
+/** After you give a bot something, its next line within this window counts as the reply. */
+const REPLY_WINDOW_MS = 3 * 60_000;
+
+const wait = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
+
+export function useConversation(lab: Lab): Conversation {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [pendingTurns, setPendingTurns] = useState(0);
+  const [about, setAbout] = useState<BotId | null>(null);
+  const nextId = useRef(1);
+  const topic = useRef<BotId | null>(null);
+  const awaiting = useRef(new Map<BotId, number>());
+  const rehearsalTold = useRef(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const labRef = useRef(lab);
+  labRef.current = lab;
+
+  const add = useCallback((entry: NewEntry) => {
+    const id = nextId.current++;
+    setEntries((all) => [...all, { ...entry, id, at: Date.now() } as Entry]);
+  }, []);
+
+  const run = useCallback(async (step: Step, channel: "text" | "voice") => {
+    const { nudge, setPaused, resolve } = labRef.current;
+    if (step.do === "nudge") {
+      await nudge(step.bot, step.text, channel);
+      awaiting.current.set(step.bot, Date.now() + REPLY_WINDOW_MS);
+    } else if (step.do === "pause") {
+      await setPaused(step.bot, step.paused);
+    } else {
+      await resolve(step.approvalId, step.decision);
+    }
+  }, []);
+
+  const send = useCallback(
+    (text: string, channel: "text" | "voice") => {
+      const said = text.trim();
+      if (!said) return;
+      const context = about;
+      add({ from: "you", text: said });
+      setAbout(null);
+      setPendingTurns((count) => count + 1);
+
+      queue.current = queue.current.then(async () => {
+        await wait(520);
+        const { bots, approvals, link, mode } = labRef.current;
+        const turn = converse(said, { bots, approvals, link, mode, about: context, topic: topic.current });
+        topic.current = turn.topic ?? context;
+        let answer = turn.text;
+        try {
+          for (const step of turn.steps) await run(step, channel);
+          const simulated = labRef.current.link !== "live" || labRef.current.mode === "simulator";
+          if (simulated && !rehearsalTold.current && turn.steps.some((step) => step.do === "nudge")) {
+            rehearsalTold.current = true;
+            answer += "\nOne thing to know: this is a rehearsal, so no real work runs until T3 Code is connected.";
+          }
+        } catch (error) {
+          answer = `That didn’t go through: ${error instanceof Error ? error.message : "something went wrong"}. Try again in a moment.`;
+        }
+        add({ from: "r2", text: answer });
+        setPendingTurns((count) => count - 1);
+      });
+    },
+    [about, add, run],
+  );
+
+  const nudge = useCallback(
+    async (bot: BotId, text: string) => {
+      await run({ do: "nudge", bot, text }, "text");
+      add({ from: "you", text, to: bot });
+    },
+    [add, run],
+  );
+
+  const resolve = useCallback(
+    async (approvalId: string, decision: ApprovalDecision) => {
+      try {
+        await labRef.current.resolve(approvalId, decision);
+      } catch (error) {
+        add({ from: "r2", text: `That answer didn’t go through: ${error instanceof Error ? error.message : "something went wrong"}. Try again in a moment.` });
+      }
+    },
+    [add],
+  );
+
+  const { onSpeech } = lab;
+  useEffect(
+    () =>
+      onSpeech((bot, text) => {
+        const until = awaiting.current.get(bot);
+        if (until === undefined) return;
+        awaiting.current.delete(bot);
+        if (Date.now() <= until) add({ from: "bot", bot, text });
+      }),
+    [onSpeech, add],
+  );
+
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const approval of lab.approvals) {
+      const key = `${approval.id}@${approval.requestedAt}`;
+      if (approval.status !== "pending" || asked.current.has(key)) continue;
+      asked.current.add(key);
+      add({ from: "approval", bot: approval.bot, approvalId: approval.id, title: approval.title, detail: approval.detail });
+    }
+  }, [lab.approvals, add]);
+
+  // Say so once if the bus drops mid-conversation, and once when it returns.
+  const lastLink = useRef<"live" | "dropped" | null>(null);
+  useEffect(() => {
+    if (lab.link === "live") {
+      if (lastLink.current === "dropped") add({ from: "r2", text: "The Studio Bus is back. You’re seeing the live office again." });
+      lastLink.current = "live";
+    } else if (lab.link === "local" && lastLink.current === "live") {
+      lastLink.current = "dropped";
+      add({ from: "r2", text: "The Studio Bus dropped off, so the office is a rehearsal until it’s back." });
+    }
+  }, [lab.link, add]);
+
+  return { entries, thinking: pendingTurns > 0, about, setAbout, send, nudge, resolve };
+}
+
+export function approvalLine(bot: BotId, title: string): string {
+  return `${PROFILES[bot].name} needs your OK: ${title}.`;
+}
