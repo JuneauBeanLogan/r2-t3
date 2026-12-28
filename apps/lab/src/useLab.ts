@@ -7,7 +7,15 @@ import { localLab } from "./localLab.ts";
 export interface HistoryFrame {
   id: string;
   label: string;
+  at: number;
   state: LabState;
+}
+
+const HISTORY_WINDOW_MS = 10 * 60 * 1000;
+
+function keepRecent(frames: HistoryFrame[]): HistoryFrame[] {
+  const cutoff = Date.now() - HISTORY_WINDOW_MS;
+  return frames.filter((frame) => frame.at >= cutoff).slice(-80);
 }
 
 export function useLab() {
@@ -26,8 +34,8 @@ export function useLab() {
       setState(snapshot);
       setError(null);
       setHistory((prev) => {
-        const next = [...prev, { id: `${snapshot.updatedAt}_${prev.length}`, label, state: snapshot }];
-        return next.slice(-20);
+        const next = [...prev, { id: `${snapshot.updatedAt}_${prev.length}`, label, at: Date.now(), state: snapshot }];
+        return keepRecent(next);
       });
     };
 
@@ -101,7 +109,9 @@ export function useLab() {
     localLab.start();
     localLab.subscribe((snapshot) => {
       setState(snapshot);
-      setHistory((prev) => [...prev, { id: `${snapshot.updatedAt}_${prev.length}`, label: "Sample floor", state: snapshot }].slice(-20));
+      setHistory((prev) =>
+        keepRecent([...prev, { id: `${snapshot.updatedAt}_${prev.length}`, label: "Sample floor", at: Date.now(), state: snapshot }]),
+      );
     });
     localLab.subscribeFrames((frame) => setFrames((prev) => [...prev, frame].slice(-80)));
   };

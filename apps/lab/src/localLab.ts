@@ -108,6 +108,11 @@ export class LocalLab {
     return this.state;
   }
 
+  restore(state: LabState): void {
+    this.state = { ...state, updatedAt: now() };
+    for (const listener of this.listeners) listener(this.state);
+  }
+
   private emit(): void {
     this.state = { ...this.state, updatedAt: now() };
     for (const listener of this.listeners) listener(this.state);

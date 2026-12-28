@@ -4,16 +4,23 @@ export type WhisperAction =
   | { kind: "approval"; text: string }
   | { kind: "takeover"; text: string }
   | { kind: "agent"; agentId: string; text: string }
-  | { kind: "burst"; text: string };
+  | { kind: "burst"; text: string }
+  | { kind: "ledger"; text: string };
 
-export function missionWhisper(state: LabState): WhisperAction {
+export function missionWhisper(state: LabState, unreviewed = 0): WhisperAction {
   const pending = state.approvals.filter((item) => item.status === "pending");
   const approval =
     pending.find((item) => item.title.includes("4-stage chain converged")) ?? pending.at(-1);
+  if (approval?.title.includes("4-stage chain converged")) {
+    return { kind: "approval", text: "4-stage chain converged — tap to ship" };
+  }
+  if (unreviewed > 0) {
+    return {
+      kind: "ledger",
+      text: `${unreviewed} decision${unreviewed === 1 ? "" : "s"} landed while you were away — review?`,
+    };
+  }
   if (approval) {
-    if (approval.title.includes("4-stage chain converged")) {
-      return { kind: "approval", text: "4-stage chain converged — tap to ship" };
-    }
     const agent = state.agents.find((item) => item.id === approval.agentId);
     const name = agent?.name ?? "The rig";
     return {

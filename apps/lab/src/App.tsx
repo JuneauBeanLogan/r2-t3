@@ -24,6 +24,8 @@ import { labFrame } from "./busFrames.ts";
 import { localLab } from "./localLab.ts";
 import { isOfflineLab } from "./api.ts";
 import { FleetSheet, FleetStrip } from "./FleetStrip.tsx";
+import { decisionsFromHistory, type LedgerItem } from "./ledger.ts";
+import { LedgerRail } from "./LedgerRail.tsx";
 import { chirp, isAudioOn, setAudioOn } from "./audio.ts";
 import type { FleetNode } from "@r2-t3/shared";
 
@@ -60,7 +62,9 @@ export function App() {
   const [replayOpen, setReplayOpen] = useState(false);
   const [replayIndex, setReplayIndex] = useState(0);
   const [replaying, setReplaying] = useState(false);
-  const [replaySpeed, setReplaySpeed] = useState<1 | 4>(1);
+  const [replaySpeed, setReplaySpeed] = useState<1 | 10>(10);
+  const [ledgerFlags, setLedgerFlags] = useState<Record<string, { reviewed?: boolean; reverted?: boolean }>>({});
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const replayState = replayOpen && history[replayIndex] ? history[replayIndex]!.state : null;
   const state = replayState ?? liveState;
   const poses = useWalkPoses(state);
@@ -98,7 +102,7 @@ export function App() {
         }
         return index + 1;
       });
-    }, replaySpeed === 4 ? 250 : 1000);
+    }, replaySpeed === 10 ? 100 : 1000);
     return () => window.clearInterval(timer);
   }, [replaying, replaySpeed, history.length]);
 
@@ -138,7 +142,13 @@ export function App() {
   const rig = state.computers.find((computer) => computer.stationId === "computer-rig");
   const rigAgent =
     occupant(state) ?? state.agents.find((agent) => agent.kind === "grok-bot");
-  const whisper = missionWhisper(liveState ?? state);
+  const ledger = decisionsFromHistory(history).map((item) => ({
+    ...item,
+    reviewed: Boolean(ledgerFlags[item.id]?.reviewed),
+    reverted: Boolean(ledgerFlags[item.id]?.reverted),
+  }));
+  const unreviewed = ledger.filter((item) => !item.reviewed && !item.reverted).length;
+  const whisper = missionWhisper(liveState ?? state, unreviewed);
 
   async function runPair(ids: string[]) {
     if (!liveState || ids.length < 2) return;
@@ -318,7 +328,8 @@ export function App() {
         type="button"
         className="whisper"
         onClick={() => {
-          if (whisper.kind === "approval" || whisper.kind === "takeover") setSheet({ kind: "computer" });
+          if (whisper.kind === "ledger") setLedgerOpen(true);
+          else if (whisper.kind === "approval" || whisper.kind === "takeover") setSheet({ kind: "computer" });
           else if (whisper.kind === "agent") setSheet({ kind: "agent", agentId: whisper.agentId });
           else {
             void run("burst", async () => {
@@ -355,15 +366,26 @@ export function App() {
             setReplaying(false);
           }}
         >
-          Replay
+          While You Were Away
+        </button>
+        <button type="button" className="replay-pill" onClick={() => setLedgerOpen((open) => !open)}>
+          Undo Rail
         </button>
         {offline ? <span className="pill">sample floor</span> : null}
       </div>
 
       {replayOpen ? (
         <div className="replay-bar">
-          <button type="button" onClick={() => setReplaying((value) => !value)}>
-            {replaying ? "Pause" : "Play"}
+          <span className="synth-badge">SYNTHETIC</span>
+          <button
+            type="button"
+            onClick={() => {
+              setReplayIndex(0);
+              setReplaying(true);
+              setReplaySpeed(10);
+            }}
+          >
+            {replaying ? "Playing" : "Play 10x"}
           </button>
           <input
             type="range"
@@ -374,12 +396,31 @@ export function App() {
               setReplaying(false);
               setReplayIndex(Number(event.target.value));
             }}
-            aria-label="Replay scrubber"
+            aria-label="While You Were Away scrubber"
           />
-          <button type="button" onClick={() => setReplaySpeed((speed) => (speed === 1 ? 4 : 1))}>
-            {replaySpeed}x
+          <button
+            type="button"
+            onClick={() => {
+              setReplaying(false);
+              setReplayOpen(false);
+              setReplayIndex(Math.max(0, history.length - 1));
+            }}
+          >
+            Jump to now
           </button>
         </div>
+      ) : null}
+
+      {ledgerOpen ? (
+        <LedgerRail
+          items={ledger}
+          onReview={(id) => setLedgerFlags((prev) => ({ ...prev, [id]: { ...prev[id], reviewed: true } }))}
+          onRevert={(item: LedgerItem) => {
+            if (offline || isOfflineLab()) localLab.restore(item.before);
+            setLedgerFlags((prev) => ({ ...prev, [item.id]: { reviewed: true, reverted: true } }));
+            setToast("Synthetic revert applied");
+          }}
+        />
       ) : null}
 
       {consensus ? (
