@@ -340,7 +340,19 @@ export class LabStore {
       // A turn may settle while the thread still has background work. Prefer
       // the full thread list to a same-instant, less specific milestone.
       if (p.snapshot) {
-        if (!listed || older(listed, at)) this.listedAt.set(p.agentId, at);
+        if (listed && older(at, listed)) return;
+        this.listedAt.set(p.agentId, at);
+        // A milestone can be newer than the latest model observation. Keep
+        // its status, but allow the list to update the model or enrich a
+        // same-time row replayed from a journal that only stored the family.
+        if (prev && older(at, prev.updatedAt)) {
+          if (!listed || older(listed, at) || !prev.modelLine) {
+            prev.modelFamily = p.modelFamily ?? defaultFamily(p.kind);
+            if (p.modelLine) prev.modelLine = p.modelLine;
+            else delete prev.modelLine;
+          }
+          return;
+        }
       } else if (listed && !older(listed, at)) {
         return;
       }

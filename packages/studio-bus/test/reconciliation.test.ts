@@ -73,6 +73,35 @@ describe("T3 reconciliation", () => {
     expect(new StudioBus(opts).snapshot()).toEqual(restarted.snapshot());
   });
 
+  it.each([false, true])("updates only the selected model behind a newer request (legacy row: %s)", (legacy) => {
+    const dir = mkdtempSync(join(tmpdir(), "r2-t3-late-model-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const opts = { logPath: join(dir, "events.jsonl"), mode: "t3-live" } as const;
+    const first = new StudioBus(opts);
+    if (legacy) {
+      // Journals from before model lines recorded the family alone.
+      const prior = row("alpha");
+      prior.id = "legacy-row";
+      prior.payload.modelFamily = "google";
+      first.reconcileThreads([prior]);
+    }
+    deliver(first, request);
+    const bus = new StudioBus(opts);
+    const list = (model: string, updatedAt: string) =>
+      bus.reconcileThreads(mapThreadSnapshot({ threadId: "alpha", model, status: "running", updatedAt }, "lab"));
+    list("gemini-3", before);
+    expect(bus.snapshot().agents[0]).toMatchObject({ modelLine: "gemini", status: "waiting", updatedAt: opened });
+    list("claude-opus", "2026-07-01T00:00:00.500Z");
+    expect(bus.snapshot().agents[0]?.modelLine).toBe("claude");
+    list("private-model", "2026-07-01T00:00:00.750Z");
+    list("gpt-5", "2026-07-01T00:00:00.250Z");
+    const state = bus.snapshot();
+    expect(state.agents[0]).toMatchObject({ modelFamily: "studio", status: "waiting", updatedAt: opened });
+    expect(state.agents[0]).not.toHaveProperty("modelLine");
+    expect(state.approvals[0]?.status).toBe("pending");
+    expect(new StudioBus(opts).snapshot()).toEqual(state);
+  });
+
   it("rejects incomplete rows before mutation and delivers all new IDs with one final projection", () => {
     const bus = new StudioBus({ mode: "t3-live" });
     const first = row("alpha");
