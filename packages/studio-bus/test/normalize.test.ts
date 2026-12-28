@@ -63,3 +63,34 @@ describe("normalizeEvent", () => {
     ).toThrow(/station/);
   });
 });
+
+describe("event envelopes", () => {
+  const message = { type: "agent.message", agentId: "dot", text: "ready" };
+
+  it.each(["evt\nevent: snapshot", "evt\rdata: {}", "evt\0hidden", " x", "x ", "x".repeat(513), 123])(
+    "rejects unsafe or ambiguous SSE identifiers (%#)",
+    (id) => expect(() => normalizeEvent({ ...message, id })).toThrow(NormalizeError),
+  );
+
+  it.each(["never", "", null, 10, "2026-01-01T00:00:00", "2026-14-01T00:00:00Z", "2026-02-29T00:00:00Z"])(
+    "rejects malformed timestamps (%#)",
+    (at) => expect(() => normalizeEvent({ ...message, at })).toThrow(NormalizeError),
+  );
+
+  it("requires consistent decisions and accepts observations with no binary decision", () => {
+    const resolved = { type: "approval.resolved", approvalId: "request" };
+    expect(() => normalizeEvent({ ...resolved, decision: "deny", resolution: "approved" })).toThrow(NormalizeError);
+    expect(() => normalizeEvent({ ...resolved, decision: "approve", resolution: "cancelled" })).toThrow(NormalizeError);
+    expect(() => normalizeEvent({ ...resolved, source: "t3-adapter", resolution: "approved" })).toThrow(NormalizeError);
+    expect(() => normalizeEvent({ ...resolved, resolution: "neutral" })).toThrow(NormalizeError);
+    const event = normalizeEvent({ ...resolved, source: "t3-adapter", actor: "t3", resolution: "neutral" });
+    expect(event.payload).not.toHaveProperty("decision");
+  });
+
+  it("rejects invalid load percentages, unknown nodes, and malformed screen lines", () => {
+    const event = { type: "fleet.rebalanced", nodeId: "cloud" };
+    expect(() => normalizeEvent({ ...event, loads: { cloud: 101 } })).toThrow(NormalizeError);
+    expect(() => normalizeEvent({ ...event, loads: { unknown: 1 } })).toThrow(NormalizeError);
+    expect(() => normalizeEvent({ type: "computer.frame", lines: [{}] })).toThrow(NormalizeError);
+  });
+});

@@ -1,4 +1,5 @@
 import type { StudioBus } from "./bus.ts";
+import { newId } from "./ids.ts";
 
 export const MISSION_CHAIN_STAGES = [
   {
@@ -123,7 +124,7 @@ export async function runMissionChain(
   });
   await wait(delayMs);
 
-  const approvalId = `appr_chain_${Date.now()}`;
+  const approvalId = newId("appr_chain");
   bus.publish({
     type: "approval.requested",
     source: "simulator",

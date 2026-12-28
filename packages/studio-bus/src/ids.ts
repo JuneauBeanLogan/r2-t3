@@ -1,8 +1,7 @@
-let seq = 0;
+import { randomUUID } from "node:crypto";
 
 export function newId(prefix: string): string {
-  seq += 1;
-  return `${prefix}_${Date.now().toString(36)}_${seq.toString(36)}`;
+  return `${prefix}_${randomUUID()}`;
 }
 
 export function nowIso(): string {

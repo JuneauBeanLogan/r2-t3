@@ -5,7 +5,9 @@ import {
   type AgentKind,
   type AgentMessage,
   type Approval,
+  type ApprovalResolution,
   type ComputerControlAction,
+  type ComputerMode,
   type ComputerRig,
   type FleetNode,
   type LabState,
@@ -26,16 +28,24 @@ export class TransitionError extends Error {
 
 const MAX_FEED = 80;
 
+const CONTROLS: Record<ComputerControlAction, {
+  from: ComputerMode[];
+  to: Exclude<ComputerMode, "idle">;
+  speech: string;
+  label: string;
+}> = {
+  pause: { from: ["running"], to: "paused", label: "pause", speech: "Paused." },
+  resume: { from: ["paused"], to: "running", label: "resume", speech: "Resuming." },
+  takeover: { from: ["running", "paused"], to: "taken-over", label: "take over", speech: "You have the machine." },
+  handback: { from: ["taken-over"], to: "running", label: "hand back", speech: "Handed back. Resuming." },
+};
+
 export function defaultFamily(kind: AgentKind): ModelFamily {
   switch (kind) {
     case "grok-bot":
       return "xai";
     case "duet":
       return "anthropic";
-    case "astra":
-      return "studio";
-    case "t3-thread":
-      return "openai";
     case "slack-bridge":
       return "squad";
     default:
@@ -54,67 +64,125 @@ function emptyComputer(stationId: StationId): ComputerRig {
   };
 }
 
-export class LabStore {
-  mode: LabState["mode"] = "simulator";
-  agents = new Map<string, Agent>();
-  messages: AgentMessage[] = [];
-  milestones: ThreadMilestone[] = [];
-  approvals = new Map<string, Approval>();
-  computers = new Map<StationId, ComputerRig>([["computer-rig", emptyComputer("computer-rig")]]);
-  fleet: FleetNode[] = DEFAULT_FLEET.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } }));
-  updatedAt = nowIso();
+function held(mode: Agent["status"] | ComputerMode): boolean {
+  return mode === "paused" || mode === "taken-over";
+}
 
-  snapshot(): LabState {
-    return {
-      mode: this.mode,
-      stations: STATIONS,
-      agents: [...this.agents.values()],
-      messages: this.messages.slice(-MAX_FEED),
-      milestones: this.milestones.slice(-MAX_FEED),
-      approvals: [...this.approvals.values()],
-      computers: [...this.computers.values()],
-      fleet: this.fleet.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } })),
-      updatedAt: this.updatedAt,
-    };
+function older(at: string, previous: string): boolean {
+  return Date.parse(at) < Date.parse(previous);
+}
+
+export class LabStore {
+  readonly agents = new Map<string, Agent>();
+  readonly messages: AgentMessage[] = [];
+  readonly milestones: ThreadMilestone[] = [];
+  readonly approvals = new Map<string, Approval>();
+  readonly computers = new Map<StationId, ComputerRig>();
+  readonly fleet: FleetNode[];
+  private readonly earlyResolutions = new Map<string, { status: ApprovalResolution; resolvedAt: string }>();
+  private readonly inferredResolutions = new Set<string>();
+  private readonly endedWorkflows = new Map<string, string>();
+  private readonly listedAt = new Map<string, string>();
+  private readonly hiddenThreads = new Set<string>();
+  private readonly openedAt = nowIso();
+  private lastEventAt?: string;
+
+  constructor(public mode: LabState["mode"] = "simulator") {
+    this.fleet = mode === "simulator" ? structuredClone(DEFAULT_FLEET) : [];
+    if (mode === "simulator") this.computers.set("computer-rig", emptyComputer("computer-rig"));
   }
 
-  apply(event: StudioEvent): void {
-    this.updatedAt = event.at;
-    switch (event.type) {
-      case "agent.state": {
-        const p = event.payload;
-        const prev = this.agents.get(p.agentId);
-        const next: Agent = {
-          id: p.agentId,
-          kind: p.kind,
-          modelFamily: p.modelFamily ?? prev?.modelFamily ?? defaultFamily(p.kind),
-          name: p.name ?? prev?.name ?? p.agentId,
-          role: p.role ?? prev?.role ?? p.kind,
-          stationId: p.stationId,
-          status: p.status,
-          task: p.task ?? prev?.task ?? "",
-          speech: p.speech === undefined ? (prev?.speech ?? null) : p.speech,
-          threadId: p.threadId === undefined ? (prev?.threadId ?? null) : p.threadId,
-          computerStationId:
-            p.computerStationId === undefined ? (prev?.computerStationId ?? null) : p.computerStationId,
-          updatedAt: event.at,
-        };
-        this.agents.set(p.agentId, next);
-        if (next.computerStationId) {
-          const rig = this.computers.get(next.computerStationId) ?? emptyComputer(next.computerStationId);
-          const current = rig.occupantId ? this.agents.get(rig.occupantId) : undefined;
-          const canTakeSeat =
-            !rig.occupantId ||
-            rig.occupantId === next.id ||
-            next.kind === "grok-bot" ||
-            current?.kind !== "grok-bot";
-          if (canTakeSeat) rig.occupantId = next.id;
-          if (rig.mode === "idle") rig.mode = "running";
-          rig.updatedAt = event.at;
-          this.computers.set(next.computerStationId, rig);
+  get updatedAt(): string {
+    return this.lastEventAt ?? this.openedAt;
+  }
+
+  // Retain the journal projection so an unarchived, byte-identical snapshot
+  // can reappear without defeating event-ID deduplication.
+  visibilityChanges(rows: ReadonlyMap<string, StudioEvent<"agent.state">>, complete: boolean) {
+    const show = [...rows.keys()].filter((id) => this.hiddenThreads.has(id));
+    const hide: string[] = [];
+    // T3 deliberately excludes side chats and workflow steps from its list.
+    // A thread known only from milestones cannot be inferred to be archived.
+    if (complete) {
+      for (const id of this.listedAt.keys()) {
+        if (!rows.has(id) && !this.hiddenThreads.has(id)) {
+          hide.push(id);
         }
-        break;
       }
+    }
+    return show.length || hide.length ? { show, hide } : undefined;
+  }
+
+  applyVisibility({ show, hide }: { show: unknown; hide: unknown }): void {
+    const listed = (id: string) => this.listedAt.has(id);
+    if (!Array.isArray(show) || !Array.isArray(hide) || !show.every(listed) || !hide.every(listed)) {
+      throw new TransitionError("invalid T3 visibility change");
+    }
+    for (const id of show) this.hiddenThreads.delete(id);
+    for (const id of hide) this.hiddenThreads.add(id);
+  }
+
+  snapshot(): LabState {
+    return structuredClone({
+      mode: this.mode,
+      stations: STATIONS,
+      agents: [...this.agents.values()].filter((agent) => !this.hiddenThreads.has(agent.id)),
+      messages: this.messages,
+      milestones: this.milestones,
+      approvals: [...this.approvals.values()].filter((approval) => !this.hiddenThreads.has(approval.agentId)),
+      computers: [...this.computers.values()],
+      fleet: this.fleet,
+      updatedAt: this.updatedAt,
+    });
+  }
+
+  private validate(event: StudioEvent): void {
+    if (this.mode !== "simulator" && event.source === "simulator") {
+      throw new TransitionError("cannot publish simulated events to a T3 bus");
+    }
+    if (event.type === "computer.control") {
+      const { action, stationId, agentId } = event.payload;
+      const rig = this.computers.get(stationId);
+      const control = CONTROLS[action];
+      if (!rig || !control.from.includes(rig.mode)) {
+        throw new TransitionError(`cannot ${control.label} from ${rig?.mode ?? "idle"}`);
+      }
+      if (agentId !== undefined && agentId !== rig.occupantId) {
+        throw new TransitionError("agent is not the computer occupant");
+      }
+    }
+    if (event.type === "agent.message" && event.payload.nudge) {
+      if (event.source !== "studio-bus") throw new TransitionError("only operators can nudge");
+      if (!this.agents.has(event.payload.agentId)) throw new TransitionError("unknown agent");
+    }
+    if (this.mode !== "simulator" && event.source !== "t3-adapter") {
+      const p = event.payload;
+      const agentId = event.type === "approval.resolved"
+        ? this.approvals.get(event.payload.approvalId)?.agentId
+        : event.type === "computer.control"
+          ? this.computers.get(event.payload.stationId)?.occupantId
+          : "agentId" in p ? p.agentId : null;
+      if (
+        (event.type === "agent.state" && event.payload.kind === "t3-thread") ||
+        (agentId && this.agents.get(agentId)?.kind === "t3-thread")
+      ) {
+        throw new TransitionError("T3 threads are read-only");
+      }
+    }
+  }
+
+  apply(event: StudioEvent, beforeApply?: () => void): void {
+    this.validate(event);
+    beforeApply?.();
+    if (!this.lastEventAt) {
+      const rig = this.computers.get("computer-rig");
+      if (rig) rig.updatedAt = event.at;
+    }
+    if (!this.lastEventAt || !older(event.at, this.lastEventAt)) this.lastEventAt = event.at;
+    switch (event.type) {
+      case "agent.state":
+        this.applyAgent(event);
+        break;
       case "agent.message": {
         const p = event.payload;
         this.messages.push({
@@ -126,191 +194,212 @@ export class LabStore {
         });
         if (this.messages.length > MAX_FEED) this.messages.shift();
         const agent = this.agents.get(p.agentId);
-        if (agent) {
+        if (!agent || older(event.at, agent.updatedAt)) break;
+        if (p.nudge) {
+          agent.task = p.nudge.text;
+          agent.speech = p.nudge.text;
+          if (!held(agent.status) && agent.status !== "waiting") agent.status = "working";
+          const rig = agent.computerStationId && this.computers.get(agent.computerStationId);
+          if (rig && rig.occupantId === agent.id) {
+            rig.lastNudge = p.nudge.text;
+            rig.updatedAt = event.at;
+          }
+        } else if (!held(agent.status)) {
           agent.speech = p.text;
-          agent.status = agent.status === "idle" ? "talking" : agent.status;
-          agent.updatedAt = event.at;
+          if (agent.status === "idle") agent.status = "talking";
         }
+        agent.updatedAt = event.at;
         break;
       }
       case "thread.milestone": {
-        const p = event.payload;
-        this.milestones.push({
-          id: event.id,
-          source: p.source,
-          threadId: p.threadId,
-          projectId: p.projectId,
-          workflowRunId: p.workflowRunId,
-          title: p.title,
-          detail: p.detail,
-          at: event.at,
-        });
+        this.milestones.push({ id: event.id, ...event.payload, at: event.at });
         if (this.milestones.length > MAX_FEED) this.milestones.shift();
+        const { source, workflowRunId } = event.payload;
+        if (event.source === "t3-adapter" && source === "workflow.run_ended" && workflowRunId) {
+          // A cursor gap can drop the individual workflow.input_resolved.
+          this.endedWorkflows.set(workflowRunId, event.at);
+          for (const approval of this.approvals.values()) {
+            if (approval.agentId === workflowRunId && approval.status === "pending" && !older(event.at, approval.requestedAt)) {
+              approval.status = "cancelled";
+              approval.resolvedAt = event.at;
+              this.inferredResolutions.add(approval.id);
+            }
+          }
+        }
         break;
       }
       case "approval.requested": {
-        const p = event.payload;
-        this.approvals.set(p.approvalId, {
-          id: p.approvalId,
-          agentId: p.agentId,
-          stationId: p.stationId,
-          title: p.title,
-          detail: p.detail,
-          command: p.command,
-          status: "pending",
+        const { approvalId, ...request } = event.payload;
+        if (this.approvals.has(approvalId)) break;
+        const agent = this.agents.get(request.agentId);
+        let closed = this.earlyResolutions.get(approvalId);
+        this.earlyResolutions.delete(approvalId);
+        if (!closed && event.source === "t3-adapter") {
+          const ended = this.endedWorkflows.get(request.agentId);
+          const listed = this.listedAt.get(request.agentId);
+          if (ended && !older(ended, event.at)) {
+            closed = { status: "cancelled", resolvedAt: ended };
+          } else if (listed && older(event.at, listed) && agent?.updatedAt === listed && agent.status !== "waiting") {
+            closed = { status: "neutral", resolvedAt: listed };
+          }
+          if (closed) this.inferredResolutions.add(approvalId);
+        }
+        this.approvals.set(approvalId, {
+          id: approvalId,
+          ...request,
+          status: closed?.status ?? "pending",
           requestedAt: event.at,
-          resolvedAt: null,
+          resolvedAt: closed?.resolvedAt ?? null,
         });
-        const agent = this.agents.get(p.agentId);
-        if (agent) {
+        if (event.source !== "t3-adapter" && !closed && agent && !held(agent.status) && !older(event.at, agent.updatedAt)) {
           agent.status = "waiting";
-          agent.speech = p.title;
+          agent.speech = request.title;
           agent.updatedAt = event.at;
         }
         break;
       }
-      case "approval.resolved": {
-        const p = event.payload;
-        const approval = this.approvals.get(p.approvalId);
-        if (!approval) {
-          break;
-        }
-        if (approval.status !== "pending") {
-          break;
-        }
-        const resolution = p.resolution ?? (p.decision === "approve" ? "approved" : "denied");
-        approval.status =
-          resolution === "approved"
-            ? "approved"
-            : resolution === "denied"
-              ? "denied"
-              : resolution === "expired"
-                ? "expired"
-                : resolution === "cancelled"
-                  ? "cancelled"
-                  : "neutral";
-        approval.resolvedAt = event.at;
-        const agent = this.agents.get(approval.agentId);
-        if (agent) {
-          agent.status = resolution === "approved" ? "working" : resolution === "denied" ? "blocked" : "idle";
-          agent.speech =
-            resolution === "approved"
-              ? "Approved. Continuing."
-              : resolution === "denied"
-                ? "Denied. Holding."
-                : `Resolved as ${resolution}.`;
-          agent.updatedAt = event.at;
-        }
+      case "approval.resolved":
+        this.applyResolution(event);
         break;
-      }
       case "computer.frame": {
         const p = event.payload;
         const rig = this.computers.get(p.stationId) ?? emptyComputer(p.stationId);
-        rig.frame = {
-          stationId: p.stationId,
-          kind: p.kind,
-          title: p.title,
-          lines: p.lines,
-          capturedAt: event.at,
-        };
+        if (rig.frame && older(event.at, rig.frame.capturedAt)) break;
+        rig.frame = { ...p, lines: [...p.lines], capturedAt: event.at };
         rig.updatedAt = event.at;
         this.computers.set(p.stationId, rig);
         break;
       }
       case "computer.control": {
-        this.applyControl(event.payload.stationId, event.payload.action, event.at, event.payload.agentId);
+        const { action, stationId } = event.payload;
+        const rig = this.computers.get(stationId)!;
+        const control = CONTROLS[action];
+        rig.mode = control.to;
+        rig.updatedAt = event.at;
+        const agent = rig.occupantId && this.agents.get(rig.occupantId);
+        if (agent) {
+          const pending = control.to === "running" && this.pendingFor(agent.id);
+          agent.status = control.to === "running" ? (pending ? "waiting" : "working") : control.to;
+          agent.speech = pending ? pending.title : control.speech;
+          agent.updatedAt = event.at;
+        }
         break;
       }
       case "fleet.rebalanced": {
-        this.fleet = this.fleet.map((node) => {
-          const load = event.payload.loads[node.id];
-          if (typeof load !== "number") return node;
-          return {
-            ...node,
-            load,
-            cpuHeadroom: Math.max(0, 100 - load),
-          };
-        });
+        const { fromNodeId, nodeId, loads } = event.payload;
+        const source = this.fleet.find((node) => node.id === fromNodeId);
+        const target = this.fleet.find((node) => node.id === nodeId);
+        if (source && target && source !== target && source.worktrees.length > 1 && (loads[source.id] ?? source.load) < source.load) {
+          target.worktrees.push(source.worktrees.pop()!);
+        }
+        for (const node of this.fleet) {
+          const load = loads[node.id];
+          if (load === undefined) continue;
+          node.load = load;
+          node.cpuHeadroom = 100 - load;
+        }
         break;
       }
     }
   }
 
-  applyControl(
-    stationId: StationId,
-    action: ComputerControlAction,
-    at: string,
-    agentId?: string,
-  ): ComputerRig {
-    const rig = this.computers.get(stationId) ?? emptyComputer(stationId);
-    const occupant = agentId ?? rig.occupantId;
-    const agent = occupant ? this.agents.get(occupant) : undefined;
+  private applyAgent({ payload: p, at, source }: StudioEvent<"agent.state">): void {
+    const prev = this.agents.get(p.agentId);
+    if (source === "t3-adapter") {
+      // An answer and the end of a workflow can share one timestamp.
+      // A delayed answer must not make a finished run look active again.
+      if (!p.threadId && p.status !== "idle" && this.endedWorkflows.has(p.agentId)) return;
+      // A webhook may report a resolution before a same-instant opening.
+      if (p.approvalId && (this.earlyResolutions.has(p.approvalId) ||
+          (this.approvals.get(p.approvalId)?.status ?? "pending") !== "pending")) return;
+      const listed = this.listedAt.get(p.agentId);
+      // A turn may settle while the thread still has background work. Prefer
+      // the full thread list to a same-instant, less specific milestone.
+      if (p.snapshot) {
+        if (!listed || older(listed, at)) this.listedAt.set(p.agentId, at);
+      } else if (listed && !older(listed, at)) {
+        return;
+      }
+    }
+    if (prev && older(at, prev.updatedAt)) return;
+    const oldRig = prev?.computerStationId && this.computers.get(prev.computerStationId);
+    if (oldRig && oldRig.occupantId === p.agentId && held(oldRig.mode)) return;
 
-    const fail = (message: string): never => {
-      throw new TransitionError(message);
+    const next: Agent = {
+      id: p.agentId,
+      kind: p.kind,
+      modelFamily: p.modelFamily ?? prev?.modelFamily ?? defaultFamily(p.kind),
+      name: p.name ?? prev?.name ?? p.agentId,
+      role: p.role ?? prev?.role ?? p.kind,
+      stationId: p.stationId,
+      status: p.status,
+      task: p.task ?? prev?.task ?? "",
+      speech: p.speech === undefined ? (prev?.speech ?? null) : p.speech,
+      threadId: p.threadId === undefined ? (prev?.threadId ?? null) : p.threadId,
+      computerStationId:
+        p.computerStationId === undefined ? (prev?.computerStationId ?? null) : p.computerStationId,
+      updatedAt: at,
     };
-
-    switch (action) {
-      case "pause":
-        if (rig.mode !== "running") fail(`cannot pause from ${rig.mode}`);
-        rig.mode = "paused";
-        if (agent) agent.status = "paused";
-        break;
-      case "resume":
-        if (rig.mode !== "paused") fail(`cannot resume from ${rig.mode}`);
-        rig.mode = "running";
-        if (agent) agent.status = "working";
-        break;
-      case "takeover":
-        if (rig.mode !== "running" && rig.mode !== "paused") fail(`cannot take over from ${rig.mode}`);
-        rig.mode = "taken-over";
-        if (agent) agent.status = "taken-over";
-        break;
-      case "handback":
-        if (rig.mode !== "taken-over") fail(`cannot hand back from ${rig.mode}`);
-        rig.mode = "running";
-        if (agent) agent.status = "working";
-        break;
+    this.agents.set(p.agentId, next);
+    if (oldRig && oldRig.occupantId === p.agentId && oldRig.stationId !== next.computerStationId) {
+      this.computers.set(oldRig.stationId, { ...emptyComputer(oldRig.stationId), updatedAt: at });
     }
-
-    if (agent) {
-      agent.speech =
-        action === "pause"
-          ? "Paused."
-          : action === "takeover"
-            ? "You have the machine."
-            : action === "handback"
-              ? "Handed back. Resuming."
-              : "Resuming.";
-      agent.updatedAt = at;
+    if (!next.computerStationId) return;
+    const rig = this.computers.get(next.computerStationId) ?? emptyComputer(next.computerStationId);
+    const current = rig.occupantId ? this.agents.get(rig.occupantId) : undefined;
+    if (current && current.id !== next.id) {
+      if (held(rig.mode) || (current.kind === "grok-bot" && next.kind !== "grok-bot")) {
+        next.computerStationId = null;
+        return;
+      }
+      current.computerStationId = null;
+      rig.lastNudge = null;
+      rig.frame = null;
     }
+    rig.occupantId = next.id;
+    if (rig.mode === "idle") rig.mode = "running";
     rig.updatedAt = at;
-    this.computers.set(stationId, rig);
-    return rig;
+    this.computers.set(next.computerStationId, rig);
   }
 
-  nudge(agentId: string, text: string, at: string): Agent {
-    const agent = this.agents.get(agentId);
-    if (!agent) throw new TransitionError(`unknown agent ${agentId}`);
-    agent.speech = text;
-    agent.task = text;
-    agent.status = agent.status === "taken-over" ? "taken-over" : "working";
-    agent.updatedAt = at;
-    if (agent.computerStationId) {
-      const rig = this.computers.get(agent.computerStationId);
-      if (rig) {
-        rig.lastNudge = text;
-        rig.updatedAt = at;
-      }
+  private pendingFor(agentId: string): Approval | undefined {
+    for (const approval of this.approvals.values()) {
+      if (approval.agentId === agentId && approval.status === "pending") return approval;
     }
-    this.messages.push({
-      id: `nudge_${at}`,
-      agentId,
-      from: "operator",
-      text: `Nudge: ${text}`,
-      at,
-    });
-    this.updatedAt = at;
-    return agent;
+  }
+
+  private applyResolution({ payload: p, at, source }: StudioEvent<"approval.resolved">): void {
+    const approval = this.approvals.get(p.approvalId);
+    if (!approval) {
+      // The webhook and poll cursors can deliver the same pair in either order.
+      if (source === "t3-adapter" && !this.earlyResolutions.has(p.approvalId)) {
+        this.earlyResolutions.set(p.approvalId, { status: p.resolution, resolvedAt: at });
+      }
+      return;
+    }
+    // A list or run end can get ahead of the input_resolved stream. Only
+    // the matching T3 milestone may refine that provisional outcome and time.
+    if (approval.status !== "pending") {
+      if (source !== "t3-adapter" || !this.inferredResolutions.delete(p.approvalId)) return;
+    } else if (source === "t3-adapter" && p.actor === "t3-list") {
+      this.inferredResolutions.add(p.approvalId);
+    }
+    approval.status = p.resolution;
+    approval.resolvedAt = at;
+    // The adapter reports the authoritative thread state separately.
+    if (source === "t3-adapter") return;
+    const agent = this.agents.get(approval.agentId);
+    if (!agent || held(agent.status) || older(at, agent.updatedAt)) return;
+    const pending = this.pendingFor(agent.id);
+    if (pending) {
+      agent.status = "waiting";
+      agent.speech = pending.title;
+    } else {
+      agent.status = p.resolution === "approved" ? "working" : p.resolution === "denied" ? "blocked" : "idle";
+      agent.speech = p.resolution === "approved"
+        ? "Approved. Continuing."
+        : p.resolution === "denied" ? "Denied. Holding." : `Resolved as ${p.resolution}.`;
+    }
+    agent.updatedAt = at;
   }
 }

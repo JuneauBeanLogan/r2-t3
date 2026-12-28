@@ -5,7 +5,6 @@ import { handleT3Webhook, type WebhookConfig } from "@r2-t3/t3-adapter";
 import { StudioBus, TransitionError } from "./bus.ts";
 import { rebalanceFleet } from "./fleet.ts";
 import { runMissionChain } from "./missionChain.ts";
-import { nowIso } from "./ids.ts";
 import { NormalizeError } from "./normalize.ts";
 
 export interface ServerOptions {
@@ -238,30 +237,7 @@ export function startServer(options: ServerOptions) {
           sendJson(res, 400, { error: "text is required" }, origin);
           return;
         }
-        const at = nowIso();
-        bus.store.nudge(agentId, text, at);
-        const agent = bus.store.agents.get(agentId)!;
-        bus.publish({
-          type: "agent.message",
-          source: "studio-bus",
-          payload: {
-            agentId,
-            from: "operator",
-            text: `${body.channel === "voice" ? "Voice" : "Text"} nudge: ${text}`,
-          },
-        });
-        bus.publish({
-          type: "agent.state",
-          source: "studio-bus",
-          payload: {
-            agentId,
-            kind: agent.kind,
-            stationId: agent.stationId,
-            status: agent.status,
-            task: text,
-            speech: text,
-          },
-        });
+        const agent = bus.nudge(agentId, text, body.channel === "voice" ? "voice" : "text");
         sendJson(res, 200, { agent: { ...agent, threadId: agent.threadId ? "redacted" : null }, state: redactState(bus.snapshot()) }, origin);
         return;
       }

@@ -1,5 +1,6 @@
-import type { AgentKind, ModelFamily, StationId } from "@r2-t3/shared";
-import type { StudioBus } from "./bus.ts";
+import type { Agent, AgentKind, ModelFamily, StationId } from "@r2-t3/shared";
+import { TransitionError, type StudioBus } from "./bus.ts";
+import { newId } from "./ids.ts";
 
 interface CastMember {
   id: string;
@@ -137,17 +138,22 @@ const FRAMES = [
   },
 ];
 
+function canAdvance(agent: Agent | undefined): boolean {
+  return agent?.status === "idle" || agent?.status === "working" || agent?.status === "talking";
+}
+
 export class Simulator {
   private timer: NodeJS.Timeout | null = null;
   private burstTimers: NodeJS.Timeout[] = [];
   private step = 0;
-  private approvalSeq = 0;
   private stopped = false;
   private bursting = false;
 
   constructor(private readonly bus: StudioBus) {}
 
   start(): void {
+    if (this.bus.store.mode !== "simulator") throw new TransitionError("simulator requires a demo bus");
+    if (this.timer || this.bursting) return;
     this.stopped = false;
     this.seed();
     this.timer = setInterval(() => this.tick(), 9000);
@@ -163,16 +169,21 @@ export class Simulator {
   }
 
   burst(): { ok: true; durationMs: number } {
+    if (this.bus.store.mode !== "simulator") throw new TransitionError("demo burst is simulator-only");
     if (this.bursting) return { ok: true, durationMs: 15_000 };
     this.bursting = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     for (const approval of this.bus.store.approvals.values()) {
-      if (approval.status === "pending") {
+      if (
+        approval.status === "pending" &&
+        approval.agentId === "grok-bot" &&
+        /^appr_(sim|burst|chain)_/.test(approval.id)
+      ) {
         this.bus.publish({
           type: "approval.resolved",
           source: "simulator",
-          payload: { approvalId: approval.id, decision: "deny", actor: "simulator" },
+          payload: { approvalId: approval.id, decision: "deny", resolution: "cancelled", actor: "simulator" },
         });
       }
     }
@@ -187,7 +198,7 @@ export class Simulator {
       this.burstTimers.push(
         setTimeout(() => {
           const agent = this.bus.store.agents.get(agentId);
-          if (!agent) return;
+          if (!agent || (!canAdvance(agent) && agent.status !== "blocked")) return;
           this.bus.publish({
             type: "agent.state",
             source: "simulator",
@@ -223,6 +234,7 @@ export class Simulator {
 
     this.burstTimers.push(
       setTimeout(() => {
+        if (!canAdvance(this.bus.store.agents.get("grok-bot"))) return;
         this.bus.publish({
           type: "computer.frame",
           source: "simulator",
@@ -238,12 +250,11 @@ export class Simulator {
             ],
           },
         });
-        this.approvalSeq += 1;
         this.bus.publish({
           type: "approval.requested",
           source: "simulator",
           payload: {
-            approvalId: `appr_burst_${this.approvalSeq}`,
+            approvalId: newId("appr_burst"),
             agentId: "grok-bot",
             stationId: "computer-rig",
             title: "Authorize device on the sharing page",
@@ -267,6 +278,7 @@ export class Simulator {
 
   private seed(): void {
     for (const member of CAST) {
+      if (this.bus.store.agents.has(member.id)) continue;
       this.bus.publish({
         type: "agent.state",
         source: "simulator",
@@ -285,6 +297,7 @@ export class Simulator {
         },
       });
     }
+    if (this.bus.store.computers.get("computer-rig")?.frame) return;
     this.bus.publish({
       type: "computer.frame",
       source: "simulator",
@@ -308,7 +321,7 @@ export class Simulator {
     if (this.stopped || this.bursting) return;
     const walk = WALKS[this.step % WALKS.length]!;
     const agent = this.bus.store.agents.get(walk.agentId);
-    if (agent && agent.status !== "paused" && agent.status !== "taken-over" && agent.status !== "waiting") {
+    if (agent && canAdvance(agent)) {
       this.bus.publish({
         type: "agent.state",
         source: "simulator",
@@ -329,12 +342,15 @@ export class Simulator {
       });
     }
 
-    const frame = FRAMES[this.step % FRAMES.length]!;
-    this.bus.publish({
-      type: "computer.frame",
-      source: "simulator",
-      payload: { stationId: "computer-rig", ...frame },
-    });
+    const grok = this.bus.store.agents.get("grok-bot");
+    if (canAdvance(grok)) {
+      const frame = FRAMES[this.step % FRAMES.length]!;
+      this.bus.publish({
+        type: "computer.frame",
+        source: "simulator",
+        payload: { stationId: "computer-rig", ...frame },
+      });
+    }
 
     if (this.step > 0 && this.step % 4 === 0) {
       this.bus.publish({
@@ -352,14 +368,12 @@ export class Simulator {
     }
 
     const pending = [...this.bus.store.approvals.values()].some((a) => a.status === "pending");
-    const grok = this.bus.store.agents.get("grok-bot");
-    if (!pending && grok && grok.status !== "paused" && grok.status !== "taken-over" && this.step > 0 && this.step % 5 === 0) {
-      this.approvalSeq += 1;
+    if (!pending && canAdvance(grok) && this.step > 0 && this.step % 5 === 0) {
       this.bus.publish({
         type: "approval.requested",
         source: "simulator",
         payload: {
-          approvalId: `appr_sim_${this.approvalSeq}`,
+          approvalId: newId("appr_sim"),
           agentId: "grok-bot",
           stationId: "computer-rig",
           title: "Authorize device on the sharing page",

@@ -83,4 +83,36 @@ describe("approval and computer control transitions", () => {
       }),
     ).toThrow(/hand back/);
   });
+
+  it("keeps holds through nudges, new work, and resolutions, and restores a pending wait on handback", () => {
+    const bus = new StudioBus();
+    seed(bus);
+    const gate = { type: "approval.requested", agentId: "grok-bot", title: "Gate", command: "go" };
+    bus.publish({ ...gate, approvalId: "one" });
+    bus.publish({ ...gate, approvalId: "two" });
+    bus.publish({ type: "computer.control", action: "pause" });
+    expect(bus.nudge("grok-bot", "new task").status).toBe("paused");
+    bus.publish({ type: "computer.control", action: "takeover" });
+    seed(bus);
+    bus.publish({ type: "approval.resolved", approvalId: "one", decision: "deny" });
+    expect(bus.store.agents.get("grok-bot")?.status).toBe("taken-over");
+    bus.publish({ type: "computer.control", action: "handback" });
+    expect(bus.store.agents.get("grok-bot")?.status).toBe("waiting");
+    bus.publish({ type: "approval.resolved", approvalId: "two", decision: "approve" });
+    bus.publish({ ...gate, approvalId: "one" });
+    expect(bus.store.approvals.get("one")?.status).toBe("denied");
+    expect(bus.store.agents.get("grok-bot")?.status).toBe("working");
+  });
+
+  it("cannot control a different agent through an occupied rig and releases the seat when vacated", () => {
+    const bus = new StudioBus();
+    seed(bus);
+    expect(() => bus.publish({ type: "computer.control", action: "pause", agentId: "dot" }))
+      .toThrow(TransitionError);
+    bus.publish({
+      type: "agent.state", agentId: "grok-bot", kind: "grok-bot", stationId: "review-desk",
+      status: "idle", computerStationId: null,
+    });
+    expect(bus.store.computers.get("computer-rig")).toMatchObject({ occupantId: null, mode: "idle" });
+  });
 });

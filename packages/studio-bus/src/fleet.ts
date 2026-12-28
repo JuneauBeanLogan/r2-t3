@@ -1,14 +1,11 @@
-import type { FleetNode, FleetNodeId } from "@r2-t3/shared";
-import { FLEET_NODE_IDS } from "@r2-t3/shared";
+import type { FleetNode } from "@r2-t3/shared";
 import type { StudioBus } from "./bus.ts";
+import { NormalizeError } from "./normalize.ts";
 
 export function rebalanceFleet(bus: StudioBus, fromNodeId: string): FleetNode[] {
-  if (!(FLEET_NODE_IDS as readonly string[]).includes(fromNodeId)) {
-    throw new Error("unknown fleet node");
-  }
-  const fleet = bus.store.fleet.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } }));
+  const fleet = bus.store.fleet;
   const selected = fleet.find((node) => node.id === fromNodeId);
-  if (!selected) throw new Error("unknown fleet node");
+  if (!selected) throw new NormalizeError("unknown fleet node");
   const source =
     selected.load > 12
       ? selected
@@ -19,27 +16,19 @@ export function rebalanceFleet(bus: StudioBus, fromNodeId: string): FleetNode[] 
       : selected;
   if (!target) throw new Error("no target node");
 
-  const shift = Math.min(18, Math.max(0, source.load - 8));
-  source.load = Math.max(8, source.load - shift);
-  source.cpuHeadroom = 100 - source.load;
-  target.load = Math.min(92, target.load + shift);
-  target.cpuHeadroom = 100 - target.load;
-  if (source.worktrees.length > 1) {
-    const moved = source.worktrees.pop();
-    if (moved) target.worktrees.push(moved);
-  }
-
-  bus.store.fleet = fleet;
+  const shift = Math.max(0, Math.min(18, source.load - 8, 92 - target.load));
   const loads = Object.fromEntries(fleet.map((node) => [node.id, node.load]));
+  loads[source.id] = source.load - shift;
+  loads[target.id] = target.load + shift;
   bus.publish({
     type: "fleet.rebalanced",
     source: "simulator",
     payload: {
       nodeId: target.id,
-      fromNodeId: source.id as FleetNodeId,
+      fromNodeId: source.id,
       reason: "Shift Swarm Load",
       loads,
     },
   });
-  return bus.store.fleet;
+  return structuredClone(bus.store.fleet);
 }

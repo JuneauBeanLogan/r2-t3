@@ -1,12 +1,12 @@
 import {
   AGENT_KINDS,
+  FLEET_NODE_IDS,
   MODEL_FAMILIES,
   STATION_IDS,
   STUDIO_EVENT_TYPES,
   type AgentKind,
   type ModelFamily,
   type AgentStatus,
-  type ApprovalDecision,
   type ComputerControlAction,
   type FrameKind,
   type StationId,
@@ -26,7 +26,6 @@ const STATUSES: AgentStatus[] = [
 ];
 
 const CONTROL_ACTIONS: ComputerControlAction[] = ["pause", "takeover", "handback", "resume"];
-const DECISIONS: ApprovalDecision[] = ["approve", "deny"];
 const RESOLUTIONS = ["approved", "denied", "expired", "cancelled", "neutral"] as const;
 const FRAME_KINDS: FrameKind[] = ["terminal", "browser"];
 
@@ -50,6 +49,38 @@ function asString(value: unknown, field: string): string {
 
 function asOptionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function asEventId(value: unknown): string {
+  if (value === undefined) return newId("evt");
+  // The ID is emitted verbatim in an SSE field and returned in Last-Event-ID.
+  const id = asString(value, "id");
+  if (id.length > 512 || id.trim() !== id || /[^\x20-\x7e]/.test(id)) {
+    throw new NormalizeError("id must be a printable ASCII identifier of at most 512 characters");
+  }
+  return id;
+}
+
+function asTimestamp(value: unknown): string {
+  if (value === undefined) return nowIso();
+  const at = asString(value, "at");
+  const day = at.slice(0, 10);
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(at) ||
+    !Number.isFinite(Date.parse(at)) ||
+    new Date(day).toISOString().slice(0, 10) !== day
+  ) {
+    throw new NormalizeError("at must be an ISO-8601 timestamp with a time zone");
+  }
+  return at;
+}
+
+function asNode(value: unknown, field: string): string {
+  const id = asString(value, field);
+  if (!(FLEET_NODE_IDS as readonly string[]).includes(id)) {
+    throw new NormalizeError(`${field} is not a known fleet node`);
+  }
+  return id;
 }
 
 function asStation(value: unknown, field: string): StationId {
@@ -98,12 +129,22 @@ function payloadOf(input: Record<string, unknown>): Record<string, unknown> {
   return input;
 }
 
-function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): StudioEvent["payload"] {
+function normalizePayload(
+  type: StudioEventType,
+  raw: Record<string, unknown>,
+  source: StudioEvent["source"],
+): StudioEvent["payload"] {
   switch (type) {
     case "agent.state":
+      if (raw.snapshot !== undefined && (source !== "t3-adapter" || raw.snapshot !== true)) {
+        throw new NormalizeError("snapshot is reserved for T3 thread lists");
+      }
       return {
         agentId: asString(raw.agentId, "agentId"),
         kind: asKind(raw.kind),
+        ...(raw.snapshot === true ? { snapshot: true as const } : {}),
+        ...(source === "t3-adapter" && raw.approvalId !== undefined
+          ? { approvalId: asString(raw.approvalId, "approvalId") } : {}),
         modelFamily: asFamily(raw.modelFamily),
         name: asOptionalString(raw.name),
         role: asOptionalString(raw.role),
@@ -119,12 +160,26 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
               ? undefined
               : asStation(raw.computerStationId, "computerStationId"),
       };
-    case "agent.message":
+    case "agent.message": {
+      if (raw.nudge !== undefined) {
+        if (!isRecord(raw.nudge) || (raw.nudge.channel !== "voice" && raw.nudge.channel !== "text")) {
+          throw new NormalizeError("nudge requires a text or voice channel");
+        }
+        const text = asString(raw.nudge.text, "nudge.text").trim();
+        const channel = raw.nudge.channel;
+        return {
+          agentId: asString(raw.agentId, "agentId"),
+          from: "operator",
+          text: `${channel === "voice" ? "Voice" : "Text"} nudge: ${text}`,
+          nudge: { text, channel },
+        };
+      }
       return {
         agentId: asString(raw.agentId, "agentId"),
         from: asString(raw.from ?? raw.agentId, "from"),
         text: asString(raw.text, "text"),
       };
+    }
     case "thread.milestone":
       return {
         source: asString(raw.source ?? raw.milestoneType ?? "thread.run_settled", "source"),
@@ -147,17 +202,25 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
         command: asString(raw.command, "command"),
       };
     case "approval.resolved": {
-      const decision = asString(raw.decision, "decision");
-      if (!DECISIONS.includes(decision as ApprovalDecision)) {
+      const decision = raw.decision;
+      if (decision !== "approve" && decision !== "deny" && !(decision === undefined && source === "t3-adapter")) {
         throw new NormalizeError("decision must be approve or deny");
       }
-      const resolutionRaw = typeof raw.resolution === "string" ? raw.resolution : decision === "approve" ? "approved" : "denied";
+      const resolutionRaw = raw.resolution === undefined && decision !== undefined
+        ? (decision === "approve" ? "approved" : "denied")
+        : asString(raw.resolution, "resolution");
       if (!(RESOLUTIONS as readonly string[]).includes(resolutionRaw)) {
         throw new NormalizeError("unknown approval resolution");
       }
+      if (decision === undefined && (resolutionRaw === "approved" || resolutionRaw === "denied")) {
+        throw new NormalizeError("binary resolution requires a decision");
+      }
+      if ((resolutionRaw === "approved") !== (decision === "approve")) {
+        throw new NormalizeError("approval decision and resolution disagree");
+      }
       return {
         approvalId: asString(raw.approvalId ?? raw.id, "approvalId"),
-        decision: decision as ApprovalDecision,
+        ...(decision === undefined ? {} : { decision }),
         resolution: resolutionRaw as (typeof RESOLUTIONS)[number],
         actor: asString(raw.actor ?? "operator", "actor"),
         requestId: asOptionalString(raw.requestId),
@@ -169,7 +232,10 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
       if (!FRAME_KINDS.includes(kind as FrameKind)) {
         throw new NormalizeError("frame kind must be terminal or browser");
       }
-      const lines = Array.isArray(raw.lines) ? raw.lines.map((line) => String(line)) : [];
+      if (raw.lines !== undefined && (!Array.isArray(raw.lines) || raw.lines.some((line) => typeof line !== "string"))) {
+        throw new NormalizeError("frame lines must be an array of strings");
+      }
+      const lines = Array.isArray(raw.lines) ? [...raw.lines] : [];
       return {
         stationId: asStation(raw.stationId ?? "computer-rig", "stationId"),
         kind: kind as FrameKind,
@@ -190,16 +256,17 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
       };
     }
     case "fleet.rebalanced": {
-      const loadsRaw = raw.loads;
+      if (!isRecord(raw.loads)) throw new NormalizeError("loads must be an object");
       const loads: Record<string, number> = {};
-      if (loadsRaw && typeof loadsRaw === "object" && !Array.isArray(loadsRaw)) {
-        for (const [key, value] of Object.entries(loadsRaw as Record<string, unknown>)) {
-          if (typeof value === "number" && Number.isFinite(value)) loads[key] = value;
+      for (const [key, value] of Object.entries(raw.loads)) {
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
+          throw new NormalizeError("load must be a percentage from 0 to 100");
         }
+        loads[asNode(key, "load node")] = value;
       }
       return {
-        nodeId: asString(raw.nodeId, "nodeId"),
-        fromNodeId: asString(raw.fromNodeId ?? raw.nodeId, "fromNodeId"),
+        nodeId: asNode(raw.nodeId, "nodeId"),
+        fromNodeId: asNode(raw.fromNodeId ?? raw.nodeId, "fromNodeId"),
         reason: asString(raw.reason ?? "shift swarm load", "reason"),
         loads,
       };
@@ -219,13 +286,13 @@ export function normalizeEvent(input: unknown): StudioEvent {
     throw new NormalizeError("event must be an object");
   }
   const type = asType(input.type);
-  const payload = normalizePayload(type, payloadOf(input));
   const sourceRaw = typeof input.source === "string" ? input.source : "studio-bus";
   const source = SOURCES.has(sourceRaw) ? (sourceRaw as StudioEvent["source"]) : "studio-bus";
+  const payload = normalizePayload(type, payloadOf(input), source);
   return {
-    id: typeof input.id === "string" && input.id ? input.id : newId("evt"),
+    id: asEventId(input.id),
     type,
-    at: typeof input.at === "string" && input.at ? input.at : nowIso(),
+    at: asTimestamp(input.at),
     source,
     payload,
   } as StudioEvent;
