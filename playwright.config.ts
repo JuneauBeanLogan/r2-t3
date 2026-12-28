@@ -27,7 +27,7 @@ export default defineConfig({
   }, {
     // Build into a private test directory. A running preview or developer's
     // chosen VITE_STUDIO_BUS setting must not affect these phone tests.
-    command: "pnpm --filter @r2-t3/lab exec vite build --outDir .vite/phone && pnpm --filter @r2-t3/lab exec vite preview --outDir .vite/phone --port 4194",
+    command: "pnpm --filter @r2-t3/lab exec vite build --mode studio --outDir .vite/phone && pnpm --filter @r2-t3/lab exec vite preview --mode studio --outDir .vite/phone --port 4194",
     url: "http://127.0.0.1:4194",
     env: {
       STUDIO_BUS_READ_TOKEN: "",

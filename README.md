@@ -3,7 +3,7 @@
 
 See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 runs alongside one T3 environment and uses its public MCP endpoint. It never launches, messages or stops a T3 thread.
 
-**Activity** puts pending input and failed turns first. **Threads** lets you search by label, provider or status and expand a row for recent events. Choose **Watch in The Office** to keep that thread in view as its status changes.
+**Activity** puts pending input and failed turns first. **Threads** lets you search by label, model, vendor or status and expand a row for recent events. Choose **Watch in The Office** to keep that thread in view as its status changes.
 
 ## Try the workshop
 
@@ -14,11 +14,15 @@ pnpm install --frozen-lockfile
 pnpm studio
 ```
 
-1. Open [The Office](http://127.0.0.1:5173/#office). Choose a tiny rocket, garden or northern lights painting and tap **Run**. Tap a character to inspect their work. You can also change the lighting or pet the studio cat.
-2. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Assignments outside the three projects become paper planes. Switching away pauses the scene. Reduced motion keeps the steps and captions.
-3. Open [Threads](http://127.0.0.1:5173/#threads) to try the read-only monitor with sample data. Expand a row, choose **Watch in The Office**, then **Back to studio** to return to your scene.
+1. Open [The Office](http://127.0.0.1:5173/#office). Tap the **Flow** projector and choose **Make a short film**. Watch the crew cast the studio cat. After the screening, tap the miniature on the table to replay it.
+2. Try **My stack**. Tap a slot and choose **Change tool**. Pick a tool from the catalog or **Name my own** and choose an illustration. Choosing an existing tool swaps its position. **Remove** clears a slot.
+3. Use the prompt picker and **Run** to launch a rocket, grow a garden or paint the northern lights. Tap any character to inspect their work. Switching away pauses the scene. Reduced motion keeps the steps and captions.
+4. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Assignments outside the illustrated projects become paper planes.
+5. Open [Threads](http://127.0.0.1:5173/#threads) to try the read-only monitor with sample data. Search for “Gemini”, expand the result and choose **Watch in The Office**. **Back to studio** returns to the simulator.
 
-The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
+The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance, your shelf and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
+
+The shelf is a set of three personal shortcuts. Only **Open ↗** visits a tool’s site, without sending your prompt. Placing equipment or playing a local scene never signs in, invokes an API or checks a subscription. The demo starts with GitHub, Figma and Google Flow. A fresh T3 monitor starts with an empty shelf.
 
 ## Connect to T3 Code
 
@@ -40,6 +44,7 @@ Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T
 ### What you can see
 
 - **The Office.** Up to four characters represent threads and workflows. Requests take priority. A pinned thread stays on screen until you choose **Unpin** or it leaves the feed. Characters represent status and can change roles. Open T3 Code to review or act on a request.
+- **Selected model.** The roster shows a label such as Gemini when T3 reports a recognized model. A model label tells you which model the thread selected. It says nothing about a provider account, tools or subscription.
 - **Private by default.** Threads get short labels such as `Thread A17C02`. To see titles on a trusted computer, run `T3_SHOW_TITLES=1 pnpm dev:t3`. Anyone with local read access can then see them. Titles stay out of the journal.
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.

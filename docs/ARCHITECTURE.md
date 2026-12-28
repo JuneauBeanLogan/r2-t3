@@ -17,6 +17,20 @@ In either T3 mode, [The Office](../apps/lab/src/office/cast.ts) shows up to four
 
 The browser connection is separate from T3’s status. On a lost bus connection the lab keeps the last snapshot, marks it reconnecting and retries. Switching between the simulator and a T3 environment requires a reload. A failed T3 connection never starts the simulator.
 
+## Models and equipment
+
+Keep the following three questions independent when adding a provider.
+
+| Question | Source | Behavior |
+| --- | --- | --- |
+| What selected model does T3 report? | `t3_thread_list.model` | The [adapter](../packages/t3-adapter/src/map.ts) maps recognized identifiers to a closed family and optional line. It discards the raw model string and ignores user-defined provider instance names. Unknown selections clear the previous line. |
+| Which tools does the user want in the room? | [Local preferences](../apps/lab/src/office/stack.ts) | The browser saves preset IDs or a display name and an illustration. Only catalog entries can open an external destination. A model like Gemini never adds a tool like Flow automatically. |
+| What did an agent actually use? | No such signal in the current observation feed | Only a local simulator scene can animate equipment. Adding live tool activity would require an explicit public T3 signal, scoped to a thread and a time, plus a stale state and privacy review. |
+
+To add a model line, update `MODEL_LINE_FAMILY` in the shared contract and browser mirror, add the [display label](../apps/lab/src/office/model.ts), and test raw, wrapped, conflicting and unknown identifiers. New families also need a `MODEL_FAMILIES` entry. Thread status and pinning work without either addition. A change of model does not replace the character representing a thread. Milestones carry no model selection, so the UI never attributes past events to the latest model.
+
+To add a piece of equipment, map a catalog name to a drawing and a local scene in `stack.ts`. Add a drawing to [Equipment](../apps/lab/src/office/Equipment.tsx) when needed. Office preferences stay out of the bus and its journal.
+
 ## Following T3
 
 `pnpm dev:t3` uses `T3_MCP_URL` or asks `t3 mcp url --json`. Without `T3_MCP_TOKEN` it starts OAuth. Choose **Read only**. Use HTTPS outside loopback. `T3_ENVIRONMENT_ID` scopes local references and defaults to a hash of the endpoint. It never selects a linked T3 environment.

@@ -48,6 +48,7 @@ The bus supplies missing `id` and `at` fields. Use a stable ID for retries, with
 
 - `t3-adapter`, `t3-` event IDs and list snapshots are reserved. Send operator nudges through their dedicated route.
 - In either T3 mode, independent producers may publish only `agent.state` and `agent.message` for their own agents. Omit `threadId` and avoid `t3-` agent IDs, `t3-thread` identities and the `simulator` source.
+- Only T3 thread snapshots may include a `modelLine` in `agent.state`. It must match `modelFamily` according to [the shared contract](../packages/shared/src/types.ts). Later milestones preserve that selection. A new snapshot without a line clears it.
 - REST and SSE retain opaque T3 thread and workflow references for matching. They redact project IDs and approval commands. `T3_SHOW_TITLES=1` enables in-memory display names on a loopback bus. Custom messages and labels are visible to readers and recorded in the journal. Keep secrets out of them.
 
 See the [custom agent example](../examples/custom-agent-adapter.ts) for publishing, reading state and consuming individual events.

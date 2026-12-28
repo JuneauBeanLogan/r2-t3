@@ -8,6 +8,7 @@
 - Read-only T3 Code monitor with public MCP sign-in, polling and optional webhooks
 - Mobile Activity, Threads and The Office views with read-only thread pinning
 - Browser-only workshop with scripted scenes, Talk and sample monitor data
+- Personal equipment and [selected model labels](./ARCHITECTURE.md#models-and-equipment) with support for unrecognized models
 
 ## Phase 2 — iOS Living Lab
 

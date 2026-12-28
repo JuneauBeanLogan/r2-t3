@@ -198,6 +198,69 @@ test("choosing a different receipt then returning does not replay the first step
   await expect(page.locator(".room")).toHaveAttribute("data-step", "1");
 });
 
+test("a personal stack survives reload and follows a sample without connecting to a tool", async ({ page }) => {
+  const outbound: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).origin !== "http://127.0.0.1:4194" || request.method() !== "GET") outbound.push(request.url());
+  });
+  await page.goto("/");
+  const rail = page.getByRole("group", { name: "Office equipment" });
+  const dialog = page.getByRole("dialog", { name: "My stack" });
+  await rail.getByRole("button", { name: "Google Flow" }).tap();
+  const link = dialog.getByRole("link", { name: /Open Google Flow/ });
+  await expect(link).toHaveAttribute("href", "https://labs.google/fx/tools/flow");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await button(page, "Change tool").tap();
+  await button(page, "Name my own").tap();
+  await dialog.getByLabel("Tool name").fill("My telescope");
+  await button(page, "Telescope").tap();
+  await button(page, "Place tool").tap();
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await button(page, "Close my stack").tap();
+  await page.reload();
+  await expect(rail.getByRole("button", { name: "My telescope" })).toHaveAttribute("data-machine", "scope");
+  await tab(page, /Threads/).tap();
+  await page.getByRole("searchbox").fill("Gemini");
+  await page.locator("summary:visible").tap();
+  await page.getByRole("button", { name: "Watch in The Office" }).tap();
+  await expect(page.locator(".roster:visible")).toContainText("Gemini");
+  await rail.getByRole("button", { name: "My telescope" }).tap();
+  await expect(dialog.getByText(/local scene/)).toHaveCount(0);
+  await button(page, "Remove").tap();
+  await dialog.locator(".tool-library").getByRole("button", { name: "Google Flow" }).tap();
+  await button(page, "Close my stack").tap();
+  await button(page, "Back to studio").tap();
+  await expect(rail.getByRole("button", { name: "Google Flow" })).toBeVisible();
+  expect(outbound).toEqual([]);
+});
+
+test("the projector rolls a local screening and the clock stops while arranging tools", async ({ page }) => {
+  const origin = new Date("2026-01-02T10:00:00Z");
+  await page.clock.install({ time: origin });
+  await page.clock.pauseAt(new Date(origin.getTime() + 2000));
+  await page.goto("/");
+  const room = page.locator(".room");
+  await button(page, "Google Flow").tap();
+  await page.getByRole("button", { name: /Make a short film/ }).tap();
+  await expect(room).toHaveAttribute("data-project", "film");
+  await page.clock.fastForward(3100);
+  await button(page, "My stack").tap();
+  await page.clock.fastForward(24_000);
+  await button(page, "Close my stack").tap();
+  await expect(room).toHaveAttribute("data-step", "0");
+  await page.clock.fastForward(1400);
+  await expect(room).toHaveAttribute("data-step", "1");
+  await page.clock.fastForward(4400);
+  await page.clock.fastForward(4400);
+  await expect(room.locator(".walker[data-lead]")).toHaveAttribute("data-zone", "nook");
+  await expect(room.locator(".tool-shelf [data-lit]")).toHaveAttribute("data-machine", "projector");
+  await page.clock.fastForward(4400);
+  await expect(room.locator(".screening .film-screen")).toBeVisible();
+  await expect(room.locator(".popcorn")).toBeVisible();
+  await page.clock.fastForward(8400);
+  await expect(room.locator('[data-keepsake="film"]')).toBeVisible();
+});
+
 test("the studio fits small phones, rotation and tablet layouts", async ({ page }) => {
   await page.goto("/");
   for (const [width, height] of [[320,568],[375,667],[568,320],[844,390],[768,1024],[1366,768]] as const) {
@@ -214,5 +277,11 @@ test("the studio fits small phones, rotation and tablet layouts", async ({ page 
       items.filter((node) => node instanceof HTMLElement && (node.offsetWidth < 44 || node.offsetHeight < 44))
         .map((node) => node.outerHTML.slice(0, 100)));
     expect(undersized, `${width} × ${height}`).toEqual([]);
+    const covered = await page.locator(".stack-switch,.sky-toggle,.tool-shelf button").evaluateAll((items) =>
+      items.filter((node) => {
+        const rect = node.getBoundingClientRect();
+        return !node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }).map((node) => node.getAttribute("aria-label")));
+    expect(covered, `Blocked controls at ${width} × ${height}`).toEqual([]);
   }
 });
