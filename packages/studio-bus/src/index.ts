@@ -22,7 +22,6 @@ async function boot(): Promise<void> {
     adapter = startAdapter({
       mcpUrl,
       token: process.env["T3_MCP_TOKEN"],
-      webhookSecret: process.env["T3_WEBHOOK_SECRET"],
       environmentId: process.env.T3_ENVIRONMENT_ID,
       onEvents: (events) => {
         for (const event of events) bus.publish(event);

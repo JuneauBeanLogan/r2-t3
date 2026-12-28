@@ -1,67 +1,72 @@
 import { describe, expect, it } from "vitest";
-import { correlationId, mapMilestone, resolutionFor } from "../src/map.ts";
+import { mapMilestone, mapOccurrence, mapUnknownMilestone } from "../src/map.ts";
+import { at, request, thread } from "./fixtures.ts";
 
-describe("approval resolution mapping", () => {
-  it("never maps expiry, cancellation, or neutral resolution to approval", () => {
-    for (const resolution of ["expired", "cancelled", "canceled", "neutral", "timeout"]) {
-      const events = mapMilestone({
-        id: `thread.input_resolved:${resolution}`,
-        type: "thread.input_resolved",
-        occurredAt: "2026-12-28T00:00:00.000Z",
-        threadId: "thread:forge",
-        requestId: "req9",
-        runId: "run9",
-        kind: "approval",
-        resolution,
-      });
-      const resolved = events.find((event) => event.type === "approval.resolved");
-      expect(resolved?.payload).toMatchObject({
-        decision: "deny",
-        resolution: resolution === "canceled" ? "cancelled" : resolution === "timeout" ? "expired" : resolution === "neutral" ? "neutral" : resolution,
-      });
-      expect(resolutionFor({
-        id: "x",
-        type: "thread.input_resolved",
-        occurredAt: "2026-12-28T00:00:00.000Z",
-        resolution,
-      })).not.toBe("approved");
-    }
+describe("observed approvals", () => {
+  it.each([
+    ["resolved", "neutral"], ["expired", "expired"], ["cancelled", "cancelled"],
+    ["canceled", "cancelled"], ["timeout", "expired"], ["approved", "neutral"],
+  ])("never infers a binary decision from %s", (resolution, expected) => {
+    const opened = mapOccurrence(request).find((e) => e.type === "approval.requested");
+    const closed = mapMilestone({
+      ...request.data, id: "another-id", type: "thread.input_resolved", resolution,
+    }).find((e) => e.type === "approval.resolved");
+    expect(closed?.payload).toEqual({
+      actor: "t3", approvalId: opened?.payload.approvalId, resolution: expected,
+    });
   });
 
-  it("keeps a stable request and step correlation id", () => {
-    const milestone = {
-      id: "thread.needs_input:req1",
-      type: "thread.needs_input",
-      occurredAt: "2026-12-28T00:00:00.000Z",
-      threadId: "thread:forge",
-      requestId: "req1",
-      runId: "run1",
-      kind: "approval",
-    };
-    expect(correlationId(milestone, "env-a")).toBe("env-a:req1:run1");
-    const requested = mapMilestone(milestone, milestone.occurredAt, { environmentId: "env-a" });
-    const resolved = mapMilestone(
-      { ...milestone, id: "thread.input_resolved:req1", type: "thread.input_resolved", resolution: "approved" },
-      milestone.occurredAt,
-      { environmentId: "env-a" },
-    );
-    const a = requested.find((event) => event.type === "approval.requested");
-    const b = resolved.find((event) => event.type === "approval.resolved");
-    expect(a?.type === "approval.requested" && b?.type === "approval.resolved" && a.payload.approvalId === b.payload.approvalId).toBe(true);
+  it("correlates workflow questions by run and step without exposing question text", () => {
+    const input = {
+      id: `workflow.needs_input:private-run:private-step:${at}`, type: "workflow.needs_input", occurredAt: at,
+      threadId: null, workflowRunId: "private-run", step: "private-step", question: "private text",
+    } as const;
+    const events = mapMilestone(input);
+    const opened = events.find((e) => e.type === "approval.requested");
+    const other = mapMilestone({ ...input, step: "another" }).find((e) => e.type === "approval.requested");
+    const answered = mapMilestone({
+      ...input, id: `workflow.input_resolved:private-run:private-step:${at}`,
+      type: "workflow.input_resolved", resolution: "answered",
+    });
+    expect(answered.find((e) => e.type === "agent.state")?.payload.status).toBe("working");
+    const closed = answered.find((e) => e.type === "approval.resolved");
+    const reopened = mapMilestone({
+      ...input, id: "workflow.needs_input:private-run:private-step:2026-12-28T00:03:00.000Z",
+    }).find((e) => e.type === "approval.requested");
+    expect(opened?.payload.approvalId).not.toBe(reopened?.payload.approvalId);
+    expect(opened?.payload.approvalId).not.toBe(other?.payload.approvalId);
+    expect(closed?.payload).toEqual({
+      actor: "t3", approvalId: opened?.payload.approvalId, resolution: "neutral",
+    });
+    expect(JSON.stringify([events, closed])).not.toMatch(/private/i);
   });
 
-  it("scopes colliding raw ids by environment", () => {
-    const milestone = {
-      id: "thread.run_settled:same",
-      type: "thread.run_settled",
-      occurredAt: "2026-12-28T00:00:00.000Z",
-      threadId: "thread:same",
-      outcome: "completed",
-    };
-    const a = mapMilestone(milestone, milestone.occurredAt, { environmentId: "env-a" });
-    const b = mapMilestone(milestone, milestone.occurredAt, { environmentId: "env-b" });
-    expect(a[1]?.type === "agent.state" && a[1].payload.agentId).toBe("env-a:t3:thread:same");
-    expect(b[1]?.type === "agent.state" && b[1].payload.agentId).toBe("env-b:t3:thread:same");
+  it("uses stable event IDs across poll and webhook while separating environments", () => {
+    const a = mapOccurrence(request, { environmentId: "env-a" });
+    const again = mapOccurrence({ ...request, eventId: "delivery-id" }, { environmentId: "env-a" });
+    const b = mapOccurrence(request, { environmentId: "env-b" });
+    expect(a).toEqual(again);
     expect(a[0]?.id).not.toBe(b[0]?.id);
+    expect(a[1]?.payload).not.toEqual(b[1]?.payload);
+    expect(a[2]?.payload).not.toEqual(b[2]?.payload);
+  });
+
+  it("never forwards untrusted summaries or lifecycle data", () => {
+    const events = mapMilestone({
+      id: "private\nevent: fake", type: "pr.watch_wake", occurredAt: at,
+      threadId: thread.threadId, summary: "private", actor: { label: "private" },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.id).toMatch(/^t3-ms_[0-9a-f]{32}$/);
+    expect(JSON.stringify(events)).not.toContain("private");
+    for (const invalid of [
+      { ...request, name: "thread.input_resolved" },
+      { ...request, timestamp: "not a date" },
+      { ...request.data, requestId: null },
+      { ...request.data, threadId: { arbitrary: "data" } },
+      { ...request.data, occurredAt: "today" },
+      { ...request.data, type: "unrecognized" },
+      { ...request.data, type: "thread.run_settled", outcome: "private" },
+    ]) expect(mapUnknownMilestone(invalid)).toEqual([]);
   });
 });

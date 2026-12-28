@@ -1,124 +1,85 @@
 import { describe, expect, it } from "vitest";
-import { mapMilestone, mapOccurrence } from "../src/map.ts";
-import { handleT3Webhook, signWebhook } from "../src/webhook.ts";
+import { mapMilestone, mapOccurrence, mapThreadSnapshot } from "../src/map.ts";
+import { at, request, thread } from "./fixtures.ts";
 
-describe("t3-adapter mapping", () => {
-  it("maps thread.run_settled onto a milestone and idle thread agent", () => {
+describe("T3 state mapping", () => {
+  it("joins snapshots, milestones and attention cards by opaque reference", () => {
+    const events = mapOccurrence(request);
+    const [snapshot] = mapThreadSnapshot(thread, "local");
+    const agentId = snapshot!.payload.agentId;
+    expect(agentId).toMatch(/^t3-thread_[a-f0-9]{32}$/);
+    expect(snapshot?.payload).toMatchObject({
+      name: expect.stringMatching(/^Thread [0-9A-F]{6}$/), modelFamily: "anthropic", status: "working",
+    });
+    expect(events.map((e) => e.type)).toEqual(["thread.milestone", "agent.state", "approval.requested"]);
+    expect(events[0]?.payload).toMatchObject({ source: request.name, threadId: agentId });
+    expect(events[1]?.payload).toMatchObject({ agentId, status: "waiting", stationId: "review-desk" });
+    expect(events[1]?.payload).not.toHaveProperty("modelFamily", "openai");
+    expect(events[2]?.payload).toMatchObject({ agentId, approvalId: expect.stringMatching(/^t3-approval_/) });
+    expect(JSON.stringify([events, snapshot])).not.toMatch(/private/i);
+  });
+
+  it("keeps questions distinct from approvals", () => {
+    const events = mapMilestone({ ...request.data, kind: "user_input" });
+    expect(events.map((event) => event.type)).toEqual(["thread.milestone", "agent.state"]);
+    expect(events[1]?.payload).toMatchObject({ status: "waiting", task: "Thread needs input" });
+  });
+
+  it.each([
+    ["thread.run_settled", "completed", "idle"],
+    ["thread.run_settled", "failed", "blocked"],
+    ["workflow.run_started", undefined, "working"],
+    ["workflow.run_paused", undefined, "paused"],
+    ["workflow.run_resumed", undefined, "working"],
+    ["workflow.run_ended", "completed", "idle"],
+  ] as const)("maps %s (%s) to %s", (type, outcome, status) => {
+    const workflow = type.startsWith("workflow.");
     const events = mapMilestone({
-      id: "thread.run_settled:run1",
-      type: "thread.run_settled",
-      occurredAt: "2026-12-28T00:00:00.000Z",
-      projectId: "project:a",
-      threadId: "thread:forge",
-      runId: "run1",
-      outcome: "completed",
+      type, outcome, id: "transition", occurredAt: at,
+      threadId: workflow ? null : thread.threadId, workflowRunId: "wf1",
     });
     expect(events.map((e) => e.type)).toEqual(["thread.milestone", "agent.state"]);
-    expect(events[0]?.payload).toMatchObject({
-      source: "thread.run_settled",
-      threadId: "local:thread:forge",
-    });
     expect(events[1]?.payload).toMatchObject({
-      agentId: "local:t3:thread:forge",
-      status: "idle",
+      agentId: expect.stringMatching(workflow ? /^t3-workflow_/ : /^t3-thread_/), status,
     });
   });
 
-  it("maps approval needs_input onto approval.requested", () => {
-    const events = mapMilestone({
-      id: "thread.needs_input:req1",
-      type: "thread.needs_input",
-      occurredAt: "2026-12-28T00:00:00.000Z",
-      threadId: "thread:forge",
-      requestId: "req1",
-      kind: "approval",
-    });
-    expect(events.some((e) => e.type === "approval.requested")).toBe(true);
-    const approval = events.find((e) => e.type === "approval.requested");
-    expect(approval?.payload).toMatchObject({ approvalId: "local:req1:thread:forge", agentId: "local:t3:thread:forge" });
+  it.each([
+    ["queued", false, "working"],
+    ["running", true, "waiting"],
+    ["waiting", true, "waiting"],
+    ["waiting", false, "working"],
+    ["failed", false, "blocked"],
+    ["rolled_back", false, "idle"],
+  ] as const)("maps status %s, waitingForInput %s to %s", (status, waitingForInput, expected) => {
+    const [event] = mapThreadSnapshot({ ...thread, status, waitingForInput }, "env");
+    expect(event?.payload.status).toBe(expected);
   });
 
-  it("maps an MCP occurrence envelope", () => {
-    const events = mapOccurrence({
-      eventId: "evt_abc",
-      name: "workflow.run_ended",
-      timestamp: "2026-12-28T00:01:00.000Z",
-      data: {
-        id: "workflow.run_ended:wf1",
-        type: "workflow.run_ended",
-        occurredAt: "2026-12-28T00:01:00.000Z",
-        workflowRunId: "wf1",
-        outcome: "completed",
-      },
-    });
-    expect(events[0]?.type).toBe("thread.milestone");
-    expect(events[0]?.payload).toMatchObject({ workflowRunId: "local:wf1" });
-  });
-});
-
-describe("webhook receiver", () => {
-  it("fails closed when the webhook secret is missing", () => {
-    const result = handleT3Webhook({
-      rawBody: JSON.stringify({ type: "verification", challenge: "nonce-1" }),
-      headers: {},
-      config: {},
-    });
-    expect(result.status).toBe(401);
+  it("keeps dismissed failures quiet without hiding a pending request", () => {
+    const failed = { ...thread, status: "failed" };
+    for (const flag of ["settled", "snoozed"]) {
+      const row = { ...failed, [flag]: true };
+      expect(mapThreadSnapshot(row, "env")[0]?.payload.status).toBe("idle");
+      expect(mapThreadSnapshot({ ...row, waitingForInput: true }, "env")[0]?.payload.status).toBe("waiting");
+    }
   });
 
-  it("echoes a signed verification challenge", () => {
-    const secret = "whsec_" + Buffer.alloc(24, 7).toString("base64");
-    const rawBody = JSON.stringify({ type: "verification", challenge: "nonce-1" });
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const result = handleT3Webhook({
-      rawBody,
-      headers: {
-        "webhook-id": "evt_challenge",
-        "webhook-timestamp": timestamp,
-        "webhook-signature": signWebhook(secret, "evt_challenge", timestamp, rawBody),
-      },
-      config: { secret },
-    });
-    expect(result.status).toBe(200);
-    expect(result.body).toEqual({ challenge: "nonce-1" });
+  it("deduplicates unchanged rows while allowing a return to the same status later", () => {
+    const [first] = mapThreadSnapshot(thread, "env");
+    const [again] = mapThreadSnapshot(thread, "env");
+    const [later] = mapThreadSnapshot({ ...thread, updatedAt: "2026-12-28T00:01:00.000Z" }, "env");
+    expect(first).toEqual(again);
+    expect(later?.id).not.toBe(first?.id);
+    expect(later?.payload.agentId).toBe(first?.payload.agentId);
+    expect(first?.at).toBe(at);
   });
 
-  it("rejects a bad signature when a secret is configured", () => {
-    const secret = "whsec_" + Buffer.alloc(24, 7).toString("base64");
-    const rawBody = JSON.stringify({
-      eventId: "evt_1",
-      name: "thread.run_settled",
-      timestamp: "2026-12-28T00:00:00.000Z",
-      data: {
-        id: "m1",
-        type: "thread.run_settled",
-        occurredAt: "2026-12-28T00:00:00.000Z",
-        threadId: "thread:forge",
-        outcome: "completed",
-      },
-    });
-    const denied = handleT3Webhook({
-      rawBody,
-      headers: {
-        "webhook-id": "evt_1",
-        "webhook-timestamp": String(Math.floor(Date.now() / 1000)),
-        "webhook-signature": "v1,not-valid",
-      },
-      config: { secret },
-    });
-    expect(denied.status).toBe(401);
-
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const accepted = handleT3Webhook({
-      rawBody,
-      headers: {
-        "webhook-id": "evt_1",
-        "webhook-timestamp": timestamp,
-        "webhook-signature": signWebhook(secret, "evt_1", timestamp, rawBody),
-      },
-      config: { secret },
-    });
-    expect(accepted.status).toBe(200);
-    expect(accepted.events?.some((e) => e.type === "thread.milestone")).toBe(true);
+  it.each([
+    ["gemini-3", "google"], ["gpt-5", "openai"], ["grok-4", "xai"], ["other", "studio"],
+  ])("maps model %s without exposing provider identifiers", (model, family) => {
+    const [event] = mapThreadSnapshot({ ...thread, providerInstanceId: "private", model }, "env");
+    expect(event?.payload.modelFamily).toBe(family);
+    expect(JSON.stringify(event)).not.toMatch(/private/i);
   });
 });

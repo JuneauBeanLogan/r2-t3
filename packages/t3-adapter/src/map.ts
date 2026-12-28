@@ -1,74 +1,142 @@
-import type { ApprovalResolution, StudioEvent } from "@r2-t3/shared";
-import type { McpEventOccurrence, T3Milestone } from "./types.ts";
+import { createHash } from "node:crypto";
+import type { AgentStatus, ApprovalResolution, ModelFamily, StudioEvent } from "@r2-t3/shared";
+import {
+  hasText,
+  isMilestone,
+  isOccurrence,
+  isTimestamp,
+  type McpEventOccurrence,
+  type T3Milestone,
+} from "./types.ts";
 
 export interface MapContext {
   environmentId?: string;
 }
 
-function titleFor(milestone: T3Milestone): string {
-  switch (milestone.type) {
-    case "thread.run_settled":
-      return `Thread turn ${milestone.outcome ?? "settled"}`;
-    case "thread.needs_input":
-      return milestone.kind === "approval" ? "Thread needs approval" : "Thread needs input";
-    case "thread.input_resolved":
-      return "Thread input resolved";
-    case "thread.guest_request":
-      return "Guest request";
-    case "thread.guest_request_resolved":
-      return "Guest request resolved";
-    case "pr.watch_wake":
-      return "Pull request watch woke a thread";
-    case "workflow.run_started":
-      return "Workflow run started";
-    case "workflow.needs_input":
-      return "Workflow needs input";
-    case "workflow.input_resolved":
-      return "Workflow input resolved";
-    case "workflow.run_paused":
-      return "Workflow paused";
-    case "workflow.run_resumed":
-      return "Workflow resumed";
-    case "workflow.run_ended":
-      return `Workflow ${milestone.outcome ?? "ended"}`;
-    default:
-      return milestone.type;
-  }
+// Public references are also journal keys and SSE IDs. Frame the input as a tuple
+// so neither delimiters in opaque T3 IDs nor distinct environments can collide.
+function reference(kind: string, environmentId: string, ...parts: string[]): string {
+  const hash = createHash("sha256").update(JSON.stringify([environmentId, ...parts])).digest("hex");
+  return `t3-${kind}_${hash.slice(0, 32)}`;
 }
 
-function detailFor(milestone: T3Milestone): string {
-  const bits = [
-    milestone.outcome ? `outcome=${milestone.outcome}` : null,
-    milestone.kind ? `kind=${milestone.kind}` : null,
-    milestone.resolution ? `resolution=${milestone.resolution}` : null,
-    milestone.summary ?? null,
-  ].filter(Boolean);
-  return bits.join(" · ");
-}
-
-export function scopedId(environmentId: string, raw: string): string {
-  return `${environmentId}:${raw}`;
-}
-
-function agentIdFor(milestone: T3Milestone, environmentId: string): string {
-  if (milestone.threadId) return scopedId(environmentId, `t3:${milestone.threadId}`);
-  if (milestone.workflowRunId) return scopedId(environmentId, `t3-workflow:${milestone.workflowRunId}`);
-  return scopedId(environmentId, "t3-thread");
+function label(id: string): string {
+  return `${id.startsWith("t3-workflow_") ? "Workflow" : "Thread"} ${id.slice(-6).toUpperCase()}`;
 }
 
 export function correlationId(milestone: T3Milestone, environmentId: string): string {
-  const request = milestone.requestId ?? milestone.id;
-  const step = milestone.runId ?? milestone.workflowRunId ?? milestone.threadId ?? "step";
-  return scopedId(environmentId, `${request}:${step}`);
+  const { threadId, requestId, workflowRunId, step } = milestone;
+  if (threadId && requestId) return reference("approval", environmentId, "thread", threadId, requestId);
+  if (!workflowRunId || !step) throw new Error("Missing T3 input reference");
+
+  // A workflow can reopen a step. T3's paired milestone IDs share the
+  // opening timestamp. Fall back to run and step for opaque IDs.
+  const prefix = `${milestone.type}:${workflowRunId}:${step}:`;
+  const openedAt = milestone.id.startsWith(prefix) ? milestone.id.slice(prefix.length) : "";
+  const attempt = isTimestamp(openedAt) ? openedAt : "";
+  return reference("approval", environmentId, "workflow", workflowRunId, step, attempt);
 }
 
 export function resolutionFor(milestone: T3Milestone): ApprovalResolution {
-  const value = (milestone.resolution ?? milestone.outcome ?? "").toLowerCase();
-  if (value === "denied" || value === "rejected" || value === "deny") return "denied";
-  if (value === "expired" || value === "timeout" || value === "timed_out") return "expired";
-  if (value === "cancelled" || value === "canceled" || value === "cancel") return "cancelled";
-  if (value === "approved" || value === "approve" || value === "accepted") return "approved";
-  return "neutral";
+  switch (milestone.resolution) {
+    case "expired":
+    case "timeout":
+    case "timed_out":
+      return "expired";
+    case "cancelled":
+    case "canceled":
+    case "cancel":
+      return "cancelled";
+    default:
+      // T3 says "resolved" or "answered" without revealing a decision.
+      return "neutral";
+  }
+}
+
+interface Presentation {
+  title: string;
+  detail?: string;
+  status?: AgentStatus;
+}
+
+function presentation(milestone: T3Milestone): Presentation {
+  switch (milestone.type) {
+    case "thread.run_settled":
+      return {
+        title: `Thread turn ${milestone.outcome}`,
+        status: milestone.outcome === "failed" ? "blocked" : "idle",
+      };
+    case "thread.needs_input":
+      return {
+        title: milestone.kind === "approval" ? "Thread needs approval" : "Thread needs input",
+        detail: milestone.kind === "approval" ? "Review the request in T3 Code." : "Answer in T3 Code.",
+        status: "waiting",
+      };
+    case "thread.input_resolved": {
+      const resolution = resolutionFor(milestone);
+      return { title: `Thread input ${resolution === "neutral" ? "resolved" : resolution}`, status: "idle" };
+    }
+    case "workflow.input_resolved": {
+      // A question ending normally lets the run proceed. T3 sends run_resumed
+      // only for a manual unpause, not for an answer or timeout.
+      const resolution = resolutionFor(milestone);
+      const action = milestone.resolution === "withdrawn" || milestone.resolution === "answered"
+        ? milestone.resolution : resolution === "neutral" ? "resolved" : resolution;
+      return {
+        title: `Workflow question ${action}`,
+        status: resolution === "cancelled" ? "idle" : "working",
+      };
+    }
+    // A guest message or PR notification alone says nothing about run state.
+    case "thread.guest_request":
+      return { title: "Guest request", detail: "Review in T3 Code." };
+    case "thread.guest_request_resolved":
+      return { title: "Guest request resolved" };
+    case "pr.watch_wake":
+      return { title: "Watched pull request changed" };
+    case "workflow.run_started":
+      return { title: "Workflow run started", status: "working" };
+    case "workflow.needs_input":
+      return { title: "Workflow needs an answer", detail: "Answer in T3 Code.", status: "waiting" };
+    case "workflow.run_paused":
+      return { title: "Workflow paused", status: "paused" };
+    case "workflow.run_resumed":
+      return { title: "Workflow resumed", status: "working" };
+    case "workflow.run_ended":
+      return { title: `Workflow ${milestone.outcome}`, status: "idle" };
+  }
+}
+
+function stateEvent(
+  id: string,
+  at: string,
+  agentId: string,
+  threadId: string | null,
+  status: AgentStatus,
+  task: string,
+  modelFamily?: ModelFamily,
+): StudioEvent<"agent.state"> {
+  const stationId = status === "waiting" ? "review-desk"
+    : status === "idle" || status === "blocked" ? "build-bay" : "code-bench";
+  return {
+    id,
+    type: "agent.state",
+    at,
+    source: "t3-adapter",
+    payload: {
+      agentId,
+      kind: "t3-thread",
+      name: label(agentId),
+      modelFamily,
+      role: threadId ? "T3 thread" : "T3 workflow",
+      stationId,
+      status,
+      task,
+      speech: task,
+      threadId,
+      computerStationId: null,
+    },
+  };
 }
 
 export function mapMilestone(
@@ -76,157 +144,117 @@ export function mapMilestone(
   at = milestone.occurredAt,
   context: MapContext = {},
 ): StudioEvent[] {
-  const environmentId = context.environmentId ?? "local";
-  const events: StudioEvent[] = [];
-  const agentId = agentIdFor(milestone, environmentId);
-  const stationId =
-    milestone.type === "thread.needs_input" || milestone.type === "workflow.needs_input"
-      ? "review-desk"
-      : milestone.type === "thread.run_settled" || milestone.type === "workflow.run_ended"
-        ? "build-bay"
-        : "code-bench";
-
-  events.push({
-    id: scopedId(environmentId, `ms_${milestone.id}`),
-    type: "thread.milestone",
-    at,
-    source: "t3-adapter",
+  if (!isMilestone(milestone) || !isTimestamp(at)) return [];
+  const environmentId = context.environmentId?.trim() || "local";
+  const threadId = milestone.threadId ? reference("thread", environmentId, milestone.threadId) : null;
+  const workflowRunId = milestone.workflowRunId
+    ? reference("workflow", environmentId, milestone.workflowRunId) : null;
+  const agentId = threadId ?? workflowRunId;
+  if (!agentId) return [];
+  // The same transition can have different MCP eventIds over webhook and poll.
+  // T3 guarantees data.id is stable across both delivery modes.
+  const eventId = (kind: string) => reference(kind, environmentId, milestone.type, milestone.id);
+  const { title, detail = "", status } = presentation(milestone);
+  const events: StudioEvent[] = [{
+    id: eventId("ms"), type: "thread.milestone", at, source: "t3-adapter",
     payload: {
-      source: milestone.type,
-      threadId: milestone.threadId ? scopedId(environmentId, milestone.threadId) : null,
-      projectId: milestone.projectId ? scopedId(environmentId, milestone.projectId) : null,
-      workflowRunId: milestone.workflowRunId ? scopedId(environmentId, milestone.workflowRunId) : null,
-      title: titleFor(milestone),
-      detail: detailFor(milestone),
+      source: milestone.type, threadId, workflowRunId, title, detail,
+      projectId: milestone.projectId ? reference("project", environmentId, milestone.projectId) : null,
     },
-  });
+  }];
 
-  if (milestone.threadId || milestone.workflowRunId) {
-    const waiting =
-      milestone.type === "thread.needs_input" || milestone.type === "workflow.needs_input";
-    const settled =
-      milestone.type === "thread.run_settled" ||
-      milestone.type === "workflow.run_ended" ||
-      milestone.type === "thread.input_resolved" ||
-      milestone.type === "workflow.input_resolved";
-    events.push({
-      id: scopedId(environmentId, `st_${milestone.id}`),
-      type: "agent.state",
-      at,
-      source: "t3-adapter",
-      payload: {
-        agentId,
-        kind: "t3-thread",
-        modelFamily: "openai",
-        name: "T3 thread",
-        role: "T3 thread",
-        stationId,
-        status: waiting ? "waiting" : settled ? "idle" : "working",
-        task: titleFor(milestone),
-        speech: titleFor(milestone),
-        threadId: milestone.threadId ? scopedId(environmentId, milestone.threadId) : null,
-        computerStationId: null,
-      },
-    });
-  }
+  const state = status && stateEvent(eventId("st"), at, agentId, threadId, status, title);
+  if (state) events.push(state);
 
-  const needsApproval =
-    (milestone.type === "thread.needs_input" && milestone.kind === "approval") ||
-    milestone.type === "workflow.needs_input";
-  if (needsApproval) {
+  if ((milestone.type === "thread.needs_input" && milestone.kind === "approval") ||
+      milestone.type === "workflow.needs_input") {
     const approvalId = correlationId(milestone, environmentId);
+    if (state) state.payload.approvalId = approvalId;
     events.push({
-      id: scopedId(environmentId, `ap_${milestone.id}`),
-      type: "approval.requested",
-      at,
-      source: "t3-adapter",
+      id: eventId("ap"), type: "approval.requested", at, source: "t3-adapter",
       payload: {
         approvalId,
-        agentId,
-        stationId: "computer-rig",
-        title: titleFor(milestone),
-        detail: detailFor(milestone),
-        command: "approval",
+        agentId, stationId: "review-desk", title, detail, command: "Review in T3 Code",
       },
     });
   }
 
-  const resolvedApproval =
-    (milestone.type === "thread.input_resolved" && milestone.kind === "approval") ||
-    milestone.type === "workflow.input_resolved";
-  if (resolvedApproval) {
-    const resolution = resolutionFor(milestone);
+  if ((milestone.type === "thread.input_resolved" && milestone.kind === "approval") ||
+      milestone.type === "workflow.input_resolved") {
     events.push({
-      id: scopedId(environmentId, `ar_${milestone.id}`),
-      type: "approval.resolved",
-      at,
-      source: "t3-adapter",
+      id: eventId("ar"), type: "approval.resolved", at, source: "t3-adapter",
       payload: {
         approvalId: correlationId(milestone, environmentId),
-        decision: resolution === "approved" ? "approve" : "deny",
-        resolution,
-        actor: "t3",
-        requestId: milestone.requestId ?? undefined,
-        stepId: milestone.runId ?? milestone.workflowRunId ?? undefined,
+        resolution: resolutionFor(milestone), actor: "t3",
       },
     });
   }
-
   return events;
 }
 
 export function mapOccurrence(occurrence: McpEventOccurrence, context: MapContext = {}): StudioEvent[] {
-  const data = occurrence.data ?? ({} as T3Milestone);
-  const milestone: T3Milestone = {
-    ...data,
-    id: data.id ?? occurrence.eventId,
-    type: data.type ?? occurrence.name,
-    occurredAt: data.occurredAt ?? occurrence.timestamp,
-  };
-  return mapMilestone(milestone, occurrence.timestamp, context);
+  return isOccurrence(occurrence) ? mapMilestone(occurrence.data, occurrence.data.occurredAt, context) : [];
+}
+
+function familyFor(thread: Record<string, unknown>): ModelFamily {
+  for (const value of [thread.model, thread.providerInstanceId]) {
+    if (typeof value !== "string") continue;
+    if (/^(?:gpt|codex|openai|o[134])(?:[-./_]|$)/i.test(value)) return "openai";
+    if (/^(?:claude(?:agent)?|anthropic)(?:[-./_]|$)/i.test(value)) return "anthropic";
+    if (/^(?:gemini|google)(?:[-./_]|$)/i.test(value)) return "google";
+    if (/^(?:grok|xai)(?:[-./_]|$)/i.test(value)) return "xai";
+  }
+  return "studio";
+}
+
+function snapshotStatus(thread: Record<string, unknown>): [AgentStatus, string] | undefined {
+  if (thread.waitingForInput === true) return ["waiting", "Needs input in T3 Code"];
+  switch (thread.status) {
+    case "waiting":
+      // Awaited background work also keeps T3 in "waiting".
+      return thread.waitingForInput === false || thread.blockedOnThreadWait === true
+        ? ["working", "Waiting for background work"] : ["waiting", "Waiting for input"];
+    case "queued":
+    case "preparing":
+    case "starting":
+    case "running":
+    case "working":
+      return ["working", `Thread ${thread.status}`];
+    case "failed":
+      if (thread.settled === true) return ["idle", "Settled in T3 Code"];
+      if (thread.snoozed === true) return ["idle", "Snoozed in T3 Code"];
+      return ["blocked", "Thread turn failed"];
+    case "idle":
+    case "completed":
+    case "interrupted":
+    case "cancelled":
+    case "rolled_back":
+      return ["idle", `Thread ${thread.status.replace("_", " ")}`];
+  }
 }
 
 export function mapThreadSnapshot(
   thread: Record<string, unknown>,
   environmentId: string,
   at = new Date().toISOString(),
-): StudioEvent[] {
-  const threadId = typeof thread.threadId === "string" ? thread.threadId : typeof thread.id === "string" ? thread.id : null;
-  if (!threadId) return [];
-  const statusRaw = typeof thread.status === "string" ? thread.status.toLowerCase() : "";
-  const waiting = statusRaw.includes("wait") || statusRaw.includes("input") || statusRaw === "needs_input";
-  const working = statusRaw.includes("run") || statusRaw.includes("work") || statusRaw === "working";
-  return [
-    {
-      id: scopedId(environmentId, `snap_${threadId}_${statusRaw || "unknown"}`),
-      type: "agent.state",
-      at,
-      source: "t3-adapter",
-      payload: {
-        agentId: scopedId(environmentId, `t3:${threadId}`),
-        kind: "t3-thread",
-        modelFamily: "openai",
-        name: "T3 thread",
-        role: "T3 thread",
-        stationId: waiting ? "review-desk" : working ? "code-bench" : "build-bay",
-        status: waiting ? "waiting" : working ? "working" : "idle",
-        task: typeof thread.title === "string" ? thread.title : "Thread snapshot",
-        speech: typeof thread.title === "string" ? thread.title : "Thread snapshot",
-        threadId: scopedId(environmentId, threadId),
-        computerStationId: null,
-      },
-    },
-  ];
+): StudioEvent<"agent.state">[] {
+  const state = snapshotStatus(thread);
+  if (!state || !hasText(thread.threadId)) return [];
+  const updatedAt = thread.updatedAt ?? at;
+  if (!isTimestamp(updatedAt)) return [];
+  const threadId = reference("thread", environmentId, thread.threadId);
+  const [status, task] = state;
+  const family = familyFor(thread);
+  // Replaying an unchanged row is harmless, while running → idle → running
+  // needs a new event for the final run, even after journal replay.
+  const id = reference("snap", environmentId, threadId, updatedAt, task, family);
+  const event = stateEvent(id, updatedAt, threadId, threadId, status, task, family);
+  event.payload.snapshot = true;
+  return [event];
 }
 
 export function mapUnknownMilestone(input: unknown, context: MapContext = {}): StudioEvent[] {
-  if (!input || typeof input !== "object") return [];
-  const record = input as Record<string, unknown>;
-  if (typeof record.eventId === "string" && record.data && typeof record.data === "object") {
-    return mapOccurrence(record as unknown as McpEventOccurrence, context);
-  }
-  if (typeof record.type === "string" && typeof record.id === "string") {
-    return mapMilestone(record as unknown as T3Milestone, undefined, context);
-  }
+  if (isOccurrence(input)) return mapOccurrence(input, context);
+  if (isMilestone(input)) return mapMilestone(input, input.occurredAt, context);
   return [];
 }

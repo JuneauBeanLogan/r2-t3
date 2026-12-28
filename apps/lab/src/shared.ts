@@ -178,12 +178,18 @@ export interface StudioEventPayload {
     task?: string;
     speech?: string | null;
     threadId?: string | null;
+    /** Authoritative observation from a T3 thread list. */
+    snapshot?: true;
+    /** Opaque link to the input this waiting status represents. */
+    approvalId?: string;
     computerStationId?: StationId | null;
   };
   "agent.message": {
     agentId: string;
     from: string;
     text: string;
+    /** Present only on an operator nudge, so the task and message replay together. */
+    nudge?: Required<NudgeRequest>;
   };
   "thread.milestone": {
     source: string;
@@ -203,7 +209,8 @@ export interface StudioEventPayload {
   };
   "approval.resolved": {
     approvalId: string;
-    decision: ApprovalDecision;
+    /** An observed T3 resolution may carry no operator decision. */
+    decision?: ApprovalDecision;
     resolution: ApprovalResolution;
     actor: string;
     requestId?: string;
@@ -283,6 +290,8 @@ export const DEFAULT_FLEET: FleetNode[] = [
 
 export interface LabState {
   mode: "simulator" | "t3-live" | "t3-degraded";
+  /** T3 could not replay an entire interval. Historical activity may be incomplete. */
+  historyGapAt?: string;
   stations: Station[];
   agents: Agent[];
   messages: AgentMessage[];
