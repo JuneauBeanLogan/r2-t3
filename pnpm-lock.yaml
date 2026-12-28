@@ -10,9 +10,6 @@ importers:
 
   apps/lab:
     dependencies:
-      '@r2-t3/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       react:
         specifier: ^19.2.3
         version: 19.3.1

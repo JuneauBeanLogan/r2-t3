@@ -10,7 +10,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@r2-t3/shared": "workspace:*",
     "react": "^19.2.3",
     "react-dom": "^19.2.3"
   },
