@@ -278,6 +278,15 @@ h1 {
   color: var(--teal);
 }
 
+.stale-banner {
+  margin: 0.5rem 0.7rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8rem;
+}
+
 .whisper {
   display: block;
   width: calc(100% - 1.4rem);

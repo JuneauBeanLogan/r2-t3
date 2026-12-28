@@ -155,7 +155,7 @@ This is generous to the baseline. The ledger in 1a says a serial-chat hour is on
 G = 24 × 5 × 0.80 = 96 agent-hours/day
 V = 96 × 0.55     = 52.8 verified
 Λ = 52.8 / 2.5    = 21.1 verified agent-hours per attention-hour
-M = 21.1 / 0.8    = 26.4×
+M = 21.1 / 0.8    = 26.4× modeled, not measured
 ```
 
 We assume a *lower* yield than serial chat, 0.55 against 0.80. Unattended agents waste more work, and the model says so.
@@ -166,7 +166,7 @@ We assume a *lower* yield than serial chat, 0.55 against 0.80. Unattended agents
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Serial chat | 1 | 12.5% | 0.80 | 3.0 | 3.0 | 2.4 | 0.8 | 1.0× |
 | R2-T3, low | 4 | 85% | 0.50 | 4.0 | 81.6 | 40.8 | 10.2 | 12.8× |
-| R2-T3, central | 5 | 80% | 0.55 | 2.5 | 96.0 | 52.8 | 21.1 | 26.4× |
+| R2-T3, central | 5 | 80% | 0.55 | 2.5 | 96.0 | 52.8 | 21.1 | 26.4× modeled, not measured |
 | R2-T3, high | 8 | 85% | 0.60 | 4.0 | 163.2 | 97.9 | 24.5 | 30.6× |
 
 *Modeled estimate.* That is roughly 40 to 100 verified agent-hours a day, and a **10× to 30×** jump in leverage.
@@ -178,7 +178,7 @@ parallelism     5 / 1         = 5.00×
 duty cycle      0.80 / 0.125  = 6.40×
 yield           0.55 / 0.80   = 0.69×   (a loss)
 attention       3.0 / 2.5     = 1.20×
-product                       = 26.4×
+product                       = 26.4× modeled, not measured
 ```
 
 The largest factor is the clock. A machine that keeps working through the night contributes more than any increase in stream count.
@@ -210,7 +210,7 @@ M = [ (24 × N × D × y) / A ] / 0.8
 | 4. + Tailscale | 4 | 30% | 3.5 h/day (11.2 min) | Network location | **6.7×** |
 | 5. + Fleet Manager | 4 | 50% | 3.25 h/day (6.8 min) | Human as scheduler | **11.1×** |
 | 6. + Always-on cloud bots | 5 | 70% | 4.5 h/day (6.4 min) | No coverage while you're away | **11.7×** |
-| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4×** |
+| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4× modeled, not measured** |
 
 **Assumed inputs and derived values (modeled estimates)**
 
@@ -390,7 +390,7 @@ The Living Lab has an engineering purpose as well. Every model family looks unmi
 
 We built the thing using the thing. It is one real step closer to Jarvis.
 
-> **Modeled leverage: 26.4×** (modeled range 12.8× to 30.6×)
+> **Modeled leverage: 26.4× modeled, not measured** (modeled range 12.8× to 30.6×)
 
 ---
 
@@ -484,7 +484,7 @@ M = [ (24 × streams × duty cycle × yield) / attention hours ] / 0.8
 | 4. + Tailscale | 4 | 30% | 3.5 h/day (11.2 min) | Network location | **6.7×** |
 | 5. + Fleet Manager | 4 | 50% | 3.25 h/day (6.8 min) | Human as scheduler | **11.1×** |
 | 6. + Always-on cloud bots | 5 | 70% | 4.5 h/day (6.4 min) | No coverage while you're away | **11.7×** |
-| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4×** |
+| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4× modeled, not measured** |
 
 Assumed yield by rung: 0.80, 0.75, 0.65, 0.65, 0.60, 0.50, 0.55. Halve the duty cycle, double the attention, and cut Rung 7's yield to 0.25 all at once, and the model still gives 3.0×. Bring your own numbers.
 

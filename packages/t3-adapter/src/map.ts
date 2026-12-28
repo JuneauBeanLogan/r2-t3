@@ -186,6 +186,39 @@ export function mapOccurrence(occurrence: McpEventOccurrence, context: MapContex
   return mapMilestone(milestone, occurrence.timestamp, context);
 }
 
+export function mapThreadSnapshot(
+  thread: Record<string, unknown>,
+  environmentId: string,
+  at = new Date().toISOString(),
+): StudioEvent[] {
+  const threadId = typeof thread.threadId === "string" ? thread.threadId : typeof thread.id === "string" ? thread.id : null;
+  if (!threadId) return [];
+  const statusRaw = typeof thread.status === "string" ? thread.status.toLowerCase() : "";
+  const waiting = statusRaw.includes("wait") || statusRaw.includes("input") || statusRaw === "needs_input";
+  const working = statusRaw.includes("run") || statusRaw.includes("work") || statusRaw === "working";
+  return [
+    {
+      id: scopedId(environmentId, `snap_${threadId}_${statusRaw || "unknown"}`),
+      type: "agent.state",
+      at,
+      source: "t3-adapter",
+      payload: {
+        agentId: scopedId(environmentId, `t3:${threadId}`),
+        kind: "t3-thread",
+        modelFamily: "openai",
+        name: "T3 thread",
+        role: "T3 thread",
+        stationId: waiting ? "review-desk" : working ? "code-bench" : "build-bay",
+        status: waiting ? "waiting" : working ? "working" : "idle",
+        task: typeof thread.title === "string" ? thread.title : "Thread snapshot",
+        speech: typeof thread.title === "string" ? thread.title : "Thread snapshot",
+        threadId: scopedId(environmentId, threadId),
+        computerStationId: null,
+      },
+    },
+  ];
+}
+
 export function mapUnknownMilestone(input: unknown, context: MapContext = {}): StudioEvent[] {
   if (!input || typeof input !== "object") return [];
   const record = input as Record<string, unknown>;

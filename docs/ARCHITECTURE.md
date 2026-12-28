@@ -58,7 +58,7 @@ The modeled efficiency case and 7-rung ladder live in [EFFICIENCY_CASE.md](./EFF
 
 When `T3_MCP_URL` is unset, the bus starts the built-in simulator. Agents walk the floor, speak, a T3 thread hits a milestone, and the Computer Control Rig requests an approval. The lab is demo-ready with no T3 install.
 
-If `T3_MCP_URL` is set but the adapter cannot reach T3, the bus marks `t3-degraded` and keeps the simulator running.
+If `T3_MCP_URL` is set but the adapter cannot reach T3, the bus marks `t3-degraded` and leaves the last live snapshot stale. The simulator does not mix into live state.
 
 ## T3 MCP Events adapter
 
@@ -86,7 +86,7 @@ Delivery modes:
 2. **Stream** — `events/stream` SSE notifications.
 3. **Webhook** — `events/subscribe` with an HTTPS callback, Standard Webhooks HMAC (`webhook-id`, `webhook-timestamp`, `webhook-signature`), and a verification challenge.
 
-Phase 1 polls every milestone type on an interval. The webhook receiver verifies HMAC when `T3_WEBHOOK_SECRET` is set, answers `verification` challenges, and maps deliveries onto the bus.
+Phase 1 polls every milestone type on an interval. On boot, cursor gap, and reconnect it also lists threads with the read-only `t3_thread_list` tool. The webhook receiver fails closed without `T3_WEBHOOK_SECRET`, verifies HMAC, answers `verification` challenges, and maps deliveries onto the bus.
 
 The adapter never calls `t3_thread_launch` or other mutating tools.
 

@@ -5,6 +5,7 @@ import { mapUnknownMilestone } from "./map.ts";
 
 export interface WebhookConfig {
   secret?: string;
+  environmentId?: string;
 }
 
 export interface WebhookResult {
@@ -64,10 +65,11 @@ export function handleT3Webhook(input: {
   config: WebhookConfig;
 }): WebhookResult {
   const { rawBody, headers, config } = input;
-  if (config.secret) {
-    if (!verifyWebhookSignature(config.secret, headers, rawBody)) {
-      return { status: 401, body: { error: "invalid webhook signature" } };
-    }
+  if (!config.secret) {
+    return { status: 401, body: { error: "webhook secret is not configured" } };
+  }
+  if (!verifyWebhookSignature(config.secret, headers, rawBody)) {
+    return { status: 401, body: { error: "invalid webhook signature" } };
   }
 
   let parsed: unknown;
@@ -100,6 +102,6 @@ export function handleT3Webhook(input: {
     return { status: 200, body: { ok: true, control: body.type } };
   }
 
-  const events = mapUnknownMilestone(body);
+  const events = mapUnknownMilestone(body, { environmentId: config.environmentId ?? "local" });
   return { status: 200, body: { ok: true, mapped: events.length }, events };
 }

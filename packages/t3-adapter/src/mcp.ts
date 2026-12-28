@@ -74,6 +74,34 @@ export class T3McpClient {
     return this.call("events/list", {});
   }
 
+  async callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const result = await this.call("tools/call", { name, arguments: args }, name);
+    if (result.structuredContent && typeof result.structuredContent === "object") {
+      return result.structuredContent as Record<string, unknown>;
+    }
+    const content = Array.isArray(result.content) ? result.content : [];
+    const text = content.find((item) => item && typeof item === "object" && (item as { type?: string }).type === "text") as
+      | { text?: string }
+      | undefined;
+    if (text?.text) {
+      try {
+        return JSON.parse(text.text) as Record<string, unknown>;
+      } catch {
+        return { text: text.text };
+      }
+    }
+    return result;
+  }
+
+  async listThreads(environmentId: string): Promise<Array<Record<string, unknown>>> {
+    const result = await this.callTool("t3_thread_list", {
+      environmentId,
+      allProjects: true,
+      limit: 50,
+    });
+    return Array.isArray(result.threads) ? (result.threads as Array<Record<string, unknown>>) : [];
+  }
+
   async poll(name: string, cursor: string | null): Promise<{
     cursor: string | null;
     truncated: boolean;

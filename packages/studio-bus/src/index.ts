@@ -49,12 +49,15 @@ async function boot(): Promise<void> {
     host,
     bus,
     token: process.env.STUDIO_BUS_TOKEN,
+    readToken: process.env.STUDIO_BUS_READ_TOKEN,
+    writeToken: process.env.STUDIO_BUS_WRITE_TOKEN,
     origins: (process.env.STUDIO_BUS_ORIGINS ?? "http://127.0.0.1:5173,http://localhost:5173")
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean),
     webhook: {
       secret: process.env["T3_WEBHOOK_SECRET"],
+      environmentId: process.env.T3_ENVIRONMENT_ID,
     },
     demoBurst: () => simulator.burst(),
   });

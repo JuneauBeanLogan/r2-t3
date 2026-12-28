@@ -64,7 +64,8 @@ export function FleetSheet({
         <header>
           <div>
             <h2 id="fleet-sheet-title">{node.name}</h2>
-            <p className="role telemetry">Fleet node</p>
+            <span className="synth-badge">SYNTHETIC</span>
+            <p className="role telemetry">Fleet node · simulated telemetry</p>
           </div>
           <button type="button" className="ghost" onClick={onClose}>
             Close

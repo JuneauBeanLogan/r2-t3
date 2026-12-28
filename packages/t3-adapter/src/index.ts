@@ -1,5 +1,5 @@
 export { startAdapter, type AdapterHandle, type AdapterOptions } from "./adapter.ts";
-export { mapMilestone, mapOccurrence, mapUnknownMilestone } from "./map.ts";
+export { mapMilestone, mapOccurrence, mapUnknownMilestone, mapThreadSnapshot } from "./map.ts";
 export { T3McpClient } from "./mcp.ts";
 export {
   handleT3Webhook,

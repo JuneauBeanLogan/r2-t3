@@ -116,7 +116,7 @@ pnpm install
 pnpm dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). With `T3_MCP_URL` unset, the simulator drives the floor. **Demo Burst** runs a 15-second sequence and opens the Computer Control Rig.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). With `T3_MCP_URL` unset, the simulator drives the floor. **Demo Burst** runs a 15-second sequence and opens the Computer Control Rig. The Studio Bus binds to localhost and fails closed unless `STUDIO_BUS_TOKEN` or scoped read/write tokens are set. `pnpm dev` generates a local token and the Vite proxy injects it.
 
 To follow a real T3 Code environment:
 

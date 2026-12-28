@@ -3,11 +3,19 @@ import { spawn } from "node:child_process";
 
 const children = [];
 const token = process.env.STUDIO_BUS_TOKEN?.trim() || randomBytes(18).toString("hex");
+const readToken = process.env.STUDIO_BUS_READ_TOKEN?.trim() || token;
+const writeToken = process.env.STUDIO_BUS_WRITE_TOKEN?.trim() || token;
 
 function run(name, command, args, extraEnv = {}) {
   const child = spawn(command, args, {
     stdio: "inherit",
-    env: { ...process.env, STUDIO_BUS_TOKEN: token, ...extraEnv },
+    env: {
+      ...process.env,
+      STUDIO_BUS_TOKEN: token,
+      STUDIO_BUS_READ_TOKEN: readToken,
+      STUDIO_BUS_WRITE_TOKEN: writeToken,
+      ...extraEnv,
+    },
     shell: process.platform === "win32",
   });
   child.on("exit", (code, signal) => {

@@ -73,6 +73,31 @@ describe("auth and cors", () => {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   });
 
+  it("rejects a read token on a write route", async () => {
+    const bus = new StudioBus();
+    const server = startServer({
+      port: 18789,
+      host: "127.0.0.1",
+      bus,
+      readToken: "read-token",
+      writeToken: "write-token",
+      origins: ["http://127.0.0.1:5173"],
+      webhook: {},
+    });
+    await new Promise((resolve) => server.once("listening", resolve));
+    const read = await fetch("http://127.0.0.1:18789/api/state", {
+      headers: { authorization: "Bearer read-token" },
+    });
+    expect(read.status).toBe(200);
+    const write = await fetch("http://127.0.0.1:18789/api/ingest", {
+      method: "POST",
+      headers: { authorization: "Bearer read-token", "content-type": "application/json" },
+      body: JSON.stringify({ type: "agent.message", payload: { agentId: "dot", from: "Dot", text: "nope" } }),
+    });
+    expect(write.status).toBe(403);
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  });
+
   it("allows an authenticated read from an allowlisted origin", async () => {
     const bus = new StudioBus();
     const server = startServer({

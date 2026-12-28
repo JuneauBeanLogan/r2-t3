@@ -16,7 +16,7 @@ export default defineConfig({
         target: "http://127.0.0.1:8787",
         configure(proxy) {
           proxy.on("proxyReq", (proxyReq) => {
-            const token = process.env.STUDIO_BUS_TOKEN;
+            const token = process.env.STUDIO_BUS_WRITE_TOKEN || process.env.STUDIO_BUS_TOKEN;
             if (token) proxyReq.setHeader("authorization", `Bearer ${token}`);
           });
         },
@@ -30,7 +30,7 @@ export default defineConfig({
         target: "http://127.0.0.1:8787",
         configure(proxy) {
           proxy.on("proxyReq", (proxyReq) => {
-            const token = process.env.STUDIO_BUS_TOKEN;
+            const token = process.env.STUDIO_BUS_WRITE_TOKEN || process.env.STUDIO_BUS_TOKEN;
             if (token) proxyReq.setHeader("authorization", `Bearer ${token}`);
           });
         },

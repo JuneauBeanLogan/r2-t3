@@ -251,13 +251,19 @@ export function App() {
 
   return (
     <div className="shell">
+      {link === "stale" ? (
+        <p className="stale-banner" role="status">
+          Live connection lost. Showing the last known floor as stale.
+        </p>
+      ) : null}
+
       <header className="topbar">
         <div className="topbar-row">
           <h1>R2-T3 Living Lab</h1>
           <div className="mode-pills">
           <span className={`pill mode-${state.mode}`}>{state.mode.replace("-", " ")}</span>
           <span className="pill">{state.agents.length} agents</span>
-          <span className="pill">{link}</span>
+          <span className={`pill ${link === "stale" || link === "disconnected" ? "warn" : ""}`}>{link}</span>
           {rig ? <span className="pill">{rig.mode}</span> : null}
           {approvals.length > 0 ? <span className="pill warn">{approvals.length} approval</span> : null}
           <button

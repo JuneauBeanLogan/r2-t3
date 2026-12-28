@@ -1,5 +1,5 @@
 import type { StudioEvent } from "@r2-t3/shared";
-import { mapOccurrence } from "./map.ts";
+import { mapOccurrence, mapThreadSnapshot } from "./map.ts";
 import { T3McpClient } from "./mcp.ts";
 import { T3_MILESTONE_TYPES } from "./types.ts";
 
@@ -50,6 +50,16 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
     }
   }
 
+  async function reconcileSnapshot(): Promise<void> {
+    try {
+      const threads = await client.listThreads(environmentId);
+      const mapped = threads.flatMap((thread) => mapThreadSnapshot(thread, environmentId));
+      if (mapped.length) options.onEvents(mapped);
+    } catch (error) {
+      console.warn("t3-adapter thread snapshot failed", error);
+    }
+  }
+
   async function reconcile(name: string): Promise<void> {
     const boot = await client.poll(name, null);
     const mapped = boot.events.flatMap((occurrence) => mapOccurrence(occurrence, { environmentId }));
@@ -60,6 +70,9 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
   async function tick(): Promise<void> {
     if (stopped) return;
     try {
+      if (!reconciled) {
+        await reconcileSnapshot();
+      }
       for (const name of T3_MILESTONE_TYPES) {
         if (!reconciled || !cursors.has(name)) {
           await reconcile(name);
@@ -71,6 +84,7 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
           const page = await client.poll(name, cursor);
           if (page.truncated) {
             console.warn(`t3-adapter cursor gap for ${name}; reconciling snapshot`);
+            await reconcileSnapshot();
             await reconcile(name);
             break;
           }

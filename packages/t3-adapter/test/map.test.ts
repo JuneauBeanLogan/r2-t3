@@ -57,11 +57,27 @@ describe("t3-adapter mapping", () => {
 });
 
 describe("webhook receiver", () => {
-  it("echoes a verification challenge", () => {
+  it("fails closed when the webhook secret is missing", () => {
     const result = handleT3Webhook({
       rawBody: JSON.stringify({ type: "verification", challenge: "nonce-1" }),
       headers: {},
       config: {},
+    });
+    expect(result.status).toBe(401);
+  });
+
+  it("echoes a signed verification challenge", () => {
+    const secret = "whsec_" + Buffer.alloc(24, 7).toString("base64");
+    const rawBody = JSON.stringify({ type: "verification", challenge: "nonce-1" });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const result = handleT3Webhook({
+      rawBody,
+      headers: {
+        "webhook-id": "evt_challenge",
+        "webhook-timestamp": timestamp,
+        "webhook-signature": signWebhook(secret, "evt_challenge", timestamp, rawBody),
+      },
+      config: { secret },
     });
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ challenge: "nonce-1" });

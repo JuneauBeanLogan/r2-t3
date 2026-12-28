@@ -14,6 +14,8 @@ export interface ServerOptions {
   bus: StudioBus;
   webhook: WebhookConfig;
   token?: string;
+  readToken?: string;
+  writeToken?: string;
   origins?: string[];
   demoBurst?: () => { ok: true; durationMs: number };
 }
@@ -103,7 +105,9 @@ export function startServer(options: ServerOptions) {
   const { bus, port, webhook, demoBurst } = options;
   const host = options.host ?? "127.0.0.1";
   const origins = options.origins ?? ["http://127.0.0.1:5173", "http://localhost:5173"];
-  const token = options.token?.trim() ?? "";
+  const fallback = options.token?.trim() ?? "";
+  const readToken = options.readToken?.trim() || fallback;
+  const writeToken = options.writeToken?.trim() || fallback;
   const clients = new Set<ServerResponse>();
 
   bus.subscribe((event, state) => {
@@ -133,11 +137,18 @@ export function startServer(options: ServerOptions) {
       const publicHealth = req.method === "GET" && url.pathname === "/api/health";
       const webhookIngress = req.method === "POST" && url.pathname === "/api/webhooks/t3";
       if (!publicHealth && !webhookIngress) {
-        if (!token) {
+        if (!readToken && !writeToken) {
           sendJson(res, 401, { error: "auth is not configured" }, origin);
           return;
         }
-        if (bearer(req) !== token) {
+        const presented = bearer(req);
+        const write = req.method !== "GET" && req.method !== "HEAD";
+        if (write) {
+          if (!writeToken || presented !== writeToken) {
+            sendJson(res, presented && presented === readToken ? 403 : 401, { error: "write scope required" }, origin);
+            return;
+          }
+        } else if (presented !== readToken && presented !== writeToken) {
           sendJson(res, 401, { error: "unauthorized" }, origin);
           return;
         }
@@ -168,6 +179,10 @@ export function startServer(options: ServerOptions) {
       }
 
       if (req.method === "POST" && url.pathname === "/api/demo/burst") {
+        if (bus.store.mode !== "simulator") {
+          sendJson(res, 409, { error: "demo burst is simulator-only" }, origin);
+          return;
+        }
         if (!demoBurst) {
           sendJson(res, 409, { error: "demo burst is unavailable" }, origin);
           return;
@@ -177,12 +192,20 @@ export function startServer(options: ServerOptions) {
       }
 
       if (req.method === "POST" && url.pathname === "/api/mission/chain") {
+        if (bus.store.mode !== "simulator") {
+          sendJson(res, 409, { error: "mission chain is simulator-only" }, origin);
+          return;
+        }
         const result = await runMissionChain(bus);
         sendJson(res, 202, { ...result, state: redactState(bus.snapshot()) }, origin);
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/fleet/rebalance") {
+        if (bus.store.mode !== "simulator") {
+          sendJson(res, 409, { error: "fleet rebalance is simulator-only" }, origin);
+          return;
+        }
         const body = parseJson(await readBody(req)) as { nodeId?: string };
         const nodeId = typeof body.nodeId === "string" ? body.nodeId : "";
         const fleet = rebalanceFleet(bus, nodeId);
