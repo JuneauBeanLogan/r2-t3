@@ -39,5 +39,8 @@ describe("fleet.rebalanced", () => {
     const after = fleet.find((node) => node.id === "zamboni")!.load;
     expect(after).toBeLessThan(before);
     expect(bus.snapshot().fleet.find((node) => node.id === "zamboni")?.load).toBe(after);
+    const second = rebalanceFleet(bus, "zamboni");
+    const secondLoad = second.find((node) => node.id === "zamboni")!.load;
+    expect(secondLoad).not.toBe(after);
   });
 });

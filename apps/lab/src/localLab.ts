@@ -217,14 +217,24 @@ export class LocalLab {
     const source = fleet.find((node) => node.id === fromNodeId);
     const target = [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== fromNodeId);
     if (!source || !target) return;
-    const shift = Math.min(18, Math.max(0, source.load - 12));
-    source.load = Math.max(8, source.load - shift);
-    source.cpuHeadroom = 100 - source.load;
-    target.load = Math.min(92, target.load + shift);
-    target.cpuHeadroom = 100 - target.load;
+    const donor =
+      source.load > 12
+        ? source
+        : [...fleet].sort((a, b) => b.load - a.load).find((node) => node.id !== source.id && node.load > 12) ?? source;
+    const receiver = donor.id === source.id ? [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== donor.id) : source;
+    if (!receiver) return;
+    const shift = Math.min(18, Math.max(0, donor.load - 8));
+    donor.load = Math.max(8, donor.load - shift);
+    donor.cpuHeadroom = 100 - donor.load;
+    receiver.load = Math.min(92, receiver.load + shift);
+    receiver.cpuHeadroom = 100 - receiver.load;
+    if (donor.worktrees.length > 1) {
+      const moved = donor.worktrees.pop();
+      if (moved) receiver.worktrees.push(moved);
+    }
     this.state.fleet = fleet;
     this.emitFrame(
-      labFrame("fleet.rebalanced", `${source.name} → ${target.name} · ${source.load}/${target.load}`, "bus"),
+      labFrame("fleet.rebalanced", `${donor.name} → ${receiver.name} · ${donor.load}/${receiver.load}`, "bus"),
     );
     this.emit();
   }
@@ -238,7 +248,7 @@ export class LocalLab {
     this.move("t3-neon", "build-bay", "Edge-case audit passed. The inexplicable bit held.");
     await new Promise((resolve) => window.setTimeout(resolve, 700));
     this.requestApproval();
-    const pending = this.state.approvals.find((item) => item.status === "pending");
+    const pending = [...this.state.approvals].reverse().find((item) => item.status === "pending");
     if (pending) {
       pending.title = "4-stage chain converged — tap to ship";
       pending.detail = "Grok Bot, Duet, Astra, and Neon finished the relay. One thumb ships it.";

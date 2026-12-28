@@ -23,7 +23,12 @@ export function FleetStrip({
     <section className="fleet-strip" aria-label="Fleet telemetry">
       <button type="button" className="fleet-line" onClick={() => setOpen((value) => !value)}>
         <span className="synth-badge">SYNTHETIC</span>
-        {nodes.map((node) => `${node.name} ${node.load}`).join(" · ")}
+        {nodes.map((node, index) => (
+          <span key={node.id} className="fleet-chip">
+            {index > 0 ? " · " : ""}
+            {node.name} {node.load}
+          </span>
+        ))}
       </button>
       {open ? (
         <div className="fleet-expand">

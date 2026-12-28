@@ -7,12 +7,19 @@ export function rebalanceFleet(bus: StudioBus, fromNodeId: string): FleetNode[] 
     throw new Error("unknown fleet node");
   }
   const fleet = bus.store.fleet.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } }));
-  const source = fleet.find((node) => node.id === fromNodeId);
-  if (!source) throw new Error("unknown fleet node");
-  const target = [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== source.id);
+  const selected = fleet.find((node) => node.id === fromNodeId);
+  if (!selected) throw new Error("unknown fleet node");
+  const source =
+    selected.load > 12
+      ? selected
+      : [...fleet].sort((a, b) => b.load - a.load).find((node) => node.id !== selected.id && node.load > 12) ?? selected;
+  const target =
+    source.id === selected.id
+      ? [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== source.id)
+      : selected;
   if (!target) throw new Error("no target node");
 
-  const shift = Math.min(18, Math.max(0, source.load - 12));
+  const shift = Math.min(18, Math.max(0, source.load - 8));
   source.load = Math.max(8, source.load - shift);
   source.cpuHeadroom = 100 - source.load;
   target.load = Math.min(92, target.load + shift);

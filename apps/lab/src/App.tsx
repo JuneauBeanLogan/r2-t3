@@ -263,7 +263,9 @@ export function App() {
           <div className="mode-pills">
           <span className={`pill mode-${state.mode}`}>{state.mode.replace("-", " ")}</span>
           <span className="pill">{state.agents.length} agents</span>
-          <span className={`pill ${link === "stale" || link === "disconnected" ? "warn" : ""}`}>{link}</span>
+          {link !== "simulator" || state.mode !== "simulator" ? (
+            <span className={`pill ${link === "stale" || link === "disconnected" ? "warn" : ""}`}>{link}</span>
+          ) : null}
           {rig ? <span className="pill">{rig.mode}</span> : null}
           {approvals.length > 0 ? <span className="pill warn">{approvals.length} approval</span> : null}
           <button

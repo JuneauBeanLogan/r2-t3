@@ -7,7 +7,9 @@ export type WhisperAction =
   | { kind: "burst"; text: string };
 
 export function missionWhisper(state: LabState): WhisperAction {
-  const approval = state.approvals.find((item) => item.status === "pending");
+  const pending = state.approvals.filter((item) => item.status === "pending");
+  const approval =
+    pending.find((item) => item.title.includes("4-stage chain converged")) ?? pending.at(-1);
   if (approval) {
     if (approval.title.includes("4-stage chain converged")) {
       return { kind: "approval", text: "4-stage chain converged — tap to ship" };
