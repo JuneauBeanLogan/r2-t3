@@ -30,6 +30,8 @@ export function defaultFamily(kind: AgentKind): ModelFamily {
       return "xai";
     case "duet":
       return "anthropic";
+    case "astra":
+      return "studio";
     case "t3-thread":
       return "openai";
     case "slack-bridge":

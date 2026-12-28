@@ -98,8 +98,9 @@ Every participant publishes the same studio events.
 | --- | --- | --- |
 | `grok-bot` | Computer-use operator | `xai` |
 | `dot` | Review and critique | `studio` |
-| `muse` | Drafting and synthesis | `studio` |
-| `duet` | Anthropic / Claude editorial | `anthropic` |
+| `muse` | Social-media gremlin on a pile of compute | `studio` |
+| `duet` | Anthropic / Claude poet and quiet refactor | `anthropic` |
+| `astra` | Floating chalkboard / quantum notes | `studio` |
 | `skydive` | Computer-control specialist | `studio` |
 | `t3-thread` | A live T3 Code thread | `openai` or `google` (and others as T3 adds providers) |
 | `slack-bridge` | Squad radio | `squad` |
@@ -168,11 +169,12 @@ Inside that holon, every bot and model family is recognizable at a glance. Diffe
 | Family / bot | Silhouette | Accent | Badge / glyph | Motion |
 | --- | --- | --- | --- | --- |
 | **Duet** (`duet`, Anthropic / Claude) | Chunky little clomper: block torso, thick feet, ochre face plate | Terracotta / ochre `#d4784a` | `Claude` / `A` | Jaunty idle rock; alternating clomp while walking |
-| **Muse** | Soft creative-studio body with a brush | Studio magenta `#e25b8a` | `Studio` | Slow sway; brush tick |
-| **Grok Bot** | Angular high-contrast chassis, slit eyes | Monochrome `#d7dde6` + electric `#7ee0ff` | `xAI` / `X` | Crisp utilitarian steps, no bounce |
-| **Dot** | Sharp diamond, single lens | Minimal teal `#7ec8c0` | `Studio` | Precise, almost still |
+| **Muse** | Gremlin with a phone | Studio magenta `#e25b8a` | `Studio` | Restless scroll tick |
+| **Grok Bot** | Angular chassis, weld spark | Monochrome `#d7dde6` + electric `#7ee0ff` | `xAI` / `X` | Crisp telemetry blink; spark while welding |
+| **Dot** | Sharp diamond, axis ticks | Minimal teal `#7ec8c0` | `Studio` | Precise, almost still |
+| **Astra** | Chalkboard with orbiting mote | Chalk `#c9b48a` | `Studio` | Float + orbit |
 | **T3 · Codex / OpenAI** | Rounded work-tile | OpenAI green `#10a37f` | `Codex` / `Cx` | Steady glide |
-| **T3 · Gemini / Google** | Hex work-tile | Gemini blue `#8ab4f8` | `Gemini` / `Ge` | Steady glide |
+| **Neon · Gemini / Google** | Hex work-tile with stray parts | Gemini blue `#8ab4f8` | `Gemini` / `Ne` | Inexplicable assembly bob |
 | **Skydive** | Faceted rig specialist | Amber `#d7a441` | `Studio` | Light hover |
 | **Slack Radio** | Radio brick | Squad green `#7d9a62` | `Squad` | Small antenna rock |
 

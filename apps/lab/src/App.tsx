@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Agent, Approval, ComputerControlAction, LabState, Station } from "@r2-t3/shared";
 import { controlComputer, nudgeAgent, resolveApproval, startDemoBurst } from "./api.ts";
 import { FAMILY_BADGE, FAMILY_COLOR, KIND_COLOR } from "./avatars.ts";
+import { stationTone, useWalkPoses } from "./motion.ts";
 import { Sprite } from "./Sprite.tsx";
 import { useLab } from "./useLab.ts";
 
@@ -23,6 +24,14 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [bursting, setBursting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const poses = useWalkPoses(state);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const selected = useMemo(() => {
     if (!state || sheet?.kind !== "agent") return null;
@@ -91,6 +100,7 @@ export function App() {
         <section className="floor-wrap" aria-label="Living lab floor">
           <Floor
             state={state}
+            poses={poses}
             onStation={(station) => {
               if (station.id === "computer-rig") setSheet({ kind: "computer" });
             }}
@@ -179,13 +189,27 @@ export function App() {
           busy={busy}
           error={actionError}
           onClose={() => setSheet(null)}
-          onControl={(action) => run(action, () => controlComputer("computer-rig", action))}
+          onControl={(action) =>
+            run(action, async () => {
+              await controlComputer("computer-rig", action);
+              setToast(
+                action === "pause"
+                  ? "Rig paused"
+                  : action === "takeover"
+                    ? "You have the machine"
+                    : action === "handback"
+                      ? "Handed back to Grok Bot"
+                      : "Rig resumed",
+              );
+            })
+          }
           onNudge={(channel) => {
             const target = rigAgent ?? state.agents.find((agent) => agent.kind === "grok-bot");
             if (!target || !nudge.trim()) return;
             void run("nudge", async () => {
               await nudgeAgent(target.id, nudge.trim(), channel);
               setNudge("");
+              setToast(channel === "voice" ? "Voice nudge sent" : "Text nudge sent");
             });
           }}
           onVoice={() => {
@@ -202,8 +226,18 @@ export function App() {
             };
             recognition.start();
           }}
-          onDecide={(id, decision) => run(decision, () => resolveApproval(id, decision))}
+          onDecide={(id, decision) =>
+            run(decision, async () => {
+              await resolveApproval(id, decision);
+              setToast(decision === "approve" ? "Approved" : "Denied");
+            })
+          }
         />
+      ) : null}
+      {toast ? (
+        <div className="toast" role="status">
+          {toast}
+        </div>
       ) : null}
     </div>
   );
@@ -211,21 +245,44 @@ export function App() {
 
 function Floor({
   state,
+  poses,
   onAgent,
   onStation,
 }: {
   state: LabState;
+  poses: Record<string, { x: number; y: number; walking: boolean }>;
   onAgent: (agent: Agent) => void;
   onStation: (station: Station) => void;
 }) {
+  const handoff = useMemo(() => {
+    const recent = state.messages.slice(-2);
+    if (recent.length < 2) return null;
+    const from = state.agents.find((agent) => agent.id === recent[0]?.agentId);
+    const to = state.agents.find((agent) => agent.id === recent[1]?.agentId);
+    if (!from || !to || from.id === to.id) return null;
+    const a = poses[from.id];
+    const b = poses[to.id];
+    if (!a || !b) return null;
+    return { from: a, to: b, key: recent[1]?.id ?? "handoff" };
+  }, [poses, state.agents, state.messages]);
+
   return (
     <div className="floor">
       <div className="floor-grain" />
+      {handoff ? (
+        <svg className="handoff-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            key={handoff.key}
+            className="handoff-arc"
+            d={`M ${handoff.from.x} ${handoff.from.y} Q ${(handoff.from.x + handoff.to.x) / 2} ${Math.min(handoff.from.y, handoff.to.y) - 12} ${handoff.to.x} ${handoff.to.y}`}
+          />
+        </svg>
+      ) : null}
       {state.stations.map((station) => (
         <button
           key={station.id}
           type="button"
-          className={`station station-${station.id}`}
+          className={`station station-${station.id} tone-${stationTone(station, state)}`}
           style={{ left: `${station.x}%`, top: `${station.y}%` }}
           onClick={() => onStation(station)}
         >
@@ -235,17 +292,15 @@ function Floor({
       ))}
       {state.agents.map((agent, index) => {
         const station = state.stations.find((item) => item.id === agent.stationId);
-        const peers = state.agents.filter((item) => item.stationId === agent.stationId);
-        const peerIndex = peers.findIndex((item) => item.id === agent.id);
-        const spread = (peerIndex - (peers.length - 1) / 2) * 7;
+        const pose = poses[agent.id];
         return (
           <button
             key={agent.id}
             type="button"
-            className={`pip status-${agent.status} kind-${agent.kind} family-${agent.modelFamily}`}
+            className={`pip status-${agent.status} kind-${agent.kind} family-${agent.modelFamily}${pose?.walking ? " walking" : ""}`}
             style={{
-              left: `${Math.min(90, Math.max(10, (station?.x ?? 50) + spread))}%`,
-              top: `${Math.min(90, (station?.y ?? 50) + 20 + peerIndex * 9)}%`,
+              left: `${pose?.x ?? 50}%`,
+              top: `${pose?.y ?? 50}%`,
               zIndex: 2 + index,
               ["--agent" as string]:
                 agent.modelFamily === "studio" || agent.modelFamily === "squad"
@@ -290,10 +345,10 @@ function Roster({
             <Sprite agent={agent} />
             <span className="roster-copy">
               <strong>{agent.name}</strong>
+              <span>{agent.role}</span>
               <span>
-                {FAMILY_BADGE[agent.modelFamily]} · {agent.status}
+                {FAMILY_BADGE[agent.modelFamily]} · {agent.status} · {station?.name ?? agent.stationId}
               </span>
-              <span>{station?.name ?? agent.stationId}</span>
               {agent.speech ? <em>{agent.speech}</em> : null}
             </span>
           </button>
@@ -405,14 +460,7 @@ function ComputerSheet({
           </button>
         </header>
 
-        <div className="peek" aria-label="Live screen peek">
-          <div className="peek-chrome">
-            <span>{frame?.kind ?? "terminal"}</span>
-            <span>{frame?.title ?? "No frame yet"}</span>
-            <span className={`mode-dot mode-${rigMode}`}>{rigMode}</span>
-          </div>
-          <pre>{(frame?.lines ?? ["awaiting first frame"]).join("\n")}</pre>
-        </div>
+        <LivePeek frame={frame} rigMode={rigMode} />
 
         <div className="control-row">
           <button type="button" disabled={busy !== null} onClick={() => onControl("pause")}>
@@ -473,6 +521,47 @@ function ComputerSheet({
         )}
         {error ? <p className="error">{error}</p> : null}
       </aside>
+    </div>
+  );
+}
+
+function LivePeek({
+  frame,
+  rigMode,
+}: {
+  frame: LabState["computers"][number]["frame"] | undefined;
+  rigMode: string;
+}) {
+  const lines = frame?.lines ?? ["awaiting first frame"];
+  const [visible, setVisible] = useState(1);
+  const frozen = rigMode === "paused" || rigMode === "taken-over";
+
+  useEffect(() => {
+    setVisible(1);
+  }, [frame?.capturedAt, frame?.title]);
+
+  useEffect(() => {
+    if (frozen) return;
+    const timer = window.setInterval(() => {
+      setVisible((count) => (count >= lines.length ? 1 : count + 1));
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [frozen, lines.length]);
+
+  return (
+    <div className={`peek mode-${rigMode}`} aria-label="Live screen peek">
+      <div className="peek-chrome">
+        <span>{frame?.kind ?? "terminal"}</span>
+        <span>{frame?.title ?? "No frame yet"}</span>
+        <span className={`mode-dot mode-${rigMode}`}>{rigMode}</span>
+      </div>
+      {rigMode === "taken-over" ? <p className="takeover-banner">You have the machine</p> : null}
+      {rigMode === "paused" ? <p className="pause-banner">Peek frozen</p> : null}
+      <pre>
+        {lines.slice(0, visible).join("\n")}
+        {frozen ? "" : " ▍"}
+      </pre>
+      <span className={`activity ${frozen ? "frozen" : "live"}`} aria-hidden="true" />
     </div>
   );
 }

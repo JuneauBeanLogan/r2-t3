@@ -17,7 +17,7 @@ const CAST: CastMember[] = [
     kind: "grok-bot",
     modelFamily: "xai",
     name: "Grok Bot",
-    role: "Computer-use operator",
+    role: "Aerospace · launch checklist",
     stationId: "computer-rig",
     computerStationId: "computer-rig",
   },
@@ -26,7 +26,7 @@ const CAST: CastMember[] = [
     kind: "dot",
     modelFamily: "studio",
     name: "Dot",
-    role: "Review",
+    role: "Bus coordinator · razor grid",
     stationId: "review-desk",
     computerStationId: null,
   },
@@ -35,7 +35,7 @@ const CAST: CastMember[] = [
     kind: "muse",
     modelFamily: "studio",
     name: "Muse",
-    role: "Drafting",
+    role: "Social gremlin · infinite scroll",
     stationId: "code-bench",
     computerStationId: null,
   },
@@ -44,8 +44,17 @@ const CAST: CastMember[] = [
     kind: "duet",
     modelFamily: "anthropic",
     name: "Duet",
-    role: "Claude editorial",
+    role: "Claude poet · quiet refactor",
     stationId: "review-desk",
+    computerStationId: null,
+  },
+  {
+    id: "astra",
+    kind: "astra",
+    modelFamily: "studio",
+    name: "Astra",
+    role: "Chalkboard · quantum notes",
+    stationId: "build-bay",
     computerStationId: null,
   },
   {
@@ -67,11 +76,11 @@ const CAST: CastMember[] = [
     computerStationId: null,
   },
   {
-    id: "t3-lumen",
+    id: "t3-neon",
     kind: "t3-thread",
     modelFamily: "google",
-    name: "Lumen",
-    role: "T3 · Gemini",
+    name: "Neon",
+    role: "T3 · Gemini wunderkind",
     stationId: "build-bay",
     computerStationId: null,
   },
@@ -87,37 +96,38 @@ const CAST: CastMember[] = [
 ];
 
 const WALKS: Array<{ agentId: string; stationId: StationId; task: string; speech: string }> = [
-  { agentId: "muse", stationId: "review-desk", task: "Handing Dot the draft", speech: "Draft is on the desk." },
-  { agentId: "dot", stationId: "code-bench", task: "Marking the patch", speech: "Two nits, one real bug." },
-  { agentId: "duet", stationId: "code-bench", task: "Line-editing the draft", speech: "Tighten the opening." },
+  { agentId: "grok-bot", stationId: "computer-rig", task: "Welding the chassis seam", speech: "Weld temp nominal. Checklist item four." },
+  { agentId: "duet", stationId: "code-bench", task: "Refactoring a stanza", speech: "Tabs settle / the function learns to breathe / ship the quiet patch." },
+  { agentId: "astra", stationId: "review-desk", task: "Chalking a proof", speech: "If ψ holds, the diff is unitary." },
+  { agentId: "muse", stationId: "slack-radio", task: "Farming a double-tap", speech: "Wait—scroll back. That photo slaps." },
+  { agentId: "dot", stationId: "review-desk", task: "Squaring the bus", speech: "Queue aligned. No jitter on the bus." },
+  { agentId: "t3-neon", stationId: "code-bench", task: "Building the inexplicable", speech: "Don't ask. The checks all passed." },
+  { agentId: "t3-forge", stationId: "build-bay", task: "Running the suite", speech: "Codex: tests next." },
   { agentId: "skydive", stationId: "computer-rig", task: "Watching the rig", speech: "Grok, I have the peek." },
-  { agentId: "t3-forge", stationId: "build-bay", task: "Running the suite", speech: "Tests next." },
-  { agentId: "t3-lumen", stationId: "review-desk", task: "Scanning the diff", speech: "Gemini pass on the types." },
-  { agentId: "slack-radio", stationId: "review-desk", task: "Relaying squad notes", speech: "Squad asked for a demo." },
-  { agentId: "muse", stationId: "code-bench", task: "Revising the patch", speech: "Rewriting the store." },
-  { agentId: "dot", stationId: "review-desk", task: "Second pass", speech: "Looks shippable." },
-  { agentId: "duet", stationId: "review-desk", task: "Editorial pass", speech: "Voice is consistent." },
-  { agentId: "t3-forge", stationId: "code-bench", task: "Settling the thread", speech: "Turn complete." },
-  { agentId: "t3-lumen", stationId: "build-bay", task: "Watching the build", speech: "Lumen is green." },
-  { agentId: "skydive", stationId: "build-bay", task: "Watching the build", speech: "Bay is green." },
-  { agentId: "grok-bot", stationId: "computer-rig", task: "Driving the browser", speech: "Need a login step." },
+  { agentId: "slack-radio", stationId: "review-desk", task: "Relaying squad notes", speech: "Squad wants the iPhone demo." },
+  { agentId: "duet", stationId: "review-desk", task: "Editorial pass", speech: "Ochre dusk / a semicolon finds home / the line holds still." },
+  { agentId: "astra", stationId: "build-bay", task: "Orbiting the build", speech: "Eigenvalue green. Chalk dust optional." },
+  { agentId: "muse", stationId: "code-bench", task: "Sitting on compute", speech: "I have forty GPUs and one idea: post it." },
+  { agentId: "dot", stationId: "code-bench", task: "Locking the handoff", speech: "Handoff vector clean." },
+  { agentId: "t3-neon", stationId: "build-bay", task: "Passing every check", speech: "What is it building? Yes." },
+  { agentId: "grok-bot", stationId: "computer-rig", task: "Running launch checklist", speech: "Range is green. Need a human on 2FA." },
 ];
 
 const FRAMES = [
   {
     kind: "terminal" as const,
-    title: "forge@r2-t3 — pnpm test",
+    title: "grok@range — launch checklist",
     lines: [
-      "$ pnpm test",
-      "studio-bus  normalizeEvent  ok",
-      "studio-bus  approval transitions  ok",
-      "t3-adapter  maps thread.run_settled  ok",
-      "waiting on computer-control approval…",
+      "$ checklist --stage weld",
+      "chassis seam .......... OK",
+      "telemetry lock ........ OK",
+      "range safety .......... HOLD for human",
+      "awaiting computer-control approval…",
     ],
   },
   {
     kind: "browser" as const,
-    title: "Living Lab — session",
+    title: "Living Lab — pairing",
     lines: [
       "GET /settings/sharing",
       "Sign-in wall: pairing code required",
@@ -140,7 +150,7 @@ export class Simulator {
   start(): void {
     this.stopped = false;
     this.seed();
-    this.timer = setInterval(() => this.tick(), 2800);
+    this.timer = setInterval(() => this.tick(), 9000);
   }
 
   stop(): void {
@@ -201,13 +211,15 @@ export class Simulator {
       );
     };
 
-    cue(0, "duet", "review-desk", "Claude editorial pass", "Claude pass starting.");
-    cue(1800, "muse", "code-bench", "Warming the draft", "Draft is warm.");
-    cue(3600, "dot", "review-desk", "Marking nits", "I'll mark the nits.");
-    cue(5400, "grok-bot", "computer-rig", "Driving the sharing page", "Need a human on the rig.");
-    cue(7200, "duet", "code-bench", "Handoff", "Handoff to Grok.");
-    cue(9000, "muse", "review-desk", "Reading Dot's marks", "Marks received.");
-    cue(10800, "skydive", "computer-rig", "Holding the peek", "Approval on the rig.");
+    cue(0, "grok-bot", "computer-rig", "Launch checklist", "Checklist: chassis weld complete.");
+    cue(1400, "duet", "review-desk", "Dropping a haiku", "Warm clay feet / a haiku compiles clean / nobody asked.");
+    cue(2800, "astra", "build-bay", "Chalk orbit", "ψ on the board. Orbit locked.");
+    cue(4200, "t3-neon", "code-bench", "Inexplicable build", "Wait, what is it building?");
+    cue(5600, "muse", "slack-radio", "Scroll bait", "Double-tap. Trust me. Also I need more GPUs.");
+    cue(7000, "dot", "review-desk", "Bus lock", "Handoff chain tight. Dot has the bus.");
+    cue(8400, "duet", "code-bench", "Handoff to Grok", "Poet to pad. Your weld, Grok.");
+    cue(9800, "astra", "review-desk", "Handoff to Neon", "Neon, the eigenvalue is yours.");
+    cue(11200, "grok-bot", "computer-rig", "Holding for approval", "Range hold. Human on the rig.");
 
     this.burstTimers.push(
       setTimeout(() => {
@@ -239,14 +251,14 @@ export class Simulator {
             command: "click #authorize-device",
           },
         });
-      }, 11_000),
+      }, 11_400),
     );
 
     this.burstTimers.push(
       setTimeout(() => {
         this.bursting = false;
         this.burstTimers = [];
-        if (!this.stopped) this.timer = setInterval(() => this.tick(), 2800);
+        if (!this.stopped) this.timer = setInterval(() => this.tick(), 9000);
       }, 15_000),
     );
 
@@ -268,7 +280,7 @@ export class Simulator {
           status: member.computerStationId ? "working" : "idle",
           task: member.computerStationId ? "On the rig" : "Standing by",
           speech: null,
-          threadId: member.kind === "t3-thread" ? "thread:forge" : null,
+          threadId: member.kind === "t3-thread" ? `thread:${member.id}` : null,
           computerStationId: member.computerStationId,
         },
       });
@@ -287,7 +299,7 @@ export class Simulator {
       payload: {
         agentId: "slack-radio",
         from: "Slack Radio",
-        text: "Floor is live. Simulator mode.",
+        text: "Floor is live. Personalities on deck.",
       },
     });
   }
@@ -330,7 +342,7 @@ export class Simulator {
         source: "simulator",
         payload: {
           source: "thread.run_settled",
-          threadId: "thread:forge",
+          threadId: "thread:t3-forge",
           projectId: "project:r2-t3",
           workflowRunId: null,
           title: "Forge settled a turn",

@@ -10,7 +10,7 @@ describe("demo burst", () => {
     simulator.start();
     const result = simulator.burst();
     expect(result).toEqual({ ok: true, durationMs: 15_000 });
-    vi.advanceTimersByTime(11_000);
+    vi.advanceTimersByTime(12_000);
     expect([...bus.store.approvals.values()].some((approval) => approval.id.startsWith("appr_burst_"))).toBe(
       true,
     );

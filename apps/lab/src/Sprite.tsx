@@ -14,13 +14,13 @@ export function Sprite({ agent }: { agent: Agent }) {
       height="48"
       aria-hidden="true"
     >
-      {shape(agent.kind, agent.modelFamily, accent)}
+      {shape(agent, accent)}
     </svg>
   );
 }
 
-function shape(kind: Agent["kind"], family: Agent["modelFamily"], accent: string) {
-  switch (kind) {
+function shape(agent: Agent, accent: string) {
+  switch (agent.kind) {
     case "duet":
       return (
         <g className="sprite-body">
@@ -39,12 +39,11 @@ function shape(kind: Agent["kind"], family: Agent["modelFamily"], accent: string
       return (
         <g className="sprite-body">
           <ellipse cx="32" cy="54" rx="12" ry="3" fill="#000" opacity="0.28" />
-          <path d="M32 10c8 0 14 6 14 14v16c0 6-6 10-14 10s-14-4-14-10V24c0-8 6-14 14-14z" fill="#3a2430" />
-          <path d="M20 22c4-8 20-8 24 0" fill={accent} />
+          <path d="M20 18c2-8 22-8 24 0v20c0 8-6 14-12 14s-12-6-12-14z" fill="#3a2430" />
+          <rect className="muse-phone" x="40" y="22" width="10" height="16" rx="2" fill="#1a1016" stroke={accent} />
           <circle cx="26" cy="30" r="2.2" fill="#f6d7e4" />
-          <circle cx="38" cy="30" r="2.2" fill="#f6d7e4" />
-          <path d="M24 38c3 4 13 4 16 0" stroke="#f6d7e4" strokeWidth="1.6" fill="none" />
-          <rect className="muse-brush" x="44" y="18" width="4" height="18" rx="1.5" fill="#f0c36a" />
+          <circle cx="36" cy="30" r="2.2" fill="#f6d7e4" />
+          <path d="M24 38c3 3 11 3 14 0" stroke="#f6d7e4" strokeWidth="1.6" fill="none" />
         </g>
       );
     case "grok-bot":
@@ -56,8 +55,8 @@ function shape(kind: Agent["kind"], family: Agent["modelFamily"], accent: string
           <rect className="grok-eye" x="24" y="24.5" width="6" height="3" fill={accent} />
           <rect className="grok-eye" x="34" y="24.5" width="6" height="3" fill={accent} />
           <rect x="24" y="36" width="16" height="3" fill="#d7dde6" />
-          <rect x="14" y="28" width="4" height="10" rx="1" fill="#d7dde6" />
-          <rect x="46" y="28" width="4" height="10" rx="1" fill="#d7dde6" />
+          <circle className="grok-spark" cx="48" cy="20" r="2.2" fill="#7ee0ff" />
+          <path className="grok-weld" d="M46 40l8 6" stroke="#f0c36a" strokeWidth="1.8" />
         </g>
       );
     case "dot":
@@ -67,6 +66,19 @@ function shape(kind: Agent["kind"], family: Agent["modelFamily"], accent: string
           <polygon points="32,12 50,32 32,52 14,32" fill="#1c2c2b" stroke={accent} strokeWidth="2" />
           <circle cx="32" cy="32" r="6" fill={accent} />
           <circle cx="32" cy="32" r="2.2" fill="#10201e" />
+          <path d="M32 18v-4M32 50v4M18 32h-4M50 32h4" stroke={accent} strokeWidth="1.4" />
+        </g>
+      );
+    case "astra":
+      return (
+        <g className="sprite-body">
+          <ellipse cx="32" cy="54" rx="12" ry="3" fill="#000" opacity="0.28" />
+          <rect x="16" y="16" width="32" height="28" rx="3" fill="#243028" stroke={accent} strokeWidth="1.6" />
+          <path d="M22 24h12M22 30h16M22 36h10" stroke="#e8d7b0" strokeWidth="1.3" />
+          <circle className="astra-orbit" cx="46" cy="18" r="2.4" fill="#8ab4f8" />
+          <text x="40" y="40" fontSize="8" fill="#e8d7b0" fontFamily="IBM Plex Mono, monospace">
+            ψ
+          </text>
         </g>
       );
     case "skydive":
@@ -81,13 +93,17 @@ function shape(kind: Agent["kind"], family: Agent["modelFamily"], accent: string
       return (
         <g className="sprite-body">
           <ellipse cx="32" cy="54" rx="12" ry="3" fill="#000" opacity="0.28" />
-          {family === "google" ? (
-            <polygon points="32,12 48,22 48,42 32,52 16,42 16,22" fill="#1b2430" stroke={accent} strokeWidth="2" />
+          {agent.modelFamily === "google" ? (
+            <>
+              <polygon points="32,12 48,22 48,42 32,52 16,42 16,22" fill="#1b2430" stroke={accent} strokeWidth="2" />
+              <circle className="neon-bit" cx="32" cy="22" r="2" fill="#f0c36a" />
+              <rect className="neon-bit" x="24" y="34" width="16" height="4" rx="1" fill={accent} />
+            </>
           ) : (
             <rect x="16" y="16" width="32" height="32" rx="6" fill="#1b2430" stroke={accent} strokeWidth="2" />
           )}
           <text x="32" y="37" textAnchor="middle" fontSize="13" fontFamily="IBM Plex Sans, sans-serif" fill={accent}>
-            {family === "google" ? "Ge" : "Cx"}
+            {agent.modelFamily === "google" ? "Ne" : "Cx"}
           </text>
         </g>
       );

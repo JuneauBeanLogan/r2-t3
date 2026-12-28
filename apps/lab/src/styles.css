@@ -145,7 +145,7 @@ h1 {
 
 .floor {
   position: relative;
-  min-height: min(42dvh, 420px);
+  min-height: min(52dvh, 500px);
   border: 1px solid #5a4a32;
   border-radius: 18px;
   overflow: hidden;
@@ -175,6 +175,7 @@ h1 {
   background: #31281e;
   border-color: #6a5738;
   padding: 0.55rem 0.65rem;
+  z-index: 1;
 }
 
 .station-kicker {
@@ -193,6 +194,35 @@ h1 {
   border-color: var(--copper);
 }
 
+.station.tone-active {
+  box-shadow: 0 0 0 1px rgba(215, 164, 65, 0.35), 0 0 18px rgba(215, 164, 65, 0.18);
+}
+
+.station.tone-waiting,
+.station-computer-rig.tone-waiting {
+  border-color: var(--amber);
+  outline: 2px solid rgba(215, 164, 65, 0.55);
+  outline-offset: 2px;
+}
+
+.handoff-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.handoff-arc {
+  fill: none;
+  stroke: #d7a441;
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  stroke-dasharray: 4 3;
+  animation: handoff-pulse 1.1s ease-out;
+}
+
 .pip {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -204,8 +234,11 @@ h1 {
   place-items: center;
   background: #1b1712;
   border-color: var(--agent, var(--amber));
-  transition: left 700ms ease, top 700ms ease;
   z-index: 2;
+}
+
+.pip.walking {
+  animation: gait-bob 0.38s ease-in-out infinite;
 }
 
 .roster {
@@ -304,6 +337,27 @@ h1 {
 
 .kind-slack-bridge .sprite-body {
   animation: slack-idle 1.6s ease-in-out infinite;
+}
+
+.kind-astra .sprite-body {
+  animation: astra-float 2.4s ease-in-out infinite;
+}
+
+.kind-astra .astra-orbit {
+  transform-origin: 32px 30px;
+  animation: astra-orbit 2.8s linear infinite;
+}
+
+.kind-grok-bot .grok-spark {
+  animation: grok-spark 0.7s ease-in-out infinite;
+}
+
+.family-google .neon-bit {
+  animation: neon-build 1.1s ease-in-out infinite;
+}
+
+.kind-muse .muse-phone {
+  animation: muse-scroll 0.9s ease-in-out infinite;
 }
 
 .avatar.status-working {
@@ -408,6 +462,86 @@ h1 {
   }
   50% {
     transform: rotate(-3deg);
+  }
+}
+
+@keyframes gait-bob {
+  0%,
+  100% {
+    transform: translate(-50%, -50%);
+  }
+  50% {
+    transform: translate(-50%, calc(-50% - 3px));
+  }
+}
+
+@keyframes rig-wait {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(215, 164, 65, 0.15);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(215, 164, 65, 0.28);
+  }
+}
+
+@keyframes handoff-pulse {
+  from {
+    opacity: 0.15;
+    stroke-dashoffset: 18;
+  }
+  to {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes astra-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes astra-orbit {
+  from {
+    transform: rotate(0deg) translateX(8px);
+  }
+  to {
+    transform: rotate(360deg) translateX(8px);
+  }
+}
+
+@keyframes grok-spark {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes neon-build {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes muse-scroll {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2px);
   }
 }
 
@@ -573,6 +707,67 @@ h1 {
   white-space: pre-wrap;
 }
 
+.peek.mode-paused pre,
+.peek.mode-taken-over pre {
+  opacity: 0.72;
+}
+
+.takeover-banner,
+.pause-banner {
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.takeover-banner {
+  background: #5a311c;
+  color: #f3ead8;
+}
+
+.pause-banner {
+  background: #3a2a1c;
+  color: var(--amber);
+}
+
+.activity {
+  display: block;
+  height: 3px;
+  background: #3d3428;
+}
+
+.activity.live {
+  background: linear-gradient(90deg, #3d3428, #7ee0ff, #3d3428);
+  background-size: 200% 100%;
+  animation: activity-run 1.2s linear infinite;
+}
+
+.activity.frozen {
+  background: var(--copper);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(5.2rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: #d7a441;
+  color: #1a140c;
+  font-size: 0.88rem;
+  box-shadow: var(--shadow);
+}
+
+@keyframes activity-run {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
 .control-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -682,9 +877,15 @@ h1 {
     clip: rect(0 0 0 0);
   }
 
+  .pip {
+    width: 40px;
+    min-width: 40px;
+    min-height: 44px;
+  }
+
   .pip .sprite {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 
   .ticker {

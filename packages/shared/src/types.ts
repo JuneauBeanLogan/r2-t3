@@ -5,6 +5,7 @@ export const AGENT_KINDS = [
   "dot",
   "muse",
   "duet",
+  "astra",
   "skydive",
   "t3-thread",
   "slack-bridge",
@@ -247,7 +248,7 @@ export const STATIONS: Station[] = [
     short: "CODE",
     blurb: "Threads cut worktrees and write the next patch.",
     x: 18,
-    y: 28,
+    y: 20,
   },
   {
     id: "review-desk",
@@ -255,7 +256,7 @@ export const STATIONS: Station[] = [
     short: "REVIEW",
     blurb: "Diffs, comments, and a second pair of eyes.",
     x: 50,
-    y: 22,
+    y: 16,
   },
   {
     id: "build-bay",
@@ -263,7 +264,7 @@ export const STATIONS: Station[] = [
     short: "BUILD",
     blurb: "Typecheck, tests, and the production bundle.",
     x: 82,
-    y: 30,
+    y: 20,
   },
   {
     id: "computer-rig",
@@ -271,7 +272,7 @@ export const STATIONS: Station[] = [
     short: "RIG",
     blurb: "Live screen peek, pause, take over, hand back.",
     x: 32,
-    y: 72,
+    y: 52,
   },
   {
     id: "slack-radio",
@@ -279,6 +280,6 @@ export const STATIONS: Station[] = [
     short: "RADIO",
     blurb: "Squad traffic in and out of the studio.",
     x: 70,
-    y: 74,
+    y: 52,
   },
 ];

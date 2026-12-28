@@ -6,7 +6,7 @@ R2-T3 is unofficial and is not affiliated with or endorsed by T3 Tools, Inc.
 
 ## What you get in Phase 1
 
-- **Studio Bus** — typed event bus and in-memory living-lab state. Normalizes T3 threads and external bots (`grok-bot`, `dot`, `muse`, `duet`, `skydive`, `t3-thread`, `slack-bridge`).
+- **Studio Bus** — typed event bus and in-memory living-lab state. Normalizes T3 threads and external bots (`grok-bot`, `dot`, `muse`, `duet`, `astra`, `skydive`, `t3-thread`, `slack-bridge`).
 - **T3 MCP Events adapter** — read-only poller and webhook receiver. Maps T3 milestones onto studio events. Falls back to the simulator when `T3_MCP_URL` is unset or unreachable.
 - **Living Lab** — mobile-first web UI with a 2D studio floor, agent avatars, and thumb-first **R2-T3 Computer Controls**.
 
@@ -16,7 +16,7 @@ R2-T3 is unofficial and is not affiliated with or endorsed by T3 Tools, Inc.
 flowchart LR
   subgraph External
     T3["T3 Code /mcp + MCP Events"]
-    Bots["Grok Bot / Dot / Muse / Skydive / Slack"]
+    Bots["Grok Bot / Duet / Astra / Neon / Muse / Dot"]
   end
   Adapter["t3-adapter\nread-only poll + webhook"]
   Bus["studio-bus\nstate + REST + SSE"]

@@ -5,6 +5,7 @@ export const KIND_COLOR: Record<AgentKind, string> = {
   dot: "#7ec8c0",
   muse: "#e25b8a",
   duet: "#d4784a",
+  astra: "#c9b48a",
   skydive: "#d7a441",
   "t3-thread": "#8ea0b5",
   "slack-bridge": "#7d9a62",

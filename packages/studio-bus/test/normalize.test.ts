@@ -29,6 +29,18 @@ describe("normalizeEvent", () => {
     });
   });
 
+  it("accepts Astra as a studio chalkboard agent", () => {
+    const event = normalizeEvent({
+      type: "agent.state",
+      agentId: "astra",
+      kind: "astra",
+      modelFamily: "studio",
+      stationId: "build-bay",
+      status: "working",
+    });
+    expect(event.payload).toMatchObject({ kind: "astra", modelFamily: "studio" });
+  });
+
   it("accepts Duet as an Anthropic-family agent", () => {
     const event = normalizeEvent({
       type: "agent.state",
