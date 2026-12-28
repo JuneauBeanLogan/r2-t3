@@ -14,16 +14,28 @@ function sceneText(input: string) {
   let text = input;
   for (;;) {
     const next = text
+      .replace(/^(?:ok(?:ay)?\s+)?so\s+like[,….!—\s]+/i, "")
+      .replace(/^(?:ok(?:ay)?|hey)\s+(?=so[,….!—\s]|(?:can|could|would) you )/i, "")
       .replace(/^(?:u+m+|u+h+|erm+|hmm+)[,….!—\s]+(?:like[,\s]+)?/i, "")
       .replace(/^(?:hey|like|so|okay|ok|you know)[,….!—]+\s*/i, "")
       .replace(/^(?:hey[,\s]+)?(?:google flow|flow|r2-t3|claude|gemini)[,:](?!\s*["'“‘])\s*/i, "")
-      .replace(/^(?:i want|i[’']d like|i would like) (?:to (?:see|film) )?/i, "")
+      .replace(/^(?:i want|i[’']d like|i would like) (?:to (?:see|film) )?(?!(?:an?|the) [\w-]+(?: [\w-]+){0,2} to \w)/i, "")
+      .replace(/^i wanna (?:see|film) /i, "")
       .replace(/^(?:(?:can|could|would) you (?:please )?|please |to )?(?:make|generate|create|show|give|shoot)(?: me)? (?=(?:a |an )?(?:short |little )?(?:video|clip|film|animation|movie) )/i, "")
       .replace(/^(?:a |an )?(?:short |little )?(?:video|clip|animation|movie|short film) (?:of|about|where|showing|featuring) /i, "")
       .trimStart();
     if (!next || next === text) return text;
     text = next;
   }
+}
+
+function outsideQuotes(text: string) {
+  return text.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»|(?:^|\s)'[^']*'/g, " ").trim();
+}
+
+export function specifiesCamera(text: string) {
+  const cues = outsideQuotes(text);
+  return /\b(?:camera|frame|framing|lens|angle|static|locked|tripod|drone|aerial|pov|zoom\w*|close[ -]?up|macro|wide shot|pan(?:s|ning)?|tilt\w*|track\w*|dolly|push in|overhead|still|fixed)\b/i.test(cues);
 }
 
 interface Direction {
@@ -87,19 +99,29 @@ function direction(scene: string, tall: boolean): Direction | undefined {
   };
 }
 
-/** A local shot guide. It never sends the idea anywhere or simulates a model response. */
-export function localDraft({ idea, aspect, style }: FlowBrief): string {
+/** Preserve the scene even when a small model misses a subject, action or quote.
+ * The guide and workspace writer share framing, timing and length constraints. */
+export function localDraft({ idea, aspect, style }: FlowBrief, take?: { camera: string; ending: string }): string {
   const raw = idea.trim().slice(0, PROMPT_LIMIT).replace(/[\uD800-\uDBFF]$/, "");
   const cleaned = sceneText(raw);
-  const cues = cleaned.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»|(?:^|\s)'[^']*'/g, " ").trim();
-  // Keep unfamiliar speech intact. A local rule book cannot translate it.
-  if (/^(?:un|une|una|uno|el|la|las|los|le|les|der|die|das|ein|eine)\s/i.test(cues)) return raw;
+  const cues = outsideQuotes(cleaned);
   const tall = aspect === "9:16";
   const notes = direction(cues, tall);
-  if (!notes && !/^(?:a|an)\s|\b(?:the|of|and|with|under|over|through|from|into|on|my|you|says?|in a|rocket|sunset|robots?|agents?)\b/i.test(cues)) return raw;
+  const camera = specifiesCamera(cleaned);
+  // Keep unfamiliar speech intact. A local rule book cannot translate it.
+  if (/^(?:un|une|una|uno|el|la|las|los|le|les|der|die|das|ein|eine)\s/i.test(cues) ||
+      (!notes && !/^(?:a|an)\s|\b(?:the|of|and|with|under|over|through|from|into|on|my|you|says?|in a|rocket|sunset|robots?|agents?)\b/i.test(cues))) {
+    if (!take) return raw;
+    return append(raw + (/[.!?…。！？][”"’']?$/.test(raw) ? "" : "\n"), [!camera && take.camera, take.ending]);
+  }
 
-  const text = /\b(?:can|could|would) you /i.test(raw) && cleaned !== raw ? cleaned.replace(/\?$/, "") : cleaned;
-  const camera = /\b(?:camera|frame|framing|lens|angle|static|locked|tripod|drone|aerial|pov|zoom\w*|close[ -]?up|macro|wide shot|pan(?:s|ning)?|tilt\w*|track\w*|dolly|push in|overhead|still|fixed)\b/i.test(cues);
+  const text = /\b(?:can|could|would) you /i.test(raw) && cleaned !== raw
+    ? cleaned.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»|(?:^|\s)'[^']*'|\?(?=\s+(?:no|please|without)\b|$)/gi,
+      (part, offset: number) => {
+        if (part !== "?") return part;
+        return /[.!?…]["'”’»]$/.test(cleaned.slice(0, offset)) ? "" : ".";
+      })
+    : cleaned;
   const duration = /\d+\s*[-–]?\s*(?:s|m|secs?|mins?|seconds?|minutes?|hours?)\b|\b(?:seconds?|minutes?|hours?|duration)\b|\b0{1,2}:\d\d\b/i.test(cues);
   const ratio = /\b[1-9]\d*\s*:\s*\d+\b/.test(cues);
   const sound = /\b(?:sound\w*|music|song|score|voices?|voiceover|audio|silent|silence|mute|quiet|whispers?|says?|hear|noise|dialogue|narration|only|sfx|bells?|footsteps)\b/i.test(cues);
@@ -111,14 +133,18 @@ export function localDraft({ idea, aspect, style }: FlowBrief): string {
   const extras = [
     format && format + ".",
     exclusion && style !== "auto" ? STYLES[style] + " style." : LOOK[style],
-    !camera && (!exclusion && notes ? notes.framing : framing),
-    !exclusion && (notes?.action ?? "Hold for a beat as the last movement settles and the smallest details come into focus."),
-    !sound && !exclusion && notes?.sound,
+    !camera && (take?.camera ?? (!exclusion && notes ? notes.framing : framing)),
+    take?.ending ?? (!exclusion && (notes?.action ?? "Hold for a beat as the last movement settles and the smallest details come into focus.")),
+    !take && !sound && !exclusion && notes?.sound,
   ];
   const first = opening + text + (/[.!?…][”"’']?$/.test(text) ? "" : ".");
-  let draft = first.length <= PROMPT_LIMIT ? first : text;
+  return append(first.length <= PROMPT_LIMIT ? first : text, extras);
+}
+
+function append(base: string, extras: Array<string | false | undefined>) {
+  let draft = base;
   for (const sentence of extras) {
-    if (sentence && draft.length + sentence.length + 1 <= PROMPT_LIMIT) draft += " " + sentence;
+    if (sentence && draft.length + sentence.length + 1 <= PROMPT_LIMIT) draft += (draft.endsWith("\n") ? "" : " ") + sentence;
   }
   return draft;
 }

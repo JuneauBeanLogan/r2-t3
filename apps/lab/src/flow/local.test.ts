@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROMPT_LIMIT, type Aspect, type Style } from "./brief.ts";
-import { localDraft } from "./local.ts";
+import { localDraft, specifiesCamera } from "./local.ts";
 
 function draft(idea: string, style: Style = "auto", aspect: Aspect = "9:16") {
   return localDraft({ idea, style, aspect });
@@ -37,6 +37,11 @@ describe("on-device Flow guide", () => {
     expect(prompt.startsWith(idea)).toBe(true);
     expect(prompt).not.toMatch(/water level|hull|drops meet|patter/);
     expect(draft("Like a bird, the dancer lifts her arms.")).toMatch(/^Like a bird/);
+    expect(specifiesCamera('A cat says "Look at the camera"')).toBe(false);
+    expect(specifiesCamera('A cat says "Wait." Static camera.')).toBe(true);
+    expect(draft("Ok so like, a dancer with a silk fan.")).toMatch(/^Open on a dancer with a silk fan\./);
+    expect(draft("I want a pencil to draw a cat.")).toMatch(/^I want a pencil to draw a cat\./);
+    expect(draft('I wanna see a fox saying "ok so like, what?"')).toMatch(/^Open on a fox saying "ok so like, what\?"/);
   });
 
   it("honors camera, audio, duration and exclusions in the idea", () => {
@@ -70,5 +75,30 @@ describe("on-device Flow guide", () => {
     expect(prompt.startsWith(shorter)).toBe(true);
     expect(prompt.length).toBeLessThanOrEqual(PROMPT_LIMIT);
     expect(prompt.endsWith(".")).toBe(true);
+  });
+
+  it("keeps the action and dialogue even when a workspace model only supplies a camera note", () => {
+    const camera = "Follow the cat across the water.";
+    const ending = "The tip of a paper sail dips into the water.";
+    const text = localDraft({ idea: sailing, aspect: "16:9", style: "paper" }, { camera, ending });
+    expect(text).toContain("orange cat sailing under the northern lights.");
+    expect(text).toContain(camera + " " + ending);
+    expect(text).not.toContain("One ear flicks");
+    const locked = localDraft({ idea: 'Camera locked. The cat says "Really?"', aspect: "9:16", style: "auto" },
+      { camera, ending });
+    expect(locked).toContain('The cat says "Really?"');
+    expect(locked).not.toContain(camera);
+    expect(locked).toContain(ending);
+    expect(draft("Um, can you make a video of a red umbrella? No people.")).toContain("umbrella. No people.");
+    expect(draft('Could you make a video of a robot saying "Hello? No one?"? No captions.'))
+      .toContain('"Hello? No one?" No captions.');
+  });
+
+  it("separates a writer’s directions from an unfamiliar scene without overriding a fixed shot", () => {
+    const brief = { idea: "Static camera: snow", aspect: "9:16", style: "auto" } as const;
+    const take = { camera: "Dolly toward the snow.", ending: "A flake settles." };
+    expect(localDraft(brief, take)).toBe("Static camera: snow\nA flake settles.");
+    expect(localDraft({ ...brief, idea: "La nevada" }, { camera: "Plano general.", ending: "Cae un copo." }))
+      .toBe("La nevada\nPlano general. Cae un copo.");
   });
 });
