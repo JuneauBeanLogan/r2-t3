@@ -17,6 +17,8 @@ export type Step =
 export interface Turn {
   text: string;
   steps: Step[];
+  /** Offer shortcuts to the bots described in this room report. */
+  roster?: boolean;
   /** The bot this turn was about, so "it" works in the next message. */
   topic: BotId | null;
   /** A bot that was called over without being told anything yet. The next message is for it. */
@@ -45,6 +47,20 @@ const EVERYONE = /\b(every(one|body)|all four|all of them|them all|the (bots|tea
 
 const LEAD_IN = /^(?:(?:hey|hi|ok|okay|so|now|please|just|r2(?:-?t3)?|(?:can|could|would|will) you(?: please)?|i(?:'d| would) like you to|i (?:want|need) you to|let'?s)[\s,]+)+/i;
 const QUESTION = /^(who|what|where|when|why|how|which|is|are|was|were|does|do|did|has|have|any)\b|\?\s*$/i;
+const LEADING_BOTS = new RegExp(String.raw`^${NAMES}[\s,:]+`, "i");
+
+/** Recognize these before the whiteboard treats “update”, “give” or “connect” as jobs. */
+export function chatIntent(input: string) {
+  const text = input.replace(LEADING_BOTS, "").replace(LEAD_IN, "").replace(/[.!?]+$/, "").trim();
+  if (/^(?:pause|stop|halt|freeze|hold)(?: please)?$/i.test(text)) return "pause";
+  if (/^(?:resume|unpause|unfreeze|restart|continue|wake up)(?: please)?$/i.test(text)) return "resume";
+  if (/^(?:don'?t|do not|never)\b|^(?:cancel|undo)(?: that| it)?$/i.test(text)) return "cancel";
+  if (/^(?:(?:who|what) are you|what can (?:you|i) (?:do|ask)|what does this do|how does this work|help(?: me)?)$/i.test(text)) return "help";
+  if (/^(?:(?:how (?:do|can|should) (?:i|we)|how to|can we) )?(?:connect|link|use|set up)(?: this| me| r2-?t3)?(?: to)? t3(?: code)?$/i.test(text)) return "setup";
+  if (/^(?:status|update|rundown|any updates?|how(?:'s| is) it going|(?:show|list) (?:me )?(?:all )?tasks)$/i.test(text)) return "status";
+  if (/^(?:update (?:me|us)|(?:give|show|send) (?:me|us) (?:an? |the )?(?:quick )?(?:updates?|status(?: report)?|rundown))(?:$| (?:on|about|from|please)\b)/i.test(text)) return "status";
+}
+
 const VERB =
   /^(add|build|change|check|clean|compare|copy|create|cut|debug|deploy|design|document|draft|draw|edit|explore|find|finish|fix|get|help|improve|investigate|launch|look|make|merge|move|name|open|organi[sz]e|plan|polish|prep|prepare|prioriti[sz]e|proofread|publish|read|record|refactor|release|remove|rename|research|review|rewrite|run|schedule|ship|shorten|sketch|sort|summari[sz]e|test|tidy|tighten|translate|try|tune|update|upgrade|verify|work|write)\b/i;
 
@@ -120,11 +136,11 @@ function report(bot: Bot): string {
   return quotable ? `${line} Last I heard: “${bot.speech}”` : line;
 }
 
-function roomReport(context: Context): string {
+function roomReport(context: Context): Turn {
   if (context.bots.every((bot) => bot.mood === "away")) {
-    return "None of the four have checked in on the Studio Bus yet. As soon as one does, you’ll see it in the office.";
+    return say("None of the four have checked in on the Studio Bus yet. As soon as one does, you’ll see it in the office.");
   }
-  return context.bots.map(describe).join("\n");
+  return { ...say(context.bots.map(describe).join("\n")), roster: true };
 }
 
 function connection(context: Context): string {
@@ -188,6 +204,7 @@ function answerCall(ids: BotId[], said: string, context: Context): Turn {
     return only ? { ...turn, waiting: only } : turn;
   }
   if (CONTROL.test(text) && text.split(/\s+/).length <= 2) return togglePause(ids, /^(pause|stop|halt|freeze|hold)\b/i.test(text), context);
+  if (chatIntent(text)) return converseOne(text, { ...context, about: only });
   const asking = QUESTION.test(text) || TELL_ME.test(text);
   if (!only) {
     return asking ? say(ids.map((id) => report(context.bots.find((bot) => bot.id === id)!)).join("\n")) : handOff(ids, text, context);
@@ -226,9 +243,22 @@ function converseOne(input: string, context: Context): Turn {
     return say(`Is that about ${PROFILES[pending[0]!.bot].name}? Say “approve” or “deny,” or use the buttons above.`);
   }
 
+  const intent = chatIntent(text);
+  if (intent === "help") {
+    return say("I can show you the simulated team, give a bot a task or pause it.\nTry “What’s everyone working on?” or “Dot, plan the next release”. Open The Office to check Dot’s task, or say “pause Dot”.");
+  }
+  if (intent === "setup") {
+    return say("Start T3 Code on your computer. In the R2-T3 project folder, run pnpm dev:t3 and choose Read only in T3 Code. This simulator stays separate from your real threads.");
+  }
+  if (intent === "cancel") return say("I didn’t send a new task. To stop a bot that’s already working, say “pause Dot” or name another bot.");
+  if (intent === "status" && targets.length === 0) return roomReport(context);
+
   // Pause and resume
-  const pause = /^(pause|stop|halt|freeze|hold)\b/i.test(text);
-  const resume = /^(resume|unpause|unfreeze|restart|continue|wake)\b/i.test(text);
+  const pause = intent === "pause" || /^(pause|stop|halt|freeze|hold)\b/i.test(text);
+  const resume = intent === "resume" || /^(resume|unpause|unfreeze|restart|continue|wake)\b/i.test(text);
+  if ((pause || resume) && /\ball(?: bots| agents)?(?: please)?[.?!]*$/i.test(text)) {
+    return togglePause(context.bots.map((item) => item.id), pause, context);
+  }
   if ((pause || resume) && targets.length > 0) return togglePause(targets, pause, context);
   if (resume) {
     const paused = context.bots.filter((item) => item.mood === "paused").map((item) => item.id);
@@ -258,7 +288,7 @@ function converseOne(input: string, context: Context): Turn {
     return task ? handOff(to, task, context) : say(`What should I tell ${list(to)}?`, to[0]!);
   }
   const addressed = new RegExp(String.raw`^(${NAMES})\s*[,:]\s*(.+)$`, "is").exec(text);
-  if (addressed && !QUESTION.test(addressed[2]!)) return handOff(named(addressed[1]!), addressed[2]!, context);
+  if (addressed && !intent && !QUESTION.test(addressed[2]!)) return handOff(named(addressed[1]!), addressed[2]!, context);
 
   // Questions about the setup
   if (/\bthe (green |amber |little |status )?dot\b/i.test(text)) {
@@ -266,11 +296,6 @@ function converseOne(input: string, context: Context): Turn {
   }
   if (/\b(simulat\w*|rehears\w*|studio bus|connect(ed|ion)|offline|online|for real|real work)\b|\b(is|are) (this|it|you|they|these) (live|real|fake)\b/i.test(text)) {
     return say(connection(context));
-  }
-  if (/\b(who|what) are you\b|\bwhat can (you|i) (do|ask)\b|^help\b|\bhow does this work\b/i.test(text)) {
-    return say(
-      "I’m R2-T3. I keep an eye on Dot, Claude, Grokbot, and Muse for you.\nAsk what any of them is doing, tell me what you need and I’ll hand it to the right one, or say “pause Muse” if someone should stop. The Office tab shows them at work.",
-    );
   }
   if (/\b(stuck|block(ed|er|ers|ing)|waiting (on|for) me|need(s)? (me|my|anything)|approvals?)\b/i.test(text) && mentions.length === 0) {
     return say(blockers(context));
@@ -281,9 +306,9 @@ function converseOne(input: string, context: Context): Turn {
     return say(`${one.name} is one of the four in the office. ${roleLine(one.id)}\n${describe(one)}`, one.id);
   }
 
-  if (targets.length > 0 && VERB.test(text) && !/\?\s*$/.test(text)) return handOff(targets, text, context);
+  if (targets.length > 0 && !intent && VERB.test(text) && !/\?\s*$/.test(text)) return handOff(targets, text, context);
   if (targets.length > 0) {
-    if (targets.length === BOT_IDS.length) return say(roomReport(context));
+    if (targets.length === BOT_IDS.length) return roomReport(context);
     return say(targets.map((id) => report(bot(id))).join("\n"), targets.length === 1 ? targets[0]! : null);
   }
 
@@ -291,7 +316,7 @@ function converseOne(input: string, context: Context): Turn {
     /^(status|update|rundown|catch me up|office( update| status)?)\b/i.test(text) ||
     (QUESTION.test(text) && /\b(status|up to|going on|happening|office|new|miss|working on|things|busy)\b/i.test(text))
   ) {
-    return say(roomReport(context));
+    return roomReport(context);
   }
   if (/\b(who('s| is)|anyone|anybody|somebody) (free|available|idle)\b/i.test(text)) {
     const free = context.bots.filter((item) => item.mood === "idle").map((item) => item.id);

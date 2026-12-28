@@ -1,4 +1,5 @@
 import { BOT_IDS, PROFILES, mentions, type BotId } from "../bots.ts";
+import { chatIntent } from "./converse.ts";
 import { BOT_NAME, BOT_NAMES, sections } from "./summons.ts";
 
 /**
@@ -43,7 +44,7 @@ const START = String.raw`(?:please\s+)?(?:(?:${ASK}|pause|stop|resume|wake(?:\s+
 const JOINER = String.raw`(?:and|then|also|next|finally|lastly|plus|so|after\s+that|afterwards?|followed\s+by|&)`;
 /** "and" only separates steps when a step follows it, so "salt and pepper" stays whole. */
 const NEXT_STEP = String.raw`(?:\s*,\s*(?:${JOINER}[\s,]+)*|[\s,]+(?:${JOINER}[\s,]+)+)(?=${START})`;
-const SPLIT = new RegExp(String.raw`[.;!]+(?=\s|$)\s*|\n+\s*|${NEXT_STEP}`, "i");
+const SPLIT = new RegExp(String.raw`[.;!]+(?=\s|$)\s*|\n+\s*|${NEXT_STEP}`, "gi");
 
 /** "Muse, Claude and Dot" is one group, so its commas and "and" must not count as step breaks. */
 const GROUP = new RegExp(
@@ -70,8 +71,23 @@ const VERB = new RegExp(String.raw`^(${ACTION})\b(?![-'])\s*(.*)$`, "is");
 const TOLD = new RegExp(String.raw`^${ASK}\s+(${WHO})\b(?!')\s*(?:(?:to|that|about|for)\b|:|,)?\s*(.*)$`, "is");
 const ADDRESSED = new RegExp(String.raw`^(${WHO})\b(?!')\s*(?:[,:]\s*|\s${POLITE}(?=${ACTION}\b))(.*)$`, "is");
 const HANDED = new RegExp(String.raw`^(.+?)\s+(?:with|by|to|via)\s+(${BOT_NAMES})(?:\s+please)?$`, "is");
-const ONLY_NAMES = new RegExp(String.raw`^${WHO}$`, "i");
+const ONLY_NAMES = new RegExp(String.raw`^(?:${ASK}\s+)?${WHO}$`, "i");
 const EVERYONE_ONLY = new RegExp(String.raw`\b${EVERYONE}\b`, "i");
+
+function* clauses(text: string) {
+  let start = 0;
+  for (const match of text.matchAll(SPLIT)) {
+    const clause = text.slice(start, match.index);
+    const separator = match[0].trim();
+    // Keep the addressee in “Muse, plan the launch” and the noun in
+    // “plan the next release”. “Build it next test it” still has two jobs.
+    if (separator === "," && ONLY_NAMES.test(clause.replace(LEAD_IN, "").trim())) continue;
+    if (/^next\b/i.test(separator) && /\b(?:the|an?|my|our|your|their|its|his|her)$/i.test(clause)) continue;
+    yield clause;
+    start = match.index + match[0].length;
+  }
+  yield text.slice(start);
+}
 
 /** "I want a landing page" names the goal without saying what to do. */
 const WANT = /^(?:i|we)(?:'d| would)? (?:want|need|like) (.+)$/is;
@@ -264,7 +280,7 @@ export function sketch(input: string, about: BotId | null = null, edits: Edits =
     const owners = part.bots.length > 0 ? part.bots : about ? [about] : [];
     const before = drafts.length;
     const loose: string[] = [];
-    for (const piece of group(part.text).split(SPLIT)) {
+    for (const piece of clauses(group(part.text))) {
       const said = piece.trim();
       const clause = said.replace(LEAD_IN, "").trim();
       if (!said) continue;
@@ -273,7 +289,7 @@ export function sketch(input: string, about: BotId | null = null, edits: Edits =
         continue;
       }
       if (!clause) continue;
-      if (CONTROL.test(trimmed(clause))) {
+      if (CONTROL.test(trimmed(clause)) || chatIntent(clause)) {
         mixed = true;
         continue;
       }
