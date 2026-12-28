@@ -48,6 +48,8 @@ export function useConversation(lab: Lab, onReceived?: Received): Conversation {
   const awaiting = useRef(new Map<BotId, number>());
   const rehearsalTold = useRef(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // A delayed turn must never execute on the other side of a reconnect.
+  const connection = useRef(0);
   const labRef = useRef(lab);
   labRef.current = lab;
   const received = useRef(onReceived);
@@ -58,11 +60,12 @@ export function useConversation(lab: Lab, onReceived?: Received): Conversation {
     setEntries((all) => [...all, { ...entry, id, at: Date.now() } as Entry]);
   }, []);
 
-  const run = useCallback(async (step: Step, channel: "text" | "voice") => {
+  const run = useCallback(async (step: Step, channel: "text" | "voice", submitted = connection.current) => {
+    if (submitted !== connection.current) throw new Error("the Studio Bus connection changed");
     const { nudge, setPaused, resolve } = labRef.current;
     if (step.do === "nudge") {
       await nudge(step.bot, step.text, channel);
-      awaiting.current.set(step.bot, Date.now() + REPLY_WINDOW_MS);
+      if (submitted === connection.current) awaiting.current.set(step.bot, Date.now() + REPLY_WINDOW_MS);
     } else if (step.do === "pause") {
       await setPaused(step.bot, step.paused);
     } else {
@@ -78,13 +81,13 @@ export function useConversation(lab: Lab, onReceived?: Received): Conversation {
 
   /** Hands out the whiteboard's orders and says who got what. One bot being out of reach doesn't stop the rest. */
   const deliver = useCallback(
-    async (orders: Order[], channel: "text" | "voice") => {
+    async (orders: Order[], channel: "text" | "voice", submitted: number) => {
       const pausedBefore = labRef.current.bots.filter((bot) => bot.mood === "paused").map((bot) => bot.id);
       const sent: Order[] = [];
       const missed: string[] = [];
       for (const order of orders) {
         try {
-          await run({ do: "nudge", bot: order.bot, text: order.text }, channel);
+          await run({ do: "nudge", bot: order.bot, text: order.text }, channel, submitted);
           sent.push(order);
         } catch (error) {
           missed.push(`${PROFILES[order.bot].name} didn’t get “${order.title}”: ${error instanceof Error ? error.message : "something went wrong"}.`);
@@ -109,32 +112,37 @@ export function useConversation(lab: Lab, onReceived?: Received): Conversation {
   const send = useCallback(
     (text: string, channel: "text" | "voice", plan?: Plan) => {
       const said = text.trim();
-      if (!said) return;
+      if (!said || labRef.current.link === "reconnecting") return;
+      const submitted = connection.current;
       const context = about;
       add({ from: "you", text: said });
       setAbout(null);
       setPendingTurns((count) => count + 1);
 
       queue.current = queue.current.then(async () => {
-        if (plan?.firm) {
-          add({ from: "r2", ...await deliver(plan.orders, channel) });
+        if (!plan?.firm) await wait(520);
+        if (submitted !== connection.current || labRef.current.link === "reconnecting") {
           setPendingTurns((count) => count - 1);
           return;
         }
-        await wait(520);
+        if (plan?.firm) {
+          add({ from: "r2", ...await deliver(plan.orders, channel, submitted) });
+          setPendingTurns((count) => count - 1);
+          return;
+        }
         const { bots, approvals, link, mode } = labRef.current;
         const turn = converse(said, { bots, approvals, link, mode, about: context, topic: topic.current });
         topic.current = turn.topic ?? context;
         if (turn.waiting) setAbout(turn.waiting);
         let answer: { text: string; watch?: Assignment[] } = { text: turn.text };
         try {
-          for (const step of turn.steps) await run(step, channel);
+          for (const step of turn.steps) await run(step, channel, submitted);
           const orders = turn.steps.filter((step) => step.do === "nudge");
           if (orders.length) {
             received.current?.(orders);
             answer = { text: turn.text + rehearsalNote(), watch: orders };
           }
-          if (turn.lost && plan) answer = await deliver(plan.orders, channel);
+          if (turn.lost && plan) answer = await deliver(plan.orders, channel, submitted);
         } catch (error) {
           answer = { text: `That didn’t go through. ${error instanceof Error ? error.message : "Try again in a moment."}` };
         }
@@ -196,9 +204,11 @@ export function useConversation(lab: Lab, onReceived?: Received): Conversation {
     if (lab.link === "live") {
       if (lastLink.current === "dropped") add({ from: "r2", text: "The Studio Bus simulator is back." });
       lastLink.current = "live";
-    } else if (lab.link === "local" && lastLink.current === "live") {
+    } else if (lab.link === "reconnecting" && lastLink.current === "live") {
       lastLink.current = "dropped";
-      add({ from: "r2", text: "The Studio Bus disconnected. The simulator is running locally in this browser." });
+      connection.current++;
+      awaiting.current.clear();
+      add({ from: "r2", text: "The Studio Bus disconnected. You can keep drafting. Unsent actions won’t retry automatically." });
     }
   }, [lab.link, add]);
 

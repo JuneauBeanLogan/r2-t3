@@ -49,6 +49,8 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
   const board = useMemo(() => sketch(text, about, edits), [text, about, edits]);
   const called = board?.called ?? [];
   const allOff = !dismissed && board?.kind === "plan" && !board.jobs.some((job) => job.on);
+  const connected = lab.link !== "reconnecting";
+  const canSend = connected && !allOff;
   const { performers, leave } = usePerformers(called);
 
   // An empty field starts a clean board.
@@ -75,7 +77,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
   const shown = open ? board : folding ? lastBoard.current : null;
 
   const submit = (how: "send" | "fire") => {
-    if (!board || allOff) return;
+    if (!board || !canSend) return;
     const orders = dismissed ? [] : ordersFor(board);
     const edited = !board.goalOn || !board.outcomeOn || board.jobs.some((job) => !job.on || edits.owner.has(job.key));
     const firm = orders.length > 0 && (how === "fire" || edited || (board.firm && !board.mixed));
@@ -110,7 +112,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
                 }}
                 onToggle={(key) => setEdits((all) => toggled(all, key))}
                 onPass={(job) => setEdits((all) => passedOn(all, job))}
-                onFire={() => submit("fire")}
+                onFire={connected ? () => submit("fire") : undefined}
               />
             </div>
           ) : null}
@@ -120,7 +122,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
         entries={conversation.entries}
         thinking={conversation.thinking}
         approvals={lab.approvals}
-        onResolve={conversation.resolve}
+        onResolve={connected ? conversation.resolve : undefined}
         onVisit={onVisit}
         onExample={!about && !text && !draft.speech.listening ? tryExample : undefined}
       />
@@ -128,7 +130,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
       {writing && !text && (
         <p className="prompt-hint" role="status">Try “Grow a tiny garden”, “Launch a rocket” or “Paint the northern lights”. Other tasks take flight as paper planes.</p>
       )}
-      <Composer canSend={!allOff} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
+      <Composer canSend={canSend} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
   );
 }
@@ -145,7 +147,7 @@ const Stream = memo(function Stream({
   entries: Entry[];
   thinking: boolean;
   approvals: BotApproval[];
-  onResolve: Conversation["resolve"];
+  onResolve?: Conversation["resolve"];
   onVisit: Visit;
   onExample?: (example: string) => void;
 }) {
@@ -254,7 +256,7 @@ function Message({
 }: {
   entry: Entry;
   approvals: BotApproval[];
-  onResolve: Conversation["resolve"];
+  onResolve?: Conversation["resolve"];
   onVisit: Visit;
 }) {
   if (entry.from === "you") {
@@ -307,10 +309,10 @@ function Message({
         <p>{entry.detail}</p>
         {open ? (
           <div className="verdict">
-            <button type="button" className="solid" onClick={() => void onResolve(entry.approvalId, "approve")}>
+            <button type="button" className="solid" disabled={!onResolve} onClick={() => void onResolve?.(entry.approvalId, "approve")}>
               Approve
             </button>
-            <button type="button" onClick={() => void onResolve(entry.approvalId, "deny")}>
+            <button type="button" disabled={!onResolve} onClick={() => void onResolve?.(entry.approvalId, "deny")}>
               Deny
             </button>
           </div>

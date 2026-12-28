@@ -32,6 +32,7 @@ function headline(bot: Bot): string {
 /** Only anchor a card to the floor if there's room above the roster. */
 export function Inspector({
   bot,
+  disconnected,
   place,
   room,
   figureHeight,
@@ -41,6 +42,7 @@ export function Inspector({
   onTalkAbout,
 }: {
   bot: Bot;
+  disconnected: boolean;
   place: Place;
   room: { width: number; height: number };
   figureHeight: number;
@@ -122,7 +124,7 @@ export function Inspector({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const note = text.trim();
-    if (note) void attempt(() => onNudge(note), onClose);
+    if (note && !disconnected) void attempt(() => onNudge(note), onClose);
   };
 
   const away = bot.mood === "away";
@@ -160,11 +162,12 @@ export function Inspector({
 
         <div className="now" aria-live="polite">
           <p className="now-task">{headline(bot)}</p>
-          {away ? null : <p id="inspector-place" className="now-place">{paused ? `Nudging resumes ${bot.name}.` : where}</p>}
+          {disconnected ? <p id="inspector-place" className="now-place">Last known status. Reconnecting to the simulator…</p>
+            : !away && <p id="inspector-place" className="now-place">{paused ? `Nudging resumes ${bot.name}.` : where}</p>}
           {bot.brief.length > 0 && bot.mood !== "idle" && !away ? (
             <div className="now-brief">
-              {bot.brief.map((line) => (
-                <p key={line}>{line}</p>
+              {bot.brief.map((line, index) => (
+                <p key={index}>{line}</p>
               ))}
             </div>
           ) : null}
@@ -185,12 +188,12 @@ export function Inspector({
               aria-describedby={paused ? "inspector-place" : undefined}
               disabled={away}
             />
-            <button type="submit" className="solid" disabled={away || busy || !text.trim()}>
+            <button type="submit" className="solid" disabled={disconnected || away || busy || !text.trim()}>
               Nudge
             </button>
           </form>
           <div className="choices">
-            <button type="button" disabled={away || busy} onClick={() => void attempt(() => onPause(!paused))}>
+            <button type="button" disabled={disconnected || away || busy} onClick={() => void attempt(() => onPause(!paused))}>
               {paused ? "Resume" : "Pause"}
             </button>
             <button type="button" onClick={onTalkAbout}>

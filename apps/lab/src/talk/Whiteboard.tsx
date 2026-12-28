@@ -45,7 +45,7 @@ export function Whiteboard({
   onDismiss: () => void;
   onToggle: (key: string) => void;
   onPass: (job: Job) => void;
-  onFire: () => void;
+  onFire?: () => void;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -82,7 +82,7 @@ export function Whiteboard({
           <h2>Whiteboard</h2>
           <p role="status">{summary(board)}</p>
         </div>
-        <button type="button" className="solid fire" disabled={!ready} onClick={onFire}>
+        <button type="button" className="solid fire" disabled={!ready || !onFire} onClick={onFire}>
           Assign
         </button>
         <button

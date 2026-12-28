@@ -285,3 +285,52 @@ test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", as
   await expect.poll(() => bus.store.agents.get("dot")?.task).toBe("Check the release plan");
   expect(bus.store.messages.filter((entry) => entry.from === "operator")).toHaveLength(1);
 });
+
+test("simulator outage preserves editable drafts without submitting stale actions", async ({ page }) => {
+  const bus = new StudioBus();
+  const simulator = new Simulator(bus);
+  simulator.start();
+  simulator.stop();
+  bus.publish({
+    type: "approval.requested",
+    source: "simulator",
+    payload: {
+      approvalId: "demo-request", agentId: "grok-bot", stationId: "computer-rig",
+      title: "Approve the example", detail: "A simulated request", command: "demo",
+    },
+  });
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#talk");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const draft = page.getByRole("textbox");
+  const log = page.getByRole("log");
+  await expect(button("Simulator")).toBeVisible();
+  await draft.fill("Dot, plan the next release");
+  await expect(button("Assign")).toBeEnabled();
+  await expect(button("Approve")).toBeEnabled();
+  expect(await log.getByText(/Studio Bus/).count()).toBe(0);
+
+  await closeServer();
+  await expect(button("Reconnecting")).toBeVisible();
+  await expect(log.getByText(/The Studio Bus disconnected/)).toHaveCount(1);
+  await expect(draft).toHaveValue("Dot, plan the next release");
+  for (const name of ["Send", "Assign", "Approve", "Deny"]) await expect(button(name)).toBeDisabled();
+  const revised = "Dot, plan the next sprint";
+  await draft.fill(revised);
+  await draft.press("Enter");
+  await expect(draft).toHaveValue(revised);
+  await expect(page.locator(".message.you")).toHaveCount(0);
+
+  await serve(bus);
+  await expect(button("Simulator")).toBeVisible({ timeout: 15_000 });
+  await expect(log.getByText(/The Studio Bus simulator is back/)).toHaveCount(1);
+  await expect(log.getByText(/The Studio Bus disconnected/)).toHaveCount(1);
+  await expect(draft).toHaveValue(revised);
+  for (const name of ["Send", "Assign", "Approve", "Deny"]) await expect(button(name)).toBeEnabled();
+  expect(writes).toEqual([]);
+  await button("Assign").tap();
+  await expect.poll(() => bus.store.messages.filter((entry) => entry.from === "operator")).toHaveLength(1);
+  await expect(draft).toHaveValue("");
+  expect(writes).toHaveLength(1);
+});

@@ -48,7 +48,7 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
         bots={lab.bots}
         run={show?.run}
         shelf={show?.shelf}
-        frozen={!active || show?.frozen}
+        frozen={!active || show?.frozen || lab.link === "reconnecting"}
         selected={open}
         onOpen={onPick}
         inspect={active && selected ? (position) => (
@@ -56,6 +56,7 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
             {...position}
             key={selected.id}
             bot={selected}
+            disconnected={lab.link === "reconnecting"}
             onClose={close}
             onNudge={(text) => onNudge(selected.id, text)}
             onPause={(paused) => lab.setPaused(selected.id, paused)}
