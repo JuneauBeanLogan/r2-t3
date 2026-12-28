@@ -132,7 +132,9 @@
   font-weight: 680;
 }
 .flow .flow-primary:disabled { background: #315664; color: #bed1d4; opacity: 1; }
-.flow .flow-go .flow-link { display: block; width: 100%; }
+.flow-idea .flow-go { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.flow-idea .flow-go p { width: 100%; text-wrap: balance; }
+.flow-idea .flow-go .flow-link { flex: 1; text-wrap: balance; }
 .flow-go p { margin: 7px auto 0; }
 .flow .flow-sample {
   border-radius: 14px;
@@ -212,6 +214,7 @@
   .flow-idea, .flow-review { gap: 10px; }
   .flow-frames { gap: 4px; }
   .flow-format button { gap: 5px; }
+  .flow-idea .flow-go .flow-link { font-size: 13px; }
   .flow .flow-sample { gap: 8px; font-size: 14px; }
   .flow-sample small { font-size: 12px; }
 }

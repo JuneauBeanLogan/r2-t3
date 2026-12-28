@@ -90,7 +90,7 @@ export function Idea({ brief, writer, select, update, shape, play, queued, resto
           </svg>
         </button>
         <p>{remaining < 0 ? "Shorten your idea for Qwen or use the instant guide." :
-          writer === "qwen" ? "Sends your idea to this workspace · No API fee" :
+          writer === "qwen" ? "Sends to this workspace · No API fee" :
           writer ? "Sends your idea and choices to Anthropic. API charges apply." : "Built-in guide · Writes on this device"}</p>
         {__R2_FLOW__.writer && <button className="flow-link" type="button"
           onClick={() => select(writer ? null : __R2_FLOW__.writer)}>

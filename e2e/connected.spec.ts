@@ -38,6 +38,11 @@ test("an interrupted or declined Claude draft keeps the idea and the free guide 
   await button(page, "Shape my prompt").tap();
   await page.getByRole("button", { name: /Edit idea/ }).tap();
   await expect(button(page, "Shape my prompt")).toBeVisible();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(button(page, "Paper cutout")).toBeInViewport({ ratio: .98 });
+  await expect(button(page, "Use Claude Sonnet")).toBeInViewport({ ratio: .98 });
+  await expect(button(page, "Return to my prompt")).toBeInViewport({ ratio: .98 });
+  await page.setViewportSize({ width: 390, height: 664 });
   await button(page, "Close Flow").tap();
   await button(page, "Google Flow").tap();
   await expect(button(page, "Shape my prompt")).toBeVisible();
