@@ -88,7 +88,7 @@ it("uses the stateless MCP wire format and only the advertised read-only surface
     const rows = onSnapshot.mock.calls[0]![0];
     expect(rows).toHaveLength(2);
     const row = rows[0]!.payload;
-    expect(row).toMatchObject({ snapshot: true, modelFamily: "anthropic" });
+    expect(row).toMatchObject({ snapshot: true, modelFamily: "anthropic", modelLine: "claude" });
     expect(onThreadTitles).toHaveBeenNthCalledWith(1, new Map([[row.agentId, thread.title]]), true);
     expect(onThreadTitles).toHaveBeenNthCalledWith(2, new Map(), false);
     expect(JSON.stringify(rows)).not.toMatch(/private|local-label/i);

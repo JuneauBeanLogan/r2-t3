@@ -241,7 +241,7 @@ export class T3McpClient {
           threadId: row.threadId, status: row.status, updatedAt: row.updatedAt,
           waitingForInput: row.waitingForInput, blockedOnThreadWait: row.blockedOnThreadWait,
           settled: row.settled, snoozed: row.snoozed,
-          model: row.model, providerInstanceId: row.providerInstanceId,
+          model: row.model,
           ...(options.includeTitles && hasText(row.title) ? { title: row.title.trim() } : {}),
         });
       }

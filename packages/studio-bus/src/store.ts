@@ -349,10 +349,15 @@ export class LabStore {
     const oldRig = prev?.computerStationId && this.computers.get(prev.computerStationId);
     if (oldRig && oldRig.occupantId === p.agentId && held(oldRig.mode)) return;
 
+    // Milestones carry no model selection. A new list can explicitly
+    // replace a known model with a custom or unrecognized one.
+    const priorModel = p.snapshot ? undefined : prev;
+    const modelLine = p.modelLine ?? priorModel?.modelLine;
     const next: Agent = {
       id: p.agentId,
       kind: p.kind,
-      modelFamily: p.modelFamily ?? prev?.modelFamily ?? defaultFamily(p.kind),
+      modelFamily: p.modelFamily ?? priorModel?.modelFamily ?? defaultFamily(p.kind),
+      ...(modelLine ? { modelLine } : {}),
       name: p.name ?? prev?.name ?? p.agentId,
       role: p.role ?? prev?.role ?? p.kind,
       stationId: p.stationId,

@@ -14,7 +14,8 @@ describe("T3 state mapping", () => {
     expect(events.map((e) => e.type)).toEqual(["thread.milestone", "agent.state", "approval.requested"]);
     expect(events[0]?.payload).toMatchObject({ source: request.name, threadId: agentId });
     expect(events[1]?.payload).toMatchObject({ agentId, status: "waiting", stationId: "review-desk" });
-    expect(events[1]?.payload).not.toHaveProperty("modelFamily", "openai");
+    expect(events[1]?.payload).not.toHaveProperty("modelFamily");
+    expect(events[1]?.payload).not.toHaveProperty("modelLine");
     expect(events[2]?.payload).toMatchObject({ agentId, approvalId: expect.stringMatching(/^t3-approval_/) });
     expect(JSON.stringify([events, snapshot])).not.toMatch(/private/i);
   });
@@ -76,10 +77,39 @@ describe("T3 state mapping", () => {
   });
 
   it.each([
-    ["gemini-3", "google"], ["gpt-5", "openai"], ["grok-4", "xai"], ["other", "studio"],
-  ])("maps model %s without exposing provider identifiers", (model, family) => {
-    const [event] = mapThreadSnapshot({ ...thread, providerInstanceId: "private", model }, "env");
+    ["gemini-3", "google", "gemini"],
+    ["google/Gemini-3-pro", "google", "gemini"],
+    ["gateway:google/gemini-4-neon", "google", "gemini"],
+    ["google:gemini-3.5-flash-lite", "google", "gemini"],
+    ["opencode/gemini-4-argon", "google", "gemini"],
+    ["codex:gpt-5.5", "openai", "gpt"],
+    ["gpt-5", "openai", "gpt"],
+    ["openai/codex-mini", "openai", "codex"],
+    ["o3", "openai", undefined],
+    ["anthropic/claude-opus", "anthropic", "claude"],
+    ["grok-4", "xai", "grok"],
+    ["x-ai/grok-4", "xai", "grok"],
+  ] as const)("uses the selected model %s independently of the instance", (model, family, line) => {
+    const [event] = mapThreadSnapshot({ ...thread, providerInstanceId: "claude-private", model }, "env");
     expect(event?.payload.modelFamily).toBe(family);
-    expect(JSON.stringify(event)).not.toMatch(/private/i);
+    expect(event?.payload.modelLine).toBe(line);
+    expect(JSON.stringify(event)).not.toMatch(/private|providerInstanceId/i);
+    expect(JSON.stringify(event)).not.toContain(model);
+  });
+
+  it.each([undefined, null, 3, "other", "geminix", "constructor", "google/gpt-5", "private/gemini-3"])(
+    "avoids inferring a model for %s from a provider instance or unrelated identifier", (model) => {
+      const [event] = mapThreadSnapshot({ ...thread, providerInstanceId: "codex", model }, "env");
+      expect(event?.payload.modelFamily).toBe("studio");
+      expect(event?.payload).not.toHaveProperty("modelLine");
+    },
+  );
+
+  it("reconciles a same-family change without emitting duplicates for private aliases", () => {
+    const selection = (model: string) => mapThreadSnapshot({ ...thread, model }, "env")[0]!;
+    const initial = selection("gpt-5-private");
+    expect(selection("gpt-5-alias")).toEqual(initial);
+    expect(JSON.stringify(initial)).not.toContain("private");
+    expect(selection("codex-mini").id).not.toBe(initial.id);
   });
 });

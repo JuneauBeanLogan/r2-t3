@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import type { AgentStatus, ApprovalResolution, ModelFamily, StudioEvent } from "@r2-t3/shared";
+import {
+  MODEL_LINE_FAMILY,
+  type AgentStatus,
+  type ApprovalResolution,
+  type ModelFamily,
+  type ModelLine,
+  type StudioEvent,
+} from "@r2-t3/shared";
 import {
   hasText,
   isMilestone,
@@ -114,7 +121,6 @@ function stateEvent(
   threadId: string | null,
   status: AgentStatus,
   task: string,
-  modelFamily?: ModelFamily,
 ): StudioEvent<"agent.state"> {
   const stationId = status === "waiting" ? "review-desk"
     : status === "idle" || status === "blocked" ? "build-bay" : "code-bench";
@@ -127,7 +133,6 @@ function stateEvent(
       agentId,
       kind: "t3-thread",
       name: label(agentId),
-      modelFamily,
       role: threadId ? "T3 thread" : "T3 workflow",
       stationId,
       status,
@@ -196,15 +201,21 @@ export function mapOccurrence(occurrence: McpEventOccurrence, context: MapContex
   return isOccurrence(occurrence) ? mapMilestone(occurrence.data, occurrence.data.occurredAt, context) : [];
 }
 
-function familyFor(thread: Record<string, unknown>): ModelFamily {
-  for (const value of [thread.model, thread.providerInstanceId]) {
-    if (typeof value !== "string") continue;
-    if (/^(?:gpt|codex|openai|o[134])(?:[-./_]|$)/i.test(value)) return "openai";
-    if (/^(?:claude(?:agent)?|anthropic)(?:[-./_]|$)/i.test(value)) return "anthropic";
-    if (/^(?:gemini|google)(?:[-./_]|$)/i.test(value)) return "google";
-    if (/^(?:grok|xai)(?:[-./_]|$)/i.test(value)) return "xai";
-  }
-  return "studio";
+// t3_thread_list reports the selected model. Its providerInstanceId is a
+// user-defined name, and one instance can offer several companies' models.
+function modelFor(value: unknown): { family: ModelFamily; line?: ModelLine } {
+  if (typeof value !== "string") return { family: "studio" };
+  // T3's FX and OpenCode adapters can report e.g. gateway:google/gemini-…
+  // or codex:gpt-…. Only strip known wrappers and require a matching owner.
+  const slug = value.toLowerCase().replace(/^(?:gateway:|opencode\/)/, "");
+  const [, scope, prefix] = /^(?:([a-z-]+)[/:])?([a-z0-9]+)(?=[._-]|$)/.exec(slug) ?? [];
+  const owner = scope === "codex" ? "openai" : scope === "x-ai" ? "xai" : scope;
+  if (prefix && /^o[134]$/.test(prefix) && (!owner || owner === "openai")) return { family: "openai" };
+  if (!prefix || !Object.hasOwn(MODEL_LINE_FAMILY, prefix)) return { family: "studio" };
+  const line = prefix as ModelLine;
+  const family = MODEL_LINE_FAMILY[line];
+  if (owner && owner !== family) return { family: "studio" };
+  return { family, line };
 }
 
 function snapshotStatus(thread: Record<string, unknown>): [AgentStatus, string] | undefined {
@@ -244,11 +255,13 @@ export function mapThreadSnapshot(
   if (!isTimestamp(updatedAt)) return [];
   const threadId = reference("thread", environmentId, thread.threadId);
   const [status, task] = state;
-  const family = familyFor(thread);
+  const { family, line } = modelFor(thread.model);
   // Replaying an unchanged row is harmless, while running → idle → running
   // needs a new event for the final run, even after journal replay.
-  const id = reference("snap", environmentId, threadId, updatedAt, task, family);
-  const event = stateEvent(id, updatedAt, threadId, threadId, status, task, family);
+  const id = reference("snap", environmentId, threadId, updatedAt, task, family, ...(line ? [line] : []));
+  const event = stateEvent(id, updatedAt, threadId, threadId, status, task);
+  event.payload.modelFamily = family;
+  if (line) event.payload.modelLine = line;
   event.payload.snapshot = true;
   return [event];
 }

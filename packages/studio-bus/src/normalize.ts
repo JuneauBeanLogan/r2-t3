@@ -2,10 +2,12 @@ import {
   AGENT_KINDS,
   FLEET_NODE_IDS,
   MODEL_FAMILIES,
+  MODEL_LINE_FAMILY,
   STATION_IDS,
   STUDIO_EVENT_TYPES,
   type AgentKind,
   type ModelFamily,
+  type ModelLine,
   type AgentStatus,
   type ComputerControlAction,
   type FrameKind,
@@ -108,6 +110,20 @@ function asFamily(value: unknown): ModelFamily | undefined {
   return text as ModelFamily;
 }
 
+function modelIdentity(raw: Record<string, unknown>) {
+  const modelFamily = asFamily(raw.modelFamily);
+  if (raw.modelLine === undefined) return { modelFamily };
+  const line = asString(raw.modelLine, "modelLine");
+  if (raw.snapshot !== true || !Object.hasOwn(MODEL_LINE_FAMILY, line)) {
+    throw new NormalizeError("modelLine requires a recognized T3 thread selection");
+  }
+  const modelLine = line as ModelLine;
+  if (MODEL_LINE_FAMILY[modelLine] !== modelFamily) {
+    throw new NormalizeError("modelLine does not match modelFamily");
+  }
+  return { modelFamily, modelLine };
+}
+
 function asStatus(value: unknown): AgentStatus {
   const text = asString(value, "status");
   if (!STATUSES.includes(text as AgentStatus)) {
@@ -145,7 +161,7 @@ function normalizePayload(
         ...(raw.snapshot === true ? { snapshot: true as const } : {}),
         ...(source === "t3-adapter" && raw.approvalId !== undefined
           ? { approvalId: asString(raw.approvalId, "approvalId") } : {}),
-        modelFamily: asFamily(raw.modelFamily),
+        ...modelIdentity(raw),
         name: asOptionalString(raw.name),
         role: asOptionalString(raw.role),
         stationId: asStation(raw.stationId, "stationId"),

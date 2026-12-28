@@ -53,6 +53,21 @@ describe("normalizeEvent", () => {
     expect(event.payload).toMatchObject({ kind: "duet", modelFamily: "anthropic" });
   });
 
+  it("accepts a known model line only on a matching T3 snapshot", () => {
+    const snapshot = {
+      type: "agent.state", source: "t3-adapter", snapshot: true,
+      agentId: "thread", kind: "t3-thread", threadId: "thread",
+      stationId: "code-bench", status: "working", modelFamily: "google", modelLine: "gemini",
+    };
+    expect(normalizeEvent(snapshot).payload).toMatchObject({ modelFamily: "google", modelLine: "gemini" });
+    for (const change of [
+      { source: "dot" }, { snapshot: undefined }, { modelFamily: "xai" },
+      { modelLine: "private-model" }, { modelLine: "constructor" },
+    ]) {
+      expect(() => normalizeEvent({ ...snapshot, ...change })).toThrow(NormalizeError);
+    }
+  });
+
   it("rejects unknown types and stations", () => {
     expect(() => normalizeEvent({ type: "nope" })).toThrow(NormalizeError);
     expect(() =>

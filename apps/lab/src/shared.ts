@@ -24,6 +24,17 @@ export const MODEL_FAMILIES = [
 
 export type ModelFamily = (typeof MODEL_FAMILIES)[number];
 
+/** Public model lines only. T3 instance names and custom model IDs stay private. */
+export const MODEL_LINE_FAMILY = {
+  gemini: "google",
+  claude: "anthropic",
+  gpt: "openai",
+  codex: "openai",
+  grok: "xai",
+} as const satisfies Record<string, ModelFamily>;
+
+export type ModelLine = keyof typeof MODEL_LINE_FAMILY;
+
 export const STATION_IDS = [
   "code-bench",
   "review-desk",
@@ -95,6 +106,8 @@ export interface Agent {
   id: string;
   kind: AgentKind;
   modelFamily: ModelFamily;
+  /** Recognized selection from the latest T3 thread list. */
+  modelLine?: ModelLine;
   name: string;
   role: string;
   stationId: StationId;
@@ -171,6 +184,8 @@ export interface StudioEventPayload {
     agentId: string;
     kind: AgentKind;
     modelFamily?: ModelFamily;
+    /** Only a snapshot can replace or clear the selected line. */
+    modelLine?: ModelLine;
     name?: string;
     role?: string;
     stationId: StationId;

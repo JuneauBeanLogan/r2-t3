@@ -52,6 +52,27 @@ describe("T3 reconciliation", () => {
     expect(bus.snapshot()).toEqual(state);
   });
 
+  it("keeps the last listed model through milestones and clears it on a newer unknown selection", () => {
+    const dir = mkdtempSync(join(tmpdir(), "r2-t3-model-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const opts = { logPath: join(dir, "events.jsonl"), mode: "t3-live" } as const;
+    const bus = new StudioBus(opts);
+    const selection = (model: string, updatedAt: string) =>
+      mapThreadSnapshot({ threadId: "alpha", status: "running", model, updatedAt }, "lab");
+    bus.reconcileThreads(selection("gemini-3", before));
+    deliver(bus, request);
+    bus.reconcileThreads(selection("claude-opus", before));
+    expect(bus.snapshot().agents[0]).toMatchObject({
+      status: "waiting", modelFamily: "google", modelLine: "gemini",
+    });
+    const restarted = new StudioBus(opts);
+    expect(restarted.snapshot()).toEqual(bus.snapshot());
+    restarted.reconcileThreads(selection("private-model", after));
+    expect(restarted.snapshot().agents[0]).toMatchObject({ status: "working", modelFamily: "studio" });
+    expect(restarted.snapshot().agents[0]).not.toHaveProperty("modelLine");
+    expect(new StudioBus(opts).snapshot()).toEqual(restarted.snapshot());
+  });
+
   it("rejects incomplete rows before mutation and delivers all new IDs with one final projection", () => {
     const bus = new StudioBus({ mode: "t3-live" });
     const first = row("alpha");
