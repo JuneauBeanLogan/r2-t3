@@ -90,6 +90,15 @@ export function startDemoBurst() {
   return post<{ ok: true; durationMs: number }>("/api/demo/burst", {});
 }
 
+export async function ingestStudioEvent(event: {
+  type: "agent.state" | "agent.message" | "thread.milestone";
+  source: string;
+  payload: Record<string, unknown>;
+}) {
+  if (offline) return;
+  await post("/api/ingest", event);
+}
+
 export async function publishDebateTurn(
   agent: LabState["agents"][number],
   speech: string,

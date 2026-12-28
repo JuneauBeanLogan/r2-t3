@@ -1,14 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Agent, Approval, ComputerControlAction, LabState, Station } from "@r2-t3/shared";
-import { controlComputer, nudgeAgent, publishDebateTurn, resolveApproval, startDemoBurst } from "./api.ts";
+import {
+  controlComputer,
+  ingestStudioEvent,
+  nudgeAgent,
+  publishDebateTurn,
+  resolveApproval,
+  startDemoBurst,
+} from "./api.ts";
 import { consensusText, debateLines } from "./pairup.ts";
 import { missionWhisper } from "./whisper.ts";
 import { FAMILY_BADGE, FAMILY_COLOR, KIND_COLOR } from "./avatars.ts";
 import { stationTone, useWalkPoses } from "./motion.ts";
 import { Sprite } from "./Sprite.tsx";
 import { useLab } from "./useLab.ts";
+import { CommandSheet } from "./CommandSheet.tsx";
+import { BusInspector } from "./BusInspector.tsx";
+import { LioraTalk } from "./LioraTalk.tsx";
+import { agentsFor, routeDirective, type MissionPresetId } from "./dispatch.ts";
+import { labFrame } from "./busFrames.ts";
+import { localLab } from "./localLab.ts";
+import { isOfflineLab } from "./api.ts";
 
-type Sheet = { kind: "agent"; agentId: string } | { kind: "computer" } | null;
+type Sheet = { kind: "agent"; agentId: string } | { kind: "computer" } | { kind: "command" } | null;
 
 function pendingApprovals(state: LabState): Approval[] {
   return state.approvals.filter((approval) => approval.status === "pending");
@@ -20,8 +34,10 @@ function occupant(state: LabState): Agent | undefined {
 }
 
 export function App() {
-  const { state: liveState, error, history, offline } = useLab();
+  const { state: liveState, error, history, frames, offline, pushLocalFrame } = useLab();
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [busOpen, setBusOpen] = useState(false);
+  const [pulseIds, setPulseIds] = useState<string[]>([]);
   const [nudge, setNudge] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -43,6 +59,23 @@ export function App() {
     const timer = window.setTimeout(() => setToast(null), 1800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSheet({ kind: "command" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (pulseIds.length === 0) return;
+    const timer = window.setTimeout(() => setPulseIds([]), 1400);
+    return () => window.clearTimeout(timer);
+  }, [pulseIds]);
 
   useEffect(() => {
     if (!replaying || history.length === 0) return;
@@ -109,6 +142,89 @@ export function App() {
     setConsensus(consensusText(a, b));
     setPairing(false);
     setPairPick([]);
+    const frame = labFrame("model.debate.converged", `${a.name} + ${b.name} converged`, a.modelFamily, a.id);
+    if (offline || isOfflineLab()) localLab.emitFrame(frame);
+    else pushLocalFrame(frame);
+  }
+
+  async function dispatchText(text: string, channel: "text" | "voice" = "text") {
+    if (!liveState || !text.trim()) return;
+    const route = routeDirective(text, liveState);
+    setPulseIds(route.agentIds);
+    const frame = labFrame("mission.dispatch", text.trim(), route.family, route.agentIds[0] ?? null);
+    if (offline || isOfflineLab()) localLab.emitFrame(frame);
+    else pushLocalFrame(frame);
+
+    if (route.preset === "cage-match") {
+      await runPair(["duet", "astra"]);
+      setToast("Cage-match dispatched");
+      return;
+    }
+    if (route.preset === "pause-takeover") {
+      await controlComputer("computer-rig", "pause");
+      await controlComputer("computer-rig", "takeover");
+      setSheet({ kind: "computer" });
+      setToast("Fleet paused · rig taken over");
+      return;
+    }
+    if (route.preset === "quality-gate") {
+      for (const agent of agentsFor(route, liveState)) {
+        if (offline || isOfflineLab()) localLab.move(agent.id, "review-desk", "Pre-PR quality gate.");
+        else {
+          await ingestStudioEvent({
+            type: "agent.state",
+            source: "studio-bus",
+            payload: {
+              agentId: agent.id,
+              kind: agent.kind,
+              modelFamily: agent.modelFamily,
+              stationId: "review-desk",
+              status: "working",
+              speech: "Pre-PR quality gate.",
+              task: "Pre-PR quality gate",
+            },
+          });
+        }
+      }
+      if (!(offline || isOfflineLab())) {
+        await ingestStudioEvent({
+          type: "thread.milestone",
+          source: "studio-bus",
+          payload: {
+            source: "pr.watch_wake",
+            threadId: "thread:t3-forge",
+            projectId: null,
+            workflowRunId: null,
+            title: "t3.worktree.diff_ready",
+            detail: "Pre-PR quality gate: worktree diff ready for review.",
+          },
+        });
+      } else {
+        localLab.emitFrame(labFrame("t3.worktree.diff_ready", "Pre-PR worktree diff ready", "openai", "t3-forge"));
+      }
+      setToast("Quality gate dispatched");
+      return;
+    }
+    if (route.preset === "worktrees") {
+      const forge = liveState.agents.find((agent) => agent.id === "t3-forge");
+      const neon = liveState.agents.find((agent) => agent.id === "t3-neon");
+      if (forge) {
+        if (offline || isOfflineLab()) localLab.move(forge.id, "code-bench", "Worktree A online.");
+        else await nudgeAgent(forge.id, "Worktree A online.", channel);
+      }
+      if (neon) {
+        if (offline || isOfflineLab()) localLab.move(neon.id, "build-bay", "Worktree B online.");
+        else await nudgeAgent(neon.id, "Worktree B online.", channel);
+      }
+      setToast("Parallel worktrees dispatched");
+      return;
+    }
+
+    for (const agent of agentsFor(route, liveState)) {
+      if (offline || isOfflineLab()) localLab.move(agent.id, route.stationId, text.trim());
+      else await nudgeAgent(agent.id, text.trim(), channel);
+    }
+    setToast(channel === "voice" ? "Liora routed the directive" : "Directive routed");
   }
 
   return (
@@ -136,12 +252,19 @@ export function App() {
           >
             {bursting ? "Bursting…" : "Demo Burst"}
           </button>
+          <button type="button" className="rig-open" onClick={() => setSheet({ kind: "command" })}>
+            ⌘K
+          </button>
+          <button type="button" className="rig-open" onClick={() => setBusOpen((open) => !open)}>
+            Bus
+          </button>
           <button type="button" className="rig-open" onClick={() => setSheet({ kind: "computer" })}>
             Open rig
           </button>
           </div>
         </div>
         <p className="origin-stamp">Built in Alaska · 64.8°N</p>
+        <p className="unit-line telemetry">UNIT R2-T3 · SECTOR 64.8°N // ALASKA</p>
       </header>
 
       <button
@@ -244,6 +367,7 @@ export function App() {
           <Floor
             state={state}
             poses={poses}
+            pulseIds={pulseIds}
             onStation={(station) => {
               if (station.id === "computer-rig") setSheet({ kind: "computer" });
             }}
@@ -296,6 +420,8 @@ export function App() {
         ) : null}
       </section>
 
+      <BusInspector frames={frames} open={busOpen} onToggle={() => setBusOpen((open) => !open)} />
+
       <footer className="origin-footer">
         <p className="origin-stamp">Built in Alaska · 64.8°N</p>
         <p className="math-stamp">Math: 26.4× modeled leverage</p>
@@ -303,29 +429,46 @@ export function App() {
       </footer>
 
       <nav className="thumbbar" aria-label="Thumb controls">
+        <button
+          type="button"
+          onClick={() =>
+            void run("pause", async () => {
+              await controlComputer("computer-rig", "pause");
+              setToast("Rig paused");
+            })
+          }
+        >
+          <i className="led led-amber" aria-hidden="true" />
+          Pause
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void run("takeover", async () => {
+              await controlComputer("computer-rig", "takeover");
+              setSheet({ kind: "computer" });
+              setToast("You have the machine");
+            })
+          }
+        >
+          <i className="led led-crimson" aria-hidden="true" />
+          Take
+        </button>
         <button type="button" onClick={() => setSheet({ kind: "computer" })}>
-          Rig
+          <i className="led led-cyan" aria-hidden="true" />
+          Nudge
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (approvals.length > 0) setSheet({ kind: "computer" });
-            else {
-              const waiting = state.agents.find((agent) => agent.status === "waiting");
-              if (waiting) setSheet({ kind: "agent", agentId: waiting.id });
-              else setSheet({ kind: "computer" });
-            }
-          }}
-        >
-          Approvals
+        <button type="button" onClick={() => setSheet({ kind: "command" })}>
+          <i className="led led-cyan" aria-hidden="true" />
+          Liora
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            document.querySelector(".ticker")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-        >
-          Feed
+        <button type="button" onClick={() => setSheet({ kind: "command" })}>
+          <i className="led led-cobalt" aria-hidden="true" />
+          ⌘K
+        </button>
+        <button type="button" onClick={() => setBusOpen((open) => !open)}>
+          <i className={`led ${busOpen ? "led-cyan" : "led-dim"}`} aria-hidden="true" />
+          Bus
         </button>
       </nav>
 
@@ -335,6 +478,28 @@ export function App() {
           state={state}
           onClose={() => setSheet(null)}
           onOpenRig={() => setSheet({ kind: "computer" })}
+        />
+      ) : null}
+
+      {sheet?.kind === "command" ? (
+        <CommandSheet
+          onClose={() => setSheet(null)}
+          onPreset={(id: MissionPresetId) => {
+            const label =
+              id === "cage-match"
+                ? "Model Cage-Match: Duet vs Astra"
+                : id === "quality-gate"
+                  ? "Run Pre-PR Quality Gate"
+                  : id === "worktrees"
+                    ? "Dispatch Parallel Worktrees"
+                    : "Pause Fleet & Take Over";
+            void dispatchText(label);
+            setSheet(null);
+          }}
+          onDirective={(text, channel) => {
+            void dispatchText(text, channel);
+            setSheet(null);
+          }}
         />
       ) : null}
 
@@ -362,28 +527,15 @@ export function App() {
               );
             })
           }
-          onNudge={(channel) => {
+          onNudge={(channel, text) => {
             const target = rigAgent ?? state.agents.find((agent) => agent.kind === "grok-bot");
-            if (!target || !nudge.trim()) return;
+            const payload = (text ?? nudge).trim();
+            if (!target || !payload) return;
             void run("nudge", async () => {
-              await nudgeAgent(target.id, nudge.trim(), channel);
+              await nudgeAgent(target.id, payload, channel);
               setNudge("");
               setToast(channel === "voice" ? "Voice nudge sent" : "Text nudge sent");
             });
-          }}
-          onVoice={() => {
-            const Speech = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-            if (!Speech) {
-              setActionError("Voice capture is not available in this browser. Type the nudge instead.");
-              return;
-            }
-            const recognition = new Speech();
-            recognition.lang = "en-US";
-            recognition.onresult = (event: SpeechRecognitionEvent) => {
-              const text = event.results[0]?.[0]?.transcript ?? "";
-              setNudge(text);
-            };
-            recognition.start();
           }}
           onDecide={(id, decision) =>
             run(decision, async () => {
@@ -405,11 +557,13 @@ export function App() {
 function Floor({
   state,
   poses,
+  pulseIds,
   onAgent,
   onStation,
 }: {
   state: LabState;
   poses: Record<string, { x: number; y: number; walking: boolean }>;
+  pulseIds: string[];
   onAgent: (agent: Agent) => void;
   onStation: (station: Station) => void;
 }) {
@@ -428,6 +582,13 @@ function Floor({
   return (
     <div className="floor">
       <div className="floor-grid" />
+      <div className="floor-scan" aria-hidden="true" />
+      <svg className="holo-rings" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" />
+        <circle cx="50" cy="50" r="34" />
+        <circle cx="50" cy="50" r="22" />
+        <line className="holo-sweep" x1="50" y1="50" x2="50" y2="4" />
+      </svg>
       {handoff ? (
         <svg className="handoff-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path
@@ -456,7 +617,7 @@ function Floor({
           <button
             key={agent.id}
             type="button"
-            className={`pip status-${agent.status} kind-${agent.kind} family-${agent.modelFamily}${pose?.walking ? " walking" : ""}`}
+            className={`pip status-${agent.status} kind-${agent.kind} family-${agent.modelFamily}${pose?.walking ? " walking" : ""}${pulseIds.includes(agent.id) ? " dispatch-pulse" : ""}`}
             style={{
               left: `${pose?.x ?? 50}%`,
               top: `${pose?.y ?? 50}%`,
@@ -583,7 +744,6 @@ function ComputerSheet({
   onClose,
   onControl,
   onNudge,
-  onVoice,
   onDecide,
 }: {
   state: LabState;
@@ -595,8 +755,7 @@ function ComputerSheet({
   error: string | null;
   onClose: () => void;
   onControl: (action: ComputerControlAction) => void;
-  onNudge: (channel: "text" | "voice") => void;
-  onVoice: () => void;
+  onNudge: (channel: "text" | "voice", text?: string) => void;
   onDecide: (id: string, decision: "approve" | "deny") => void;
 }) {
   const rig = state.computers.find((computer) => computer.stationId === "computer-rig");
@@ -649,11 +808,13 @@ function ComputerSheet({
             rows={2}
           />
         </label>
+        <LioraTalk
+          onDirective={(text) => {
+            setNudge(text);
+            onNudge("voice", text);
+          }}
+        />
         <div className="control-row nudge-row">
-          <button type="button" onClick={onVoice}>
-            Voice · Liora
-          </button>
-          <span className="voice-badge">Voice: Liora 1.0x</span>
           <button type="button" className="amber" disabled={!nudge.trim()} onClick={() => onNudge("text")}>
             Send nudge
           </button>
@@ -736,6 +897,7 @@ declare global {
   interface SpeechRecognition extends EventTarget {
     lang: string;
     start: () => void;
+    stop?: () => void;
     onresult: ((event: SpeechRecognitionEvent) => void) | null;
   }
   interface SpeechRecognitionEvent {

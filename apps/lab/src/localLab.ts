@@ -1,7 +1,9 @@
 import type { Agent, LabState, StationId } from "@r2-t3/shared";
 import { STATIONS } from "@r2-t3/shared";
+import { handoffFrame, labFrame, type BusFrame } from "./busFrames.ts";
 
 type Listener = (state: LabState) => void;
+type FrameListener = (frame: BusFrame) => void;
 
 const CAST: Array<Pick<Agent, "id" | "kind" | "modelFamily" | "name" | "role" | "stationId"> & { computer?: boolean }> = [
   { id: "grok-bot", kind: "grok-bot", modelFamily: "xai", name: "Grok Bot", role: "Aerospace · launch checklist", stationId: "computer-rig", computer: true },
@@ -72,6 +74,7 @@ function seed(): LabState {
 export class LocalLab {
   state = seed();
   private listeners = new Set<Listener>();
+  private frameListeners = new Set<FrameListener>();
   private timer: number | null = null;
   private step = 0;
 
@@ -79,6 +82,15 @@ export class LocalLab {
     this.listeners.add(listener);
     listener(this.state);
     return () => this.listeners.delete(listener);
+  }
+
+  subscribeFrames(listener: FrameListener): () => void {
+    this.frameListeners.add(listener);
+    return () => this.frameListeners.delete(listener);
+  }
+
+  emitFrame(frame: BusFrame): void {
+    for (const listener of this.frameListeners) listener(frame);
   }
 
   start(): void {
@@ -111,16 +123,24 @@ export class LocalLab {
 
   move(agentId: string, stationId: StationId, speech: string): void {
     const at = now();
+    const previous = this.state.agents.find((agent) => agent.id === agentId);
     this.state.agents = this.state.agents.map((agent) =>
       agent.id === agentId
         ? { ...agent, stationId, status: "working", speech, task: speech, updatedAt: at }
         : agent,
+    );
+    if (previous && previous.stationId !== stationId) {
+      this.emitFrame(handoffFrame(agentId, previous.stationId, stationId, previous.modelFamily));
+    }
+    this.emitFrame(
+      labFrame("agent.state", `${agentId} → ${stationId} · working`, previous?.modelFamily ?? "bus", agentId),
     );
     const agent = this.state.agents.find((item) => item.id === agentId);
     this.state.messages = [
       ...this.state.messages,
       { id: `local_${at}`, agentId, from: agent?.name ?? agentId, text: speech, at },
     ].slice(-40);
+    this.emitFrame(labFrame("agent.message", speech, agent?.modelFamily ?? "bus", agentId));
     this.emit();
   }
 
@@ -150,6 +170,7 @@ export class LocalLab {
     this.state.agents = this.state.agents.map((agent) =>
       agent.id === "grok-bot" ? { ...agent, status: "waiting", speech: "Need a human on 2FA.", updatedAt: at } : agent,
     );
+    this.emitFrame(labFrame("approval.requested", "Authorize device on the sharing page", "xai", "grok-bot"));
     this.emit();
   }
 
@@ -160,6 +181,7 @@ export class LocalLab {
         ? { ...item, status: decision === "approve" ? "approved" : "denied", resolvedAt: at }
         : item,
     );
+    this.emitFrame(labFrame("approval.resolved", `${approvalId} ${decision}`, "bus"));
     this.emit();
   }
 
@@ -170,6 +192,14 @@ export class LocalLab {
     if (action === "resume" || action === "handback") rig.mode = "running";
     if (action === "takeover") rig.mode = "taken-over";
     rig.updatedAt = now();
+    this.emitFrame(
+      labFrame(
+        action === "takeover" ? "computer.takeover.requested" : "computer.control",
+        `${action} computer-rig`,
+        "xai",
+        "grok-bot",
+      ),
+    );
     this.emit();
   }
 
