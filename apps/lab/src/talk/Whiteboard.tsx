@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { PROFILES } from "../bots.ts";
 import { layOut, type Arrow, type Spot } from "./boardLayout.ts";
@@ -63,15 +63,24 @@ export function Whiteboard({
 
   // Keep the newest step in view while someone is still talking.
   const drawing = width > 0 ? layOut(board, width) : null;
-  const height = collapsed ? 0 : drawing?.height ?? 0;
-  const steps = board.jobs.length;
-  useEffect(() => {
+  const latest = !collapsed ? drawing?.jobs.at(-1) : undefined;
+  const y = latest?.y;
+  const end = latest && latest.y + latest.height;
+  useLayoutEffect(() => {
     const element = canvas.current;
-    if (!element || !height) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const top = steps > 1 ? Math.max(0, height - element.clientHeight) : 0;
-    element.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
-  }, [steps, height]);
+    if (!element || y === undefined || end === undefined) return;
+    // Keep the current owner reachable as the keyboard rises, without following every keystroke.
+    const reveal = () => {
+      const height = element.clientHeight;
+      if (height && (y < element.scrollTop || end > element.scrollTop + height)) {
+        element.scrollTop = Math.max(0, (y + end - height) / 2);
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [y, end]);
 
   const ready = board.jobs.some((job) => job.on);
 
@@ -168,8 +177,8 @@ export function Whiteboard({
             ) : null}
           </div>
         ) : null}
-        {board.kind === "plan" ? <p className="board-hint">Tap a step to skip it, or a bot to swap it.</p> : null}
       </div>
+      {!collapsed && board.kind === "plan" ? <p className="board-hint">Tap a step to skip it, or a bot to swap it.</p> : null}
     </section>
   );
 }

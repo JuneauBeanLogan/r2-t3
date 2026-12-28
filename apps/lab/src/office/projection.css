@@ -1,0 +1,35 @@
+.projected { color: #ffcd81; }
+.projected[data-state=ready] { color: #9affda; }
+.projected[data-state=attention] { color: #ff9382; }
+.projected .table-light { position: absolute; inset: 0; pointer-events: none; }
+.projected button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: #fffce5;
+  transform: translate(-50%, -100%);
+}
+.projected-page {
+  overflow: visible;
+  filter: drop-shadow(0 2px 5px #31283864);
+  transform-origin: 50% 80%;
+  animation: lift-note .58s cubic-bezier(.21,1.44,.36,1) both;
+}
+.projected span {
+  line-height: 1.3;
+  font-size: clamp(12px, 1.2vw, 16px);
+  font-weight: 650;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #28192e, 0 0 5px #28092e, 0 0 10px #150626;
+}
+.projected-beam { animation: beam-light 3s ease-in-out infinite alternate; }
+.projected .incident-light { animation: cast-light 2.4s linear infinite; }
+.projected .pencil { animation: flick-pencil .65s ease-in-out infinite alternate; }
+@keyframes lift-note { from { transform: translateY(7px) scale(.66); opacity:.2; } }
+@keyframes beam-light { from { opacity:.55; } to { opacity:1; } }
+@keyframes cast-light { to { stroke-dashoffset:-32; } }
+@keyframes flick-pencil { to { transform: translate(10px, 2px); } }

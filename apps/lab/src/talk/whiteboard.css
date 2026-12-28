@@ -1,4 +1,4 @@
-/* The whiteboard: graph paper, ink boxes, and marker arrows. Folds away to nothing when the composer is empty. */
+/* The route is projected on a drafting grid and folds away with the draft. */
 .board-slot {
   flex: 0 1 auto;
   min-height: 0;
@@ -6,178 +6,143 @@
   grid-template: 0fr / minmax(0, 1fr);
   transition: grid-template-rows 320ms var(--ease);
 }
-
-.board-slot[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-
-/* Padding here would keep the fold from closing all the way, so it sits one level in. */
-.board-fold {
+.board-slot[data-open=true] { grid-template-rows: 1fr; }
+.board-fold, .board-margin, .board {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
 }
-
+.board-fold, .board { overflow: hidden; }
 .board-margin {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
   width: 100%;
   max-width: calc(1040px + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 8px var(--gutter) 4px;
+  padding: 0 var(--gutter) 4px;
 }
-
-.board {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
-}
-
 .board header {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 5px 4px 5px 16px;
+  gap: 3px;
+  padding: 5px 0 8px;
 }
-
-.board:not([data-collapsed="true"]) header {
-  border-bottom: 1px solid var(--line);
-}
-
-.board-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.board-title h2 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.board-title p {
-  overflow: hidden;
-  color: var(--soft);
-  font-size: 13px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fire {
+.board-title { flex: 1; min-width: 0; }
+.board-title h2, .board-title p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-title h2 { font-size: 16px; font-weight: 650; line-height: 22px; }
+.board-title p { color: var(--soft); font-size: 13px; line-height: 18px; }
+.board .fire {
   flex: none;
+  padding: 0 16px;
   margin-right: 4px;
-  padding: 0 14px;
+  border: none;
+  border-radius: 23px;
   font-size: 15px;
-  white-space: nowrap;
+  font-weight: 650;
 }
-
-.board .icon-button {
-  color: var(--soft);
-}
+.fire:not(:disabled) { color: #08231f; background: var(--mint); }
+.board .icon-button { color: var(--soft); }
+.board .icon-button:focus-visible { outline-offset: -2px; }
 
 .canvas {
   min-height: 0;
-  max-height: calc(var(--app-height) * 0.36);
+  max-height: calc(var(--app-height) * .36);
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
   scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
-
 /* Leave room for two full steps on a phone while the keyboard is closed. */
 @media (max-width: 660px) {
-  :root:not([data-keyboard="open"]) .canvas {
-    max-height: calc(var(--app-height) * 0.47);
-  }
+  :root:not([data-keyboard=open]) .canvas { max-height: calc(var(--app-height) * .49); }
 }
-
-/* Architect's graph paper: a fine square, with every fifth line a little heavier. */
+@container talk (width < 355px) {
+  .board .fire { padding: 0 11px; margin-right: 0; }
+}
+@container talk (height < 400px) {
+  .board header { padding-block: 0 4px; }
+  .board-hint { display: none; }
+}
 .sheet {
-  --fine: #f0ece4;
-  --heavy: #e5dfd4;
+  --fine: #84c9ee0e;
+  --heavy: #79c5ee18;
   position: relative;
   background:
     linear-gradient(var(--heavy) 1px, transparent 1px) 0 -1px / 90px 90px,
     linear-gradient(90deg, var(--heavy) 1px, transparent 1px) -1px 0 / 90px 90px,
     linear-gradient(var(--fine) 1px, transparent 1px) 0 -1px / 18px 18px,
     linear-gradient(90deg, var(--fine) 1px, transparent 1px) -1px 0 / 18px 18px,
-    #fdfcf9;
+    radial-gradient(ellipse at 50% 50%, #20426787, #0b223759);
 }
-
+.sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --tick: linear-gradient(#6688a6 0 0);
+  background:
+    var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right,
+    var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right;
+  background-size: 1px 9px, 1px 9px, 1px 9px, 1px 9px, 9px 1px, 9px 1px, 9px 1px, 9px 1px;
+  background-repeat: no-repeat;
+}
 .arrows {
   position: absolute;
   inset: 0;
   overflow: visible;
   pointer-events: none;
 }
-
 .arrow path {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.6;
+  stroke: #73c4d2;
+  stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.arrow[data-kind="flow"][data-on="true"] .line {
+.arrow[data-kind=flow][data-on=true] .line {
   stroke-dasharray: 1;
-  animation: draw 380ms 120ms ease-out backwards;
+  animation: plot-course 380ms 120ms ease-out backwards;
 }
-
-.arrow[data-kind="owner"] .line {
+.arrow[data-kind=owner] .line {
   stroke-dasharray: 4 5;
-  animation: march 600ms 3 linear;
+  animation: mark-owner 600ms 3 linear;
 }
-
-.arrow .tip {
-  animation: appear 160ms 420ms backwards;
-}
-
-.arrow[data-on="false"] path {
-  stroke: #b9b5ad;
-}
-
-.arrow[data-on="false"] .line {
-  stroke-dasharray: 1 5;
-}
-
+.arrow[data-on=false] path { stroke: #648299; }
+.arrow[data-on=false] .line { stroke-dasharray: 1 5; }
 .board-hint {
-  padding: 7px 14px 9px;
-  border-top: 1px solid var(--line);
+  padding-top: 8px;
   color: var(--soft);
   font-size: 13px;
   line-height: 18px;
 }
-
-/* Corners differ a little, the way a box drawn by hand does. */
-.node {
+.sheet .node {
+  --light: var(--mint);
   position: absolute;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 0;
-  padding: 0 12px;
-  border: 1.5px solid var(--ink);
-  border-radius: 11px 13px 10px 14px / 13px 10px 14px 11px;
-  background: #fff;
+  padding: 0 2px 0 29px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 450;
   line-height: 18px;
   text-align: left;
-  animation: jot 260ms var(--ease) backwards;
+  animation: mark-step 260ms var(--ease) backwards;
 }
-
+.node:not(.owner)::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  color: var(--light);
+  border: 1px solid;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 11px currentColor;
+}
 .node-text {
   display: -webkit-box;
   overflow: hidden;
@@ -185,128 +150,43 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-
-.node-text b {
-  font-weight: 600;
-}
-
-.node-text i {
-  color: var(--soft);
-  font-style: normal;
-}
-
+.node-text b { font-weight: 650; }
+.node-text i { color: var(--soft); font-style: normal; }
 .node-kind {
-  color: var(--soft);
-  font-size: 12px;
-  line-height: 16px;
+  font: 600 11px/16px var(--mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--light);
+  margin-bottom: 3px;
 }
-
-.goal,
-.outcome-node,
-.waiting .node-text {
-  font-weight: 600;
-}
-
-.goal .node-kind,
-.outcome-node .node-kind {
-  font-weight: 400;
-}
-
-.outcome-node {
-  background: #f3eee5;
-}
-
-.waiting .node-text {
-  -webkit-line-clamp: 1;
-}
-
-.job .node-text {
-  -webkit-line-clamp: 3;
-}
-
-.owner:not([data-bot]) {
-  gap: 4px;
-  padding-inline: 4px;
-}
-
-.waiting {
-  border-color: #89857e;
-  border-style: dashed;
-  background: transparent;
-}
-
-.waiting .node-kind {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.node[aria-pressed="false"] {
-  border-color: #89857e;
-  border-style: dashed;
-  background: transparent;
-  color: var(--soft);
-}
-
-.node[aria-pressed="false"] .node-text {
-  text-decoration: line-through;
-}
-
-.owner {
+.sheet .goal { --light: var(--ice); }
+.sheet .outcome-node { --light: var(--amber); }
+.sheet :is(.goal, .outcome-node, .waiting) .node-text { font-size: 15px; font-weight: 600; }
+.outcome-node.node::before { border-radius: 0; transform: rotate(45deg); }
+.waiting .node-text { -webkit-line-clamp: 1; }
+.waiting .node-kind { font: inherit; color: var(--soft); text-transform: none; }
+.job .node-text { -webkit-line-clamp: 3; }
+.sheet .node[aria-pressed=false] { --light: var(--soft); color: var(--soft); }
+.sheet .node[aria-pressed=false]::before { background: transparent; box-shadow: none; }
+.node[aria-pressed=false] .node-text { text-decoration: line-through; }
+.sheet .owner {
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
-  border-color: var(--bot-deep, var(--ink));
-  border-radius: 22px;
-  background: var(--bot-tint, var(--card));
-  font-weight: 500;
+  padding: 0;
+  color: var(--ink);
+  font-weight: 600;
   animation-delay: 160ms;
 }
-
-.owner .figure {
-  flex: none;
-  width: 19px;
-}
-
-.owner[data-off="true"] {
-  border-color: #89857e;
-  border-style: dashed;
-  background: transparent;
-  color: var(--soft);
-}
-
-.owner[data-off="true"] .figure {
-  opacity: 0.45;
-}
-
+.owner .figure { flex: none; width: 28px; filter: drop-shadow(0 3px 4px #061320); }
+.owner:not([data-bot]) { gap: 2px; }
+.owner:not([data-bot]) .figure { width: 23px; }
+.owner[data-off=true] { color: var(--soft); }
+.owner[data-off=true] .figure { opacity: .5; }
 @media (hover: hover) {
-  .node:not(.waiting):hover {
-    border-color: var(--ink);
-    background: #faf7f1;
-  }
+  button.node:hover { color: var(--mint); background: #73c4d210; }
+  .owner:hover .figure { transform: translateY(-2px); }
 }
-
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
-
-@keyframes march {
-  from {
-    stroke-dashoffset: 9;
-  }
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes jot {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
+@keyframes plot-course { from { stroke-dashoffset: 1; } }
+@keyframes mark-owner { from { stroke-dashoffset: 9; } }
+@keyframes mark-step { from { opacity: 0; transform: translateY(-4px); } }

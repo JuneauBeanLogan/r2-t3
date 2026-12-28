@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Equipment } from "./Equipment.tsx";
+import { StackShelf, type CustomTool } from "./StackShelf.tsx";
 import { FlowDirector } from "../flow/Director.tsx";
 import { LABEL_LIMIT, MACHINES, TOOLS, toolFor, toolLabel, type Machine, type Pin, type Stack, type ToolId } from "./stack.ts";
 import { PROJECTS, type Project } from "./projects.ts";
@@ -43,12 +44,12 @@ export function ToolShelf({ stack, plan, scale, lit }: { stack: PersonalStack; p
       </button>
       {hasTools && (
         <div className="tool-shelf" role="group" aria-label="Office equipment"
-          style={{ ...shelfLayout(plan, scale), zIndex: plan.wall + 31 }}>
+          style={shelfLayout(plan, scale)}>
           {stack.pins.map((pin, index) => {
             const tool = toolFor(pin);
             return (
               <button type="button" key={index} data-machine={tool?.machine} data-lit={lit === index || undefined}
-                data-ticket={pin === "flow" ? stack.director.ticket ?? undefined : undefined} aria-haspopup="dialog"
+                data-flow={pin === "flow" || undefined} data-ticket={pin === "flow" ? stack.director.ticket ?? undefined : undefined} aria-haspopup="dialog"
                 aria-label={tool?.name ?? "Add a tool to slot " + (index + 1)} onClick={() => stack.open(index, true)}>
                 {tool ? <><Equipment machine={tool.machine} /><bdi>{tool.short ?? tool.name}</bdi></>
                   : <span aria-hidden="true">+</span>}
@@ -61,54 +62,62 @@ export function ToolShelf({ stack, plan, scale, lit }: { stack: PersonalStack; p
   );
 }
 
-function Editor({ pin, pins, onChoose, onCancel }: {
-  pin: Pin; pins: Stack; onChoose: (pin: Pin) => void; onCancel: () => void;
+function Personalize({ draft, update, back, place }: {
+  draft: CustomTool; update: (draft: CustomTool) => void; back: () => void; place: (pin: Pin) => void;
 }) {
-  const [custom, setCustom] = useState(false);
-  const [name, setName] = useState(typeof pin === "object" && pin ? pin.name : "");
-  const [machine, setMachine] = useState<Machine>(toolFor(pin)?.machine ?? "console");
-  const clean = toolLabel(name);
-  if (custom) {
-    return (
-      <form className="custom-tool" onSubmit={(event) => {
-        event.preventDefault();
-        if (clean) onChoose({ name: clean, machine });
-      }}>
-        <label>Tool name
-          <input type="text" placeholder="e.g. My editor" value={name} onChange={(e) => setName(e.target.value)}
-            autoComplete="off" maxLength={LABEL_LIMIT} required />
-        </label>
-        <div className="pick-equipment" role="group" aria-label="Equipment">
-          <span>Equipment</span> <strong>{MACHINES[machine].name}</strong>
-          <div>
-            {(Object.keys(MACHINES) as Machine[]).map((item) => (
-              <button type="button" key={item} aria-label={MACHINES[item].name} title={MACHINES[item].name}
-                aria-pressed={machine === item} onClick={() => setMachine(item)}>
-                <Equipment machine={item} />
-              </button>
-            ))}
-          </div>
+  const clean = toolLabel(draft.name);
+  return (
+    <form className="custom-tool" onSubmit={(event) => {
+      event.preventDefault();
+      if (clean) place({ name: clean, machine: draft.machine });
+    }}>
+      <label>Tool name
+        <input type="text" placeholder="e.g. My editor" value={draft.name} dir="auto"
+          onChange={(event) => update({ ...draft, name: event.target.value })}
+          autoComplete="off" maxLength={LABEL_LIMIT} required />
+      </label>
+      <div className="pick-equipment" role="group" aria-label="Equipment">
+        <span>Equipment</span> <strong>{MACHINES[draft.machine].name}</strong>
+        <div>
+          {(Object.keys(MACHINES) as Machine[]).map((machine) => (
+            <button type="button" key={machine} aria-label={MACHINES[machine].name} title={MACHINES[machine].name}
+              aria-pressed={draft.machine === machine} onClick={() => update({ ...draft, machine })}>
+              <Equipment machine={machine} />
+            </button>
+          ))}
         </div>
-        <div className="tool-actions">
-          <button type="button" onClick={() => setCustom(false)}>Back</button>
-          <button className="tool-primary" type="submit" disabled={!clean}>Place tool</button>
-        </div>
-      </form>
-    );
-  }
+      </div>
+      <div className="tool-actions">
+        <button type="button" onClick={back}>Back</button>
+        <button className="tool-primary" type="submit" disabled={!clean}>Place tool</button>
+      </div>
+    </form>
+  );
+}
+
+function Library({ pin, pins, choose, customize, cancel }: {
+  pin: Pin; pins: Stack; choose: (pin: Pin) => void; customize: () => void; cancel: () => void;
+}) {
   return (
     <>
       <div className="tool-actions">
-        <button type="button" className="tool-primary" onClick={() => setCustom(true)}>Name my own</button>
-        {pin && <button type="button" onClick={onCancel}>Cancel</button>}
+        <button type="button" className="tool-primary" onClick={customize}>
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 12v3h3L16 5l-3-3ZM10 5l3 3M10 15h6" /></svg>
+          Name my own
+        </button>
+        {pin && <button type="button" onClick={cancel}>Cancel</button>}
       </div>
-      <div className="tool-library">
+      <div className="tool-library" role="group" aria-label="Choose a tool">
         {(Object.keys(TOOLS) as ToolId[]).map((id) => {
           const tool = TOOLS[id];
           return (
-            <button type="button" key={id} aria-pressed={id === pin} onClick={() => onChoose(id)}>
+            <button type="button" key={id} aria-pressed={id === pin} onClick={() => choose(id)}>
               <Equipment machine={tool.machine} />
-              <span>{tool.name}{id !== pin && pins.includes(id) && <small>Swap</small>}</span>
+              {tool.name}
+              {id !== pin && pins.includes(id) && <small>Swap</small>}
+              <svg viewBox="0 0 18 18" aria-hidden="true">
+                <path d={id === pin ? "M3 9l4 4 8-8" : "M9 3v12M3 9h12"} />
+              </svg>
             </button>
           );
         })}
@@ -128,28 +137,44 @@ export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) 
     } : undefined} queued={!!show?.run} />;
 }
 
+type Step = "detail" | "library" | "custom";
+
 function StackSettings({ stack, show }: { stack: PersonalStack; show?: Show }) {
   const slot = stack.slot!;
   const dialog = useRef<HTMLDialogElement>(null);
-  const header = useRef<HTMLHeadingElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
   const title = useId();
-  const [editing, setEditing] = useState(false);
+  const [step, setStep] = useState<Step>("detail");
+  const [draft, setDraft] = useState<CustomTool>();
   const pin = stack.pins[slot] ?? null;
   const tool = toolFor(pin);
   const machine = tool && MACHINES[tool.machine];
-  const edit = editing || !tool;
+  const view = step === "detail" && !tool ? "library" : step;
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
     return () => node.close();
   }, []);
   useLayoutEffect(() => {
-    if (dialog.current) dialog.current.scrollTop = 0;
-  }, [slot, edit]);
+    const node = detail.current!;
+    node.scrollTop = 0;
+    // A control that opened the next step has just disappeared. Leave slot buttons focused.
+    if (!dialog.current?.querySelector(".stack-slots :focus")) {
+      node.querySelector<HTMLElement>("input, h3, button")?.focus({ preventScroll: true });
+    }
+  }, [slot, view]);
+
+  function reset() {
+    setStep("detail");
+    setDraft(undefined);
+  }
   function change(next: Pin) {
     stack.equip(slot, next);
-    setEditing(false);
-    header.current?.focus({ preventScroll: true });
+    reset();
+  }
+  function customize() {
+    setDraft(draft ?? { name: typeof pin === "object" && pin ? pin.name : "", machine: tool?.machine ?? "console" });
+    setStep("custom");
   }
   function watch(project: Project) {
     if (!show?.available) return;
@@ -159,37 +184,31 @@ function StackSettings({ stack, show }: { stack: PersonalStack; show?: Show }) {
   return (
     <dialog className="toolbox" ref={dialog} aria-labelledby={title} onCancel={stack.close}
       onClick={(event) => { if (event.target === dialog.current) stack.close(); }}>
-      <article>
+      <article data-view={view}>
         <header>
-          <h2 id={title} tabIndex={-1} ref={header}>My stack</h2>
-          <button className="icon-button" type="button" onClick={stack.close} aria-label="Close my stack">×</button>
+          <h2 id={title}>My stack</h2>
+          <button className="icon-button" type="button" onClick={stack.close} aria-label="Close my stack">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
+          </button>
         </header>
-        <div className="stack-slots" role="group" aria-label="Tool slots">
-          {stack.pins.map((entry, i) => {
-            const item = toolFor(entry);
-            return (
-              <button type="button" key={i} aria-pressed={slot === i}
-                onClick={() => { stack.open(i); setEditing(false); }}>
-                {item ? <Equipment machine={item.machine} /> : <span aria-hidden="true">+</span>}
-                <bdi>{item?.name ?? "Slot " + (i + 1)}</bdi>
-              </button>
-            );
-          })}
-        </div>
-        {edit ? <Editor key={slot} pins={stack.pins} pin={pin} onChoose={change} onCancel={() => setEditing(false)} /> :
-          tool && machine && (
+        <StackShelf pins={stack.pins} slot={slot} preview={view === "custom" ? draft : undefined}
+          select={(index) => { stack.open(index); reset(); }} />
+        <div ref={detail} className="stack-pane">
+          {view === "custom" && draft ? (
+            <Personalize draft={draft} update={setDraft} back={() => setStep("library")} place={change} />
+          ) : view === "library" ? (
+            <Library key={slot} pins={stack.pins} pin={pin} choose={change} customize={customize} cancel={reset} />
+          ) : tool && machine && (
             <>
               <div className="tool-detail">
                 <div>
-                  <h3 dir="auto">{tool.name}</h3>
+                  <h3 tabIndex={-1} dir="auto">{tool.name}</h3>
                   <span>{machine.name}</span>
                 </div>
                 {tool.href && (
                   <a href={tool.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
                     aria-label={`Open ${tool.name} in a new tab`}>Open
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M3 13 13 3M4 3h9v9" />
-                    </svg>
+                    <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 15 15 3M5 3h10v10" /></svg>
                   </a>
                 )}
               </div>
@@ -199,16 +218,19 @@ function StackSettings({ stack, show }: { stack: PersonalStack; show?: Show }) {
                 </button>
               ) : show && (
                 <button type="button" className="tool-play" onClick={() => watch(machine.scene)} disabled={!show.available}>
-                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 2v16l14-8Z" /></svg>
                   <span>{PROJECTS[machine.scene]}<small>{show.available ? (show.run ? "Queue local scene" : "Play local scene") : "Resume a bot first"}</small></span>
                 </button>
               )}
               <div className="tool-actions">
-                <button type="button" onClick={() => setEditing(true)}>Change tool</button>
+                <button type="button" className="tool-primary" onClick={() => setStep("library")}>
+                  <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 6h13l-4-4M16 12H3l4 4" /></svg>
+                  Change tool
+                </button>
                 <button type="button" onClick={() => change(null)}>Remove</button>
               </div>
             </>
           )}
+        </div>
         <p role="status">{stack.temporary ? "Storage is unavailable. Changes last until reload."
           : "Your shelf stays on this device. Placing a tool doesn’t connect an account."}</p>
       </article>

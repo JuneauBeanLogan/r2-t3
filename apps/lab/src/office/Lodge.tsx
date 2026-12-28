@@ -132,7 +132,7 @@ export function Rug({ table }: { table: Plan["table"] }) {
         </g>
       ))}
       {Array.from({ length: 11 }, (_, i) => (
-        <g key={i} transform={`translate(${(i-5)*14} 38)`}>
+        <g className="rug-stitch" key={i} transform={`translate(${(i-5)*14} 38)`}>
           <path d="M-7 2 0-5l7 7" fill="none" stroke="#4e9292" strokeWidth="2" />
           <path d="M0-1l4 4-4 4-4-4z" fill={i%2 ? "#ed9971" : "#fbd29a"} />
         </g>

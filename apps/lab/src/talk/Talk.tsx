@@ -1,11 +1,12 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
-import { BOT_IDS, PROFILES, type BotId } from "../bots.ts";
+import { PROFILES, type BotId } from "../bots.ts";
 import type { BotApproval, Lab } from "../useLab.ts";
-import { illustration, type Assignment } from "../office/projects.ts";
+import type { Assignment } from "../office/projects.ts";
 import { Equipment } from "../office/Equipment.tsx";
-import { IDEA_LIMIT } from "../flow/brief.ts";
 import { Composer } from "./Composer.tsx";
+import { Observatory } from "./Observatory.tsx";
+import { filmDraft } from "./projector.ts";
 import { SummonStage, usePerformers, type Performer } from "./SummonStage.tsx";
 import { approvalLine, type Conversation, type Entry } from "./useConversation.ts";
 import { useDraft } from "./useDraft.ts";
@@ -31,6 +32,13 @@ const FOLD_MS = 340;
 
 type Visit = (bot: BotId | null, orders?: Assignment[]) => void;
 
+function welcomeLine(called: BotId[], about: BotId | null, forFlow = false): string | undefined {
+  if (forFlow) return "Set the scene";
+  if (called.length === 1) return PROFILES[called[0]!].name + " is here";
+  if (called.length > 1) return "The crew is here";
+  if (about) return "About " + PROFILES[about].name;
+}
+
 export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop, resumeFlow }: {
   active: boolean; lab: Lab; conversation: Conversation; onVisit: Visit; writing: boolean; onSent: () => void;
   onDevelop?: (idea: string) => void;
@@ -39,8 +47,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
   const { about, setAbout, send } = conversation;
   const draft = useDraft(active);
   const { text, type, field } = draft;
-  const idea = text.replace(/^\s*(?:hey,?\s+)?(?:google\s+)?flow\s*[:,]\s*/i, "").trim();
-  const film = idea && idea.length <= IDEA_LIMIT && (idea !== text.trim() || illustration(text) === "film");
+  const film = filmDraft(text, !!onDevelop);
   useLayoutEffect(() => {
     if (active && writing) field.current?.focus();
   }, [active, field, writing]);
@@ -53,10 +60,13 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
   const [dismissed, setDismissed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const board = useMemo(() => sketch(text, about, edits), [text, about, edits]);
-  const called = board?.called ?? [];
-  const allOff = !dismissed && board?.kind === "plan" && !board.jobs.some((job) => job.on);
+  const called = film?.addressed ? [] : board?.called ?? [];
+  const open = board?.kind === "plan" && !dismissed && !film?.addressed;
+  const jobs = open ? board.jobs.filter((job) => job.on) : [];
   const connected = lab.link !== "reconnecting";
-  const canSend = connected && !allOff;
+  const canSend = film?.addressed
+    ? !film.hint && !draft.speech.listening
+    : connected && (!open || jobs.length > 0);
   const { performers, leave } = usePerformers(called);
 
   // An empty field starts a clean board.
@@ -68,7 +78,6 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
   }, [blank]);
 
   // The last drawing stays up while the board folds away.
-  const open = board?.kind === "plan" && !dismissed;
   const lastBoard = useRef<Board | null>(null);
   if (open) lastBoard.current = board;
   const [folding, setFolding] = useState(false);
@@ -82,9 +91,22 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
   }, [open]);
   const shown = open ? board : folding ? lastBoard.current : null;
 
+  function visitProjector() {
+    if (!onDevelop || !film || film.hint || draft.speech.listening) return;
+    field.current?.blur();
+    onDevelop(film.idea);
+  }
+
   const submit = (how: "send" | "fire") => {
-    if (!board || !canSend) return;
-    const orders = dismissed ? [] : ordersFor(board);
+    if (!canSend) return;
+    // An explicit “Flow,” address belongs to the projector, even on Return.
+    // Keep the original words in Talk and leave the project queue alone.
+    if (film?.addressed) {
+      if (how === "send") visitProjector();
+      return;
+    }
+    if (!board) return;
+    const orders = open ? ordersFor(board) : [];
     const edited = !board.goalOn || !board.outcomeOn || board.jobs.some((job) => !job.on || edits.owner.has(job.key));
     const firm = orders.length > 0 && (how === "fire" || edited || (board.firm && !board.mixed));
     const going = firm ? orders.map((order) => order.bot) : [];
@@ -103,7 +125,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
   };
 
   return (
-    <div className="talk" data-board={open}>
+    <div className="talk" data-board={open} data-listening={draft.speech.listening} data-called={performers.map(({ bot }) => bot).join(" ")}>
       <div className="board-slot" data-open={open} inert={!open}>
         <div className="board-fold">
           {shown ? (
@@ -130,17 +152,21 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
         approvals={lab.approvals}
         onResolve={connected ? conversation.resolve : undefined}
         onVisit={onVisit}
+        tuned={called.at(-1) ?? jobs.at(-1)?.bots[0] ?? about ?? undefined}
+        greeting={welcomeLine(called, about, film?.addressed)}
         onExample={!about && !text && !draft.speech.listening ? tryExample : undefined}
       />
       <SummonStage performers={performers} />
       {writing && !text && (
         <p className="prompt-hint" role="status">Try “Grow a tiny garden” or “Launch a rocket”. For a video prompt, start with “Flow,” and describe a scene.</p>
       )}
-      {onDevelop && film && <button type="button" className="offer-flow" aria-haspopup="dialog"
-        onClick={() => { field.current?.blur(); onDevelop(idea); }}>
+      {film?.hint && <p className="prompt-hint" role="status">{film.hint}</p>}
+      {onDevelop && film && !film.hint && !draft.speech.listening && <button type="button" className="offer-flow" aria-haspopup="dialog"
+        aria-description={resumeFlow ? "Your new idea stays in Talk." : undefined} onClick={visitProjector}>
         <Equipment machine="projector" />{resumeFlow ? "Return to current Flow draft" : "Shape a video prompt in Flow"}
       </button>}
-      <Composer canSend={canSend} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
+      <Composer canSend={canSend} toFlow={film?.addressed} active={active} draft={draft} about={about}
+        onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
   );
 }
@@ -152,12 +178,16 @@ const Stream = memo(function Stream({
   approvals,
   onResolve,
   onVisit,
+  tuned,
+  greeting,
   onExample,
 }: {
   entries: Entry[];
   thinking: boolean;
   approvals: BotApproval[];
   onResolve?: Conversation["resolve"];
+  tuned?: BotId;
+  greeting?: string;
   onVisit: Visit;
   onExample?: (example: string) => void;
 }) {
@@ -165,7 +195,9 @@ const Stream = memo(function Stream({
   const pinned = useRef(true);
   const lastTop = useRef(0);
   const count = entries.length + (thinking ? 1 : 0);
-  const lastIsMine = entries.at(-1)?.from === "you";
+  const last = entries.at(-1);
+  const lastIsMine = last?.from === "you";
+  const speaker = lastIsMine ? last.to : last?.from === "r2" ? last.watch?.at(-1)?.bot : last?.bot;
 
   // Follow the conversation, unless the reader has scrolled up to look at something.
   useEffect(() => {
@@ -188,6 +220,7 @@ const Stream = memo(function Stream({
   return (
     <div
       className="stream"
+      data-thinking={thinking}
       ref={stream}
       tabIndex={0}
       role="region"
@@ -201,32 +234,10 @@ const Stream = memo(function Stream({
       }}
     >
       <div className="measure">
-        {!entries.length && !thinking ? (
-        <div className="opener">
-          <div className="lineup" role="group" aria-label="Visit a teammate">
-            {BOT_IDS.map((bot) => (
-              <button key={bot} type="button" onClick={() => onVisit(bot)} aria-label={`Visit ${PROFILES[bot].name} in The Office`}>
-                <BotFigure bot={bot} />
-                {PROFILES[bot].name}
-              </button>
-            ))}
-          </div>
-          <p>What should we work on?</p>
-          <span>Ask about the simulated team or give them a task.</span>
-          {onExample ? (
-            <div className="examples" role="group" aria-label="Try a draft">
-              {EXAMPLES.map((example) => (
-                <button type="button" key={example} onClick={() => onExample(example)}>
-                  {example}
-                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
-                    <path d="M14 4 4 14m0-9v9h9" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              ))}
-            </div>
-          ) : null}
+        <div className={count ? "relay" : "opener"}>
+          <Observatory tuned={tuned ?? speaker} visit={onVisit} />
+          {!count && <Welcome greeting={greeting} onExample={onExample} />}
         </div>
-        ) : null}
         <div role="log" aria-label="Messages">
           <ol className="messages">
             {entries.map((entry, index) => {
@@ -258,6 +269,40 @@ const Stream = memo(function Stream({
   );
 });
 
+function Welcome({ greeting, onExample }: { greeting?: string; onExample?: (example: string) => void }) {
+  return (
+    <>
+      <h2>{greeting ?? "Talk to the crew"}</h2>
+      {greeting ? <p>Type a request or tap the mic.</p> : (
+        <p>
+          {onExample ? (
+            <button type="button" className="try-summon" onClick={() => onExample("Hey Muse, ")}>
+              Try <span>“Hey Muse”</span> to call Muse over.
+            </button>
+          ) : "Say “Hey Muse” to call Muse over."}
+          <br />Tap a teammate to visit the office.
+        </p>
+      )}
+      {onExample ? (
+        <div className="examples" role="group" aria-label="Try a draft">
+          {EXAMPLES.map((example, index) => (
+            <button type="button" key={example} onClick={() => onExample(example)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d={index ? "M4 17v3h3L21 6l-3-3ZM14 7l3 3M12 20h9" : "M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4"}
+                  strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {example}
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="M14 4 4 14m0-9v9h9" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function Message({
   entry,
   approvals,
@@ -272,16 +317,15 @@ function Message({
   if (entry.from === "you") {
     return (
       <li className="message you">
-        <span className="visually-hidden">You said: </span>
-        {entry.to ? <span className="to">To {PROFILES[entry.to].name}</span> : null}
-        <p>{entry.text}</p>
+        <span className="speaker">You{entry.to ? " to " + PROFILES[entry.to].name : ""}</span>
+        <p dir="auto">{entry.text}</p>
       </li>
     );
   }
   if (entry.from === "r2") {
     return (
       <li className="message r2">
-        <span className="visually-hidden">R2-T3: </span>
+        <span className="speaker">R2-T3</span>
         {entry.roster ? (
           <div className="status-report">
             {entry.roster.map(({ bot, label }) => (
@@ -290,9 +334,14 @@ function Message({
               </button>
             ))}
           </div>
-        ) : <p>{entry.text}</p>}
+        ) : <p dir="auto">{entry.text}</p>}
         {entry.watch && (
-          <button className="watch-team" type="button" onClick={() => onVisit(null, entry.watch)}>Watch in The Office <span aria-hidden="true">→</span></button>
+          <button className="watch-team" type="button" onClick={() => onVisit(null, entry.watch)}>
+            <span aria-hidden="true">
+              {[...new Set(entry.watch.map(({ bot }) => bot))].map((bot) => <BotFigure bot={bot} key={bot} />)}
+            </span>
+            Watch in The Office <span aria-hidden="true">→</span>
+          </button>
         )}
       </li>
     );

@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { BOT_IDS, type BotId } from "../bots.ts";
 import { Skyline, Floorboards, Rug, Lamp, StudioCat } from "./Lodge.tsx";
-import { Keepsakes, Workbench } from "./Workbench.tsx";
+import { Workbench } from "./Workbench.tsx";
 import { Sketch } from "./Props.tsx";
 import { Screening } from "./Film.tsx";
 import type { Model, Run } from "./projects.ts";
@@ -176,6 +176,7 @@ function WarTable({ plan, clear }: { plan: Plan; clear: boolean }) {
   return (
     <g>
       <path
+        className="table-legs"
         d={`M${x - width * 0.26} ${y - depth * 0.4}V${y - 4 * f}M${x + width * 0.26} ${y - depth * 0.4}V${y - 4 * f}`}
         stroke="var(--wood-deep)"
         strokeWidth={13 * f}
@@ -340,8 +341,8 @@ const Furnishings = memo(function Furnishings({ plan, daylight, model, equipped 
   );
 });
 
-export const Room = memo(function Room({ plan, daylight, run, shelf, projector, equipped }: {
-  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[]; projector?: Point; equipped: boolean;
+export const Room = memo(function Room({ plan, daylight, run, clear, projector, equipped }: {
+  plan: Plan; daylight: boolean; run: Run | null; clear: boolean; projector?: Point; equipped: boolean;
 }) {
   return (
     <>
@@ -352,8 +353,8 @@ export const Room = memo(function Room({ plan, daylight, run, shelf, projector, 
         </Layer>
       )}
       <Layer plan={plan} z={plan.table.y}>
-        <WarTable plan={plan} clear={!!run || !!shelf?.length} />
-        {run ? <Workbench plan={plan} run={run} /> : !!shelf?.length && <Keepsakes plan={plan} items={shelf} />}
+        <WarTable plan={plan} clear={clear || !!run} />
+        {run && <Workbench plan={plan} run={run} />}
       </Layer>
     </>
   );

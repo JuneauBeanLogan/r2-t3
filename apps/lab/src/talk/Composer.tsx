@@ -3,8 +3,15 @@ import { BotFigure } from "../BotFigure.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
 import type { Draft } from "./useDraft.ts";
 
+function fit(element: HTMLTextAreaElement) {
+  element.style.height = "auto";
+  element.style.height = `${element.scrollHeight}px`;
+  if (element.selectionStart === element.value.length) element.scrollTop = element.scrollHeight;
+}
+
 export function Composer({
   canSend,
+  toFlow,
   active,
   draft,
   about,
@@ -12,6 +19,7 @@ export function Composer({
   onSend,
 }: {
   canSend: boolean;
+  toFlow?: boolean;
   active: boolean;
   draft: Draft;
   about: BotId | null;
@@ -21,26 +29,46 @@ export function Composer({
   const { text, field, speech } = draft;
 
   useLayoutEffect(() => {
-    const element = field.current!;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
+    fit(field.current!);
   }, [field, text, active]);
 
+  // A rotation or the view switcher stepping aside can rewrap an unchanged draft.
+  useLayoutEffect(() => {
+    const element = field.current!;
+    let width = element.clientWidth;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      // Applying the new height inside the resize callback can cause a layout loop in Safari.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fit(element));
+    });
+    observer.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [field]);
+
   useEffect(() => {
-    if (active && about) field.current?.focus();
+    // An earlier “Talk about this” can survive a trip to the office.
+    // Keep the arrow keys on Views while moving through the tabs.
+    if (active && about && !document.activeElement?.closest(".compass")) field.current?.focus();
   }, [field, active, about]);
 
   // Hand the words back for a last look before they are sent.
   const wasListening = useRef(false);
   useEffect(() => {
-    if (wasListening.current && !speech.listening) field.current?.focus();
+    if (active && wasListening.current && !speech.listening) field.current?.focus();
     wasListening.current = speech.listening;
-  }, [field, speech.listening]);
+  }, [active, field, speech.listening]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (!canSend || !text.trim()) return;
     onSend();
+    if (toFlow) return;
     if (window.matchMedia("(hover: hover)").matches) field.current?.focus();
     else field.current?.blur();
   };
@@ -51,7 +79,7 @@ export function Composer({
     submit();
   };
 
-  const placeholder = speech.listening ? "Listening…" : about ? `Ask about ${PROFILES[about].name}` : "Message R2-T3";
+  const placeholder = speech.listening ? "Listening…" : about ? "Ask a question" : "Message R2-T3";
 
   return (
     <form className="composer" onSubmit={submit}>
@@ -75,7 +103,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           aria-label={about ? `Message R2-T3 about ${PROFILES[about].name}` : "Message R2-T3"}
-          enterKeyHint="send"
+          enterKeyHint={toFlow ? "go" : "send"}
         />
         <button
           type="button"
@@ -99,9 +127,10 @@ export function Composer({
             </svg>
           )}
         </button>
-        <button type="submit" className="icon-button send" aria-label="Send" disabled={!canSend || !text.trim()}>
+        <button type="submit" className="icon-button send" aria-label={toFlow ? "Open Flow draft" : "Send"}
+          aria-haspopup={toFlow ? "dialog" : undefined} disabled={!canSend || !text.trim()}>
           <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M10 16V4.500M5 9l5-5 5 5" />
+            <path d={toFlow ? "M5 15 15 5H6M15 5V14" : "M10 16V4.500M5 9l5-5 5 5"} />
           </svg>
         </button>
       </div>

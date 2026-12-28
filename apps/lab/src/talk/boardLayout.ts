@@ -54,7 +54,8 @@ function tall(board: Board, width: number): Drawing {
   const jobWidth = inner - owner.width - owner.gap;
   const jobHeight = 72;
   const endHeight = 66;
-  const spine = pad + 26;
+  // The small lights along the tall chart sit 10px in from each step's left edge.
+  const spine = pad + 10;
 
   const goal = { x: pad, y: pad, width: inner, height: endHeight };
   const jobs = board.jobs.map((_, index) => ({
@@ -75,8 +76,8 @@ function tall(board: Board, width: number): Drawing {
   const arrows = [
     ...chain.slice(1).map((to, index): Arrow => {
       const from = chain[index]!;
-      const start = from.y + from.height + 1;
-      const end = to.y - 2;
+      const start = from.y + from.height / 2 + 14;
+      const end = to.y + to.height / 2 - 14;
       return {
         id: flowId(board, index),
         path: `M${spine} ${start}V${end}`,

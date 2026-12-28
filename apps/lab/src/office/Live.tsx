@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from "react";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
 import { selectedModel } from "./model.ts";
+import { Orbits, type Signal } from "./Orbits.tsx";
 import "./live.css";
 
 type Follow = (agentId: string) => void;
@@ -23,9 +24,40 @@ const STATUS: Record<Agent["status"], string> = {
   "taken-over": "Taken over",
 };
 
-function needsAttention({ agent, pending }: Thread) {
-  return pending.length > 0 || agent.status === "waiting" || agent.status === "blocked" ||
+function needsInput(agent: Agent, pending: boolean) {
+  return pending || agent.status === "waiting" || agent.status === "blocked" ||
     (!agent.threadId && agent.status === "paused");
+}
+
+function needsAttention({ agent, pending }: Thread) {
+  return needsInput(agent, pending.length > 0);
+}
+
+function isPending(request: Approval) {
+  return request.status === "pending" && request.agentId !== "redacted";
+}
+
+// The overview, compass and office must agree, even when a request
+// is pending on a thread that still reports itself as working.
+function signal(agent: Agent, pending: boolean): Signal {
+  if (pending) return "request";
+  if (agent.status === "blocked") return "blocked";
+  if (needsInput(agent, false)) return "request";
+  return agent.status === "working" ? "working" : "quiet";
+}
+
+export function threadCounts(state: LabState) {
+  const pending = new Set(state.approvals.filter(isPending).map((request) => request.agentId));
+  const counts = { request: 0, blocked: 0, working: 0, quiet: 0 };
+  for (const agent of state.agents) {
+    if (agent.kind === "t3-thread") counts[signal(agent, pending.has(agent.id))]++;
+  }
+  return counts;
+}
+
+export function attentionCount(state: LabState) {
+  const { request, blocked } = threadCounts(state);
+  return request + blocked;
 }
 
 function timestamp(at: string) {
@@ -44,7 +76,7 @@ function readThreads(state: LabState) {
     .map((agent) => ({ agent, pending: [], events: [] }));
   const byId = new Map(threads.map((thread) => [thread.agent.id, thread]));
   for (const request of state.approvals) {
-    if (request.status === "pending" && request.agentId !== "redacted") byId.get(request.agentId)?.pending.push(request);
+    if (isPending(request)) byId.get(request.agentId)?.pending.push(request);
   }
 
   // Events can arrive out of order, and a workflow can have no parent thread.
@@ -71,23 +103,49 @@ function Time({ at }: { at: string }) {
   return <time dateTime={at} title={date.toLocaleString()}>{clock.format(date)}</time>;
 }
 
-function Notice({ lab, threads, sample }: LiveProps & { threads: Thread[] }) {
+function threadSignal(thread: Thread): Signal {
+  return signal(thread.agent, thread.pending.length > 0);
+}
+
+function Overview({ lab, sample, threads, total, filtered }: LiveProps & { threads: Thread[]; total?: number; filtered?: boolean }) {
   const stale = !sample && (lab.link !== "live" || lab.state.mode === "t3-degraded");
-  const working = threads.filter((thread) => !needsAttention(thread) && thread.agent.status === "working").length;
+  const counts: Record<Signal, number> = { request: 0, blocked: 0, working: 0, quiet: 0 };
+  for (const thread of threads) counts[threadSignal(thread)]++;
+  const alerts = counts.request + counts.blocked;
   return (
-    <p className="live-notice" data-stale={stale} role="status">
-      {stale ? "Updates interrupted. This view may be out of date." : (
-        <>
-          {threads.length > 0 && <span>{working} working · {threads.length} total</span>}
-          <span>{sample ? "Sample data · Read only" : "Respond in T3 Code."}</span>
-        </>
-      )}
-      {!sample && lab.state.historyGapAt ? (
-        <span className="history-gap">
+    <>
+      <header className="live-sky" data-stale={stale}>
+        <div>
+          <h2>
+            {total === undefined ? "Activity" : (
+              <>
+                Threads<span className="visually-hidden"> and workflows</span>{" "}
+                <span className="live-count" aria-live="polite" aria-atomic="true">
+                  {filtered ? `${threads.length} of ${total}` : total}
+                </span>
+              </>
+            )}
+          </h2>
+          <p className="live-notice" role="status">
+            {stale ? "Updates interrupted. This view may be out of date." : (
+              <>
+                <span>
+                  <span data-signal="working">{counts.working} working</span> · {" "}
+                  <span data-signal={alerts ? "request" : "quiet"}>{alerts} {alerts === 1 ? "alert" : "alerts"}</span>
+                </span>
+                <span>{sample ? "Sample data · Read only" : "Respond in T3 Code."}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <Orbits counts={counts} />
+      </header>
+      {!sample && lab.state.historyGapAt && (
+        <p className="history-gap" role="status">
           T3 couldn’t replay every event on <Time at={lab.state.historyGapAt} />. Verify older requests in T3 Code.
-        </span>
-      ) : null}
-    </p>
+        </p>
+      )}
+    </>
   );
 }
 
@@ -103,11 +161,7 @@ function EmptyActivity({ lab, sample }: LiveProps) {
   const connected = lab.link === "live" && lab.state.mode === "t3-live";
   return (
     <div className="live-empty">
-      <svg width="68" height="56" viewBox="0 0 68 56" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <rect x="6" y="5" width="56" height="42" rx="8" fill="var(--card)" stroke="var(--line)" />
-        <path d="M14 27h10l5-11 9 21 5-10h10" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="53" cy="27" r="4" fill={connected ? "var(--good)" : "var(--quiet)"} stroke="var(--card)" />
-      </svg>
+      <Orbits counts={{ request: 0, blocked: 0, working: 0, quiet: 0 }} />
       <h2>{connected ? "Connected to T3 Code" : "Waiting for T3 Code"}</h2>
       <p>{connected
         ? "Start a thread in T3 Code. Its status and requests for input will appear here."
@@ -116,17 +170,37 @@ function EmptyActivity({ lab, sample }: LiveProps) {
   );
 }
 
-function EventLine({ event, label }: { event: ThreadMilestone; label?: string }) {
+function EventLine({ event, label, compact }: { event: ThreadMilestone; label?: string; compact?: boolean }) {
+  const request = event.source === "thread.needs_input" || event.source === "workflow.needs_input" || event.source === "thread.guest_request";
   return (
-    <li>
+    <li className="event-line" data-signal={request ? "request" : "quiet"}>
+      <span className="live-signal" aria-hidden="true" />
       <div className="live-line">
         <strong dir="auto">{event.title}</strong>
         <Time at={event.at} />
       </div>
       {label ? <bdi>{label}</bdi> : null}
-      {event.detail && event.source !== "thread.needs_input" && event.source !== "workflow.needs_input" && event.source !== "thread.guest_request"
+      {!compact && event.detail && !request
         ? <p dir="auto">{event.detail}</p> : null}
     </li>
+  );
+}
+
+export function ThreadTrail({ state, agent, status }: { state: LabState; agent: Agent; status: string }) {
+  const events = useMemo(() => readThreads(state).threads
+    .find((thread) => thread.agent.id === agent.id)?.events.slice(0, 3), [state, agent.id]);
+  return (
+    <>
+      <div className="thread-state">
+        <strong aria-live="polite">{status}</strong>
+        {agent.updatedAt !== events?.[0]?.at && <Time at={agent.updatedAt} />}
+      </div>
+      {events?.length ? (
+        <ol className="live-events" aria-label="Recent events">
+          {events.map((event) => <EventLine key={event.id} event={event} compact />)}
+        </ol>
+      ) : null}
+    </>
   );
 }
 
@@ -141,15 +215,13 @@ function ThreadLabel({ thread }: { thread: Thread }) {
   const model = selectedModel(agent);
   return (
     <>
-      <span className="live-line">
-        <strong dir="auto">{agent.name}</strong>
-        <Time at={agent.updatedAt} />
-      </span>
+      <span className="live-signal" aria-hidden="true" />
+      <strong className="thread-name" dir="auto">{agent.name}</strong>
       <span className="live-meta">
-        <span className="live-status" data-attention={needsAttention(thread)} data-status={agent.status}>
-          {statusLabel(thread)}
-        </span>
-        {model ? <span>{model}</span> : null}
+        <span className="live-status">{statusLabel(thread)}</span>
+        {!agent.threadId && <span>Workflow</span>}
+        {model && <span>{model}</span>}
+        <Time at={agent.updatedAt} />
       </span>
     </>
   );
@@ -167,7 +239,7 @@ function ThreadContext({ thread }: { thread: Thread }) {
 
 function ThreadRow({ thread, showContext = false, onFollow }: { thread: Thread; showContext?: boolean; onFollow?: Follow }) {
   return (
-    <li>
+    <li className="thread-line" data-signal={threadSignal(thread)}>
       <details>
         <summary>
           <ThreadLabel thread={thread} />
@@ -176,6 +248,10 @@ function ThreadRow({ thread, showContext = false, onFollow }: { thread: Thread; 
         {!showContext && <ThreadContext thread={thread} />}
         {onFollow && (
           <button type="button" className="follow-thread" onClick={() => onFollow(thread.agent.id)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
+              <path d="M3 10 12 3 21 10V21H3ZM8 21V13H16V21M12 13V21" strokeLinejoin="round" />
+              <path d="M9 14H15V20H9Z" fill="var(--amber)" stroke="none" />
+            </svg>
             Watch in The Office <span aria-hidden="true">→</span>
           </button>
         )}
@@ -206,8 +282,8 @@ export const Activity = memo(function Activity({ lab, sample, onFollow }: LivePr
   return (
     <div className="live-view" role="region" aria-label="T3 activity" tabIndex={0}>
       <div className="live-content">
-        <Notice lab={lab} threads={threads} sample={sample} />
-        <h2>Needs attention <span>{attention.length}</span></h2>
+        <Overview lab={lab} threads={threads} sample={sample} />
+        <h3>Needs attention <span>{attention.length}</span></h3>
         {attention.length ? (
           <ol className="live-list needs-attention">
             {attention.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} showContext />)}
@@ -215,7 +291,7 @@ export const Activity = memo(function Activity({ lab, sample, onFollow }: LivePr
         ) : (
           <p>No requests or blockers in the current snapshot.</p>
         )}
-        <h2>{recent.length ? "Latest thread updates" : "Recent activity"}</h2>
+        <h3>{recent.length ? "Latest thread updates" : "Recent activity"}</h3>
         {activity.length || recent.length ? (
           <ol className="live-list">
             {activity.map(({ event, label }) => <EventLine key={event.id} event={event} label={label} />)}
@@ -242,26 +318,24 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
   const results = threads.filter((thread) => {
     if (attentionOnly && !needsAttention(thread)) return false;
     const { agent } = thread;
-    return !query || [agent.name, agent.id, agent.task, selectedModel(agent), agent.modelFamily, statusLabel(thread)]
+    return !query || [agent.name, agent.id, agent.task, selectedModel(agent), agent.modelFamily, statusLabel(thread), agent.threadId ? undefined : "workflow"]
       .some((value) => value?.toLowerCase().includes(query));
   });
 
   return (
     <div className="live-view" role="region" aria-label="T3 threads" tabIndex={0}>
       <div className="live-content">
-        <Notice lab={lab} threads={threads} sample={sample} />
-        <h2>
-          Threads and workflows{" "}
-          <span aria-live="polite" aria-atomic="true">
-            {filtered ? `${results.length} of ${threads.length}` : threads.length}
-          </span>
-        </h2>
+        <Overview lab={lab} threads={results} total={threads.length} filtered={filtered} sample={sample} />
         {threads.length ? (
           <div className="live-filters">
+            <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.8" />
+              <path d="m15 15 6 6" strokeLinecap="round" />
+            </svg>
             <input
               type="search"
               aria-label="Search threads and workflows"
-              placeholder="Name, model or status"
+              placeholder="Name or model"
               value={search}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
@@ -280,18 +354,25 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
                   setLimit(PAGE_SIZE);
                 }}
               />
-              Needs attention only
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+                <path d="M9 1 16 9 9 17 2 9Z" />
+                <path d="m6 9 2 2 4-4" />
+              </svg>
+              <span><span className="visually-hidden">Needs </span>attention<span className="visually-hidden"> only</span></span>
             </label>
             {filtered && (
               <button
                 type="button"
+                aria-label="Clear filters"
                 onClick={() => {
                   setSearch("");
                   setAttentionOnly(false);
                   setLimit(PAGE_SIZE);
                 }}
               >
-                Clear filters
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path d="M4 4 16 16M4 16 16 4" strokeLinecap="round" />
+                </svg>
               </button>
             )}
           </div>

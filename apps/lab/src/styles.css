@@ -1,14 +1,20 @@
-/* Museum board, graphite, and basswood. The bots carry the color, so controls stay ink. */
+/* The studio and the read-only monitor share the same night sky. */
 :root {
-  color-scheme: light;
-  --paper: #f6f5f3;
-  --card: #ffffff;
-  --board: #e9e7e3;
-  --line: #dcd9d3;
-  --ink: #1e2023;
-  --soft: #5d6066;
-  --good: #2c9a5f;
-  --quiet: #b37a1b;
+  color-scheme: dark;
+  --paper: #060e1b;
+  --card: #102339;
+  --board: #14293c;
+  --line: #294054;
+  --ink: #f3f5f0;
+  --soft: #adc2d2;
+  --mint: #94f3d3;
+  --good: var(--mint);
+  --amber: #ffb977;
+  --quiet: var(--amber);
+  --coral: #ff958b;
+  --ice: #a6c9ff;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --nav-space: 88px;
 
   --wall: #fbfaf8;
   --floor: #ece8e1;
@@ -26,7 +32,7 @@
   --app-height: 100dvh;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
@@ -107,7 +113,7 @@ button:disabled {
 .solid {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--paper);
 }
 
 .solid:disabled {
@@ -139,7 +145,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--mint);
   outline-offset: 2px;
 }
 
@@ -152,36 +158,56 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Shell: bar, panel, tabs on phones. One bar with the tabs in the middle on wider screens. */
+/* The lens floats above the safe corner. No row of the grid is reserved for navigation. */
 .app {
   position: fixed;
-  top: var(--app-top);
-  left: 0;
-  right: 0;
+  isolation: isolate;
+  inset: var(--app-top) 0 auto;
   height: var(--app-height);
   display: grid;
-  padding-top: env(safe-area-inset-top);
-  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-  grid-template: "brand status" auto "main main" minmax(0, 1fr) "tabs tabs" auto / minmax(0, 1fr) auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  grid-template: "brand status" auto "main main" minmax(0, 1fr) / minmax(0, 1fr) auto;
+  background:
+    radial-gradient(ellipse 75% 55% at 14% 12%, #143a504d, transparent 95%),
+    radial-gradient(ellipse 75% 75% at 83% 95%, #10433f47, transparent 90%),
+    linear-gradient(160deg, var(--paper), #0a182a 47%, #050e19);
+}
+
+.app::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  background-image:
+    radial-gradient(.85px .85px at 14px 36px, #cefff5a6 24%, transparent),
+    radial-gradient(1.1px 1.1px at 136px 68px, #a3c7fe8a 18%, transparent),
+    radial-gradient(1px 1px at 25px 86px, #f9f5dc78 25%, transparent);
+  background-size: 137px 137px, 317px 163px, 241px 253px;
 }
 
 .brand {
   grid-area: brand;
   align-self: center;
-  margin: 10px 0 10px var(--gutter);
-  font-size: 18px;
-  font-weight: 650;
+  margin: 0 0 0 var(--gutter);
+  font-size: 17px;
+  font-weight: 670;
   line-height: 1.25;
-  letter-spacing: -0.02em;
+  letter-spacing: .025em;
+  white-space: nowrap;
 }
 
 .brand span {
   display: block;
-  font-size: 12px;
-  font-weight: 500;
+  font-weight: 450;
   color: var(--soft);
-  letter-spacing: 0;
+  letter-spacing: .005em;
+  font-size: 11px;
+  white-space: normal;
 }
+
+:root[data-keyboard=open] { --nav-space: 0px; }
+:root[data-keyboard=open] .app { padding-bottom: 0; }
 
 .boot {
   align-self: center;
@@ -217,18 +243,42 @@ button:disabled {
   border: 0;
   background: transparent;
   font-size: 13px;
-  color: var(--soft);
+  color: #c0d1df;
+}
+
+/* Playback borrows the title space, keeping the room, furniture and
+   moving actors at the same coordinates when the first shot starts. */
+@media (max-width: 580px) {
+  .app[data-playing] .connection { margin-right: 0; }
+  .app[data-playing] .connection button {
+    width: 54px;
+    flex-direction: column;
+    justify-content: center;
+    font-size: 11px;
+    gap: 3px;
+    padding: 0;
+  }
+  .app[data-playing] .connection button span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .app[data-playing] .connection button::after { content: "Demo"; }
+  .app[data-playing] .identity { gap: 1px; }
 }
 
 .connection i {
   width: 8px;
   height: 8px;
-  border: 2px solid var(--quiet);
+  background: var(--amber);
+  box-shadow: 0 0 9px #ffb97770;
   border-radius: 50%;
 }
 
 .connection[data-good="true"] i {
-  border-color: var(--good);
+  box-shadow: 0 0 9px #94f3d370;
   background: var(--good);
 }
 
@@ -236,13 +286,13 @@ button:disabled {
   position: absolute;
   top: calc(100% - 4px);
   right: 0;
-  z-index: 10;
+  z-index: 1200;
   width: max-content;
   max-width: min(230px, 50vw + 42px);
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--ink);
-  color: #fff;
+  color: var(--paper);
   font-size: 13px;
   line-height: 1.4;
   visibility: hidden;
@@ -285,125 +335,13 @@ button:disabled {
   display: none !important;
 }
 
-.tabs {
-  grid-area: tabs;
-  display: flex;
-  border-top: 1px solid var(--line);
-  padding: 4px var(--gutter) env(safe-area-inset-bottom);
-}
-
-:root[data-keyboard="open"] .tabs {
-  display: none;
-}
-
-.tabs button {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-height: 52px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--soft);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.tabs button[aria-selected="true"] {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.tabs svg {
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tabs [aria-selected="true"] svg {
-  stroke-width: 2;
-}
-
-.unread {
-  position: absolute;
-  top: 6px;
-  left: calc(50% + 11px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-
 @media (hover: hover) {
-  button:not(:disabled):hover {
-    border-color: #b9b5ad;
-  }
-  .icon-button:not(:disabled):not(.send):hover {
-    background: var(--board);
-  }
-  .solid:not(:disabled):hover {
-    border-color: #3a3d42;
-    background: #3a3d42;
-  }
-  .connection button:hover + [role="tooltip"] {
-    visibility: visible;
-    opacity: 1;
-  }
-  .tabs button:hover {
-    color: var(--ink);
-  }
+  button:not(:disabled):hover { cursor: pointer; }
+  .connection button:hover + [role="tooltip"] { visibility: visible; opacity: 1; }
 }
-
 @media (min-width: 760px) {
-  :root {
-    --gutter: 24px;
-  }
-
-  .app {
-    grid-template: "brand tabs status" 72px "main main main" minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr);
-  }
-
-  .tabs {
-    align-self: center;
-    gap: 2px;
-    padding: 3px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--board);
-  }
-
-  .tabs button {
-    flex: none;
-    min-width: clamp(86px, 12vw, 134px);
-    min-height: 44px;
-    border-radius: 9px;
-    font-size: 14px;
-  }
-
-  .tabs button[aria-selected="true"] {
-    background: var(--card);
-    box-shadow: 0 0 0 1px var(--line);
-    font-weight: 500;
-  }
-
-  .tabs svg {
-    display: none;
-  }
-
-  .unread {
-    top: 7px;
-    left: auto;
-    right: 9px;
-  }
+  :root { --gutter: 28px; }
+  .brand span { font-size: 12px; }
 }
 
 /* Bot figures, shared by both tabs */

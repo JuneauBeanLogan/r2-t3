@@ -50,13 +50,18 @@ export function useStack(active: boolean, demo: boolean) {
     setDirecting(direct && index !== null && pins[index] === "flow");
   }
 
-  // Talk can offer its unsent text to the director. The actual provider
-  // request is always a separate gesture inside the projector. A new
-  // idea never replaces a draft still being written or waiting for review.
+  // Preserve an unsent scene, an active writer or an unread result. Once
+  // reviewed, a prompt stays restorable while a new scene is being drafted.
+  const { draft, pending, ticket } = director;
+  const { brief, result } = draft;
+  const source = result?.source;
+  const resumeFlow = !!pending || !!ticket || (!!brief.idea.trim() &&
+    (!source || brief.idea !== source.idea || brief.aspect !== source.aspect || brief.style !== source.style));
+
+  // Opening the projector never starts a provider request.
   function develop(idea: string) {
-    const { draft } = director;
-    if (!director.ticket && !director.pending) {
-      director.update({ ...draft, brief: { ...draft.brief, idea }, reviewing: false });
+    if (!resumeFlow) {
+      director.update({ ...draft, brief: { ...brief, idea }, reviewing: false });
     }
     resume();
   }
@@ -71,7 +76,7 @@ export function useStack(active: boolean, demo: boolean) {
       setTemporary(true);
     }
   }
-  return { pins, slot, open, close: () => open(null), equip, temporary, directing, director, develop, resume };
+  return { pins, slot, open, close: () => open(null), equip, temporary, directing, director, develop, resume, resumeFlow };
 }
 
 export type PersonalStack = ReturnType<typeof useStack>;

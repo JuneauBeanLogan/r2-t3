@@ -5,6 +5,7 @@ import { StudioBus } from "../packages/studio-bus/src/bus.ts";
 import { startServer } from "../packages/studio-bus/src/server.ts";
 import { Simulator } from "../packages/studio-bus/src/simulator.ts";
 import { mapMilestone, mapThreadSnapshot } from "../packages/t3-adapter/src/map.ts";
+import { goToView, viewsButton } from "./views.ts";
 
 let server: Server | undefined;
 async function serve(bus: StudioBus) {
@@ -80,7 +81,7 @@ test("the Flow link opens over the read-only office without creating a T3 conver
   await dialog.getByRole("button", { name: "Shape my prompt" }).tap();
   await expect(dialog.getByRole("textbox")).toHaveValue(/orange cat/);
   await dialog.getByRole("button", { name: "Close Flow" }).tap();
-  await expect(page.getByRole("tab", { name: /Office/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#tab-office")).toHaveAttribute("aria-selected", "true");
   expect(writes).toEqual([]);
   expect(bus.snapshot().messages).toHaveLength(0);
 });
@@ -95,13 +96,15 @@ test("an empty T3 workspace distinguishes a successful first sync from an outage
   bus.setMode("t3-live");
   await expect(page.getByRole("heading", { name: "Connected to T3 Code" })).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  await page.getByRole("tab", { name: "The Office" }).tap();
+  await goToView(page, "The Office");
   await expect(page.getByText("No threads yet. Start one in T3 Code.")).toBeVisible();
   await expect(page.getByRole("group", { name: "Bots" })).toHaveCount(0);
   for (const [width, height] of [[320, 568], [1280, 780]] as const) {
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+    await viewsButton(page).tap();
     await expect(page.getByRole("tab", { name: "Threads" })).toBeInViewport({ ratio: 1 });
+    await viewsButton(page).tap();
   }
 });
 
@@ -125,7 +128,7 @@ test("read-only activity and filtered threads retain their place across tabs", a
   await expect(page.getByRole("button", { name: /Approve|Deny|Pause|Nudge|Send/ })).toHaveCount(0);
 
   const list = page.getByRole("tabpanel", { name: "Threads" });
-  await page.getByRole("tab", { name: "Threads" }).tap();
+  await goToView(page, "Threads");
   const entries = list.locator("summary");
   await expect(entries).toHaveCount(30);
   await list.getByRole("button", { name: /Show more/ }).tap();
@@ -141,14 +144,14 @@ test("read-only activity and filtered threads retain their place across tabs", a
   await entries.tap();
   const context = list.getByText("Review the request in T3 Code.", { exact: true });
   await expect(context).toBeVisible();
-  await page.getByRole("tab", { name: "The Office" }).tap();
+  await goToView(page, "The Office");
   await page.getByRole("button", { name: "Threads", exact: true }).tap();
   await expect(search).toHaveValue("Anthropic");
   await expect(list.getByRole("checkbox")).toBeChecked();
   await expect(context).toBeVisible();
-  await page.getByRole("tab", { name: "Activity" }).tap();
+  await goToView(page, "Activity");
   await expect(history).toBeVisible();
-  await page.getByRole("tab", { name: "Threads" }).tap();
+  await goToView(page, "Threads");
   await expect(page.locator("body")).not.toContainText(/private-id|Private thread|private-approval/);
 
   bus.publishBatch(mapMilestone({
@@ -187,9 +190,9 @@ test("a thread outside the first four can be followed as its status changes", as
   await expect(report).toContainText("Needs approval");
   await expect(actor).toHaveAttribute("data-zone", "table");
   await expect(actor).toHaveAttribute("data-bot", slot!);
-  await page.getByRole("tab", { name: "Threads" }).tap();
+  await goToView(page, "Threads");
   await expect(list.getByRole("searchbox")).toHaveValue(target);
-  await page.getByRole("tab", { name: "The Office" }).tap();
+  await goToView(page, "The Office");
   await expect(actor).toHaveAccessibleName(`${target}: Needs approval`);
   bus.setMode("t3-degraded");
   await expect(report).toContainText("Updates interrupted");
@@ -260,7 +263,7 @@ test("degradation and a dropped stream preserve the last live snapshot until rec
   await closeServer();
   await expect(page.getByText("Reconnecting", { exact: true })).toBeVisible();
   await expect(list.getByText(first!.payload.name!)).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Talk to R2-T3" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Talk to R2-T3", includeHidden: true })).toHaveCount(0);
   bus.publishBatch(mapMilestone(approval, undefined, { environmentId: "test" }));
   bus.setMode("t3-live");
   await serve(bus);
@@ -277,12 +280,15 @@ test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", as
   await serve(bus);
   await page.goto("/");
   await expect(page.getByText("Simulator", { exact: true })).toBeVisible();
+  const views = viewsButton(page);
+  await views.press("Enter");
   const office = page.getByRole("tab", { name: "The Office" });
   const talk = page.getByRole("tab", { name: "Talk to R2-T3" });
   await expect(office).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab")).toHaveCount(2);
   await office.press("ArrowRight");
   await expect(talk).toBeFocused();
+  await talk.press("Enter");
   const draft = page.getByRole("textbox");
   const example = "Dot, plan the next release";
   await page.getByRole("button", { name: example }).tap();
@@ -290,8 +296,10 @@ test("labeled simulator supports thumb controls, keyboard tabs, and a nudge", as
   await expect(draft).toBeFocused();
   expect(bus.store.messages.some((entry) => entry.from === "operator")).toBe(false);
   await draft.fill("");
+  await views.press("Enter");
   await talk.press("ArrowLeft");
   await expect(office).toBeFocused();
+  await office.press("Enter");
   const dot = page.getByRole("group", { name: "Bots" }).getByRole("button", { name: "Dot" });
   await dot.tap();
   const dialog = page.getByRole("dialog", { name: "Dot" });

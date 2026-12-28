@@ -121,7 +121,9 @@ export function portraitPlan(height: number): Plan {
     plants: [{ x: 23, y: table.y - 12 }, { x: 368, y: table.y + 25 }],
     table,
     spots: {
-      board: { dot: { x: 70, y: wall + 40 }, muse: { x: 116, y: wall + 53 }, claude: { x: 166, y: wall + 43 }, grokbot: { x: 214, y: wall + 52 } },
+      // Keep even the rightmost speaker's face clear of the equipment shelf,
+      // whose left edge sits at x=202. Stagger the crew across the board.
+      board: { dot: { x: 32, y: wall + 53 }, muse: { x: 79, y: wall + 40 }, claude: { x: 126, y: wall + 55 }, grokbot: { x: 174, y: wall + 40 } },
       nook: { muse: { x: 177, y: counterFront }, claude: { x: 231, y: counterFront }, dot: { x: 284, y: counterFront }, grokbot: { x: 341, y: counterFront } },
       table: {
         claude: { x: 151, y: table.y - table.depth - 9 },

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToView } from "./views.ts";
 
 test.use({ baseURL: "http://127.0.0.1:4194" });
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const tab = (page: Page, name: RegExp) => page.getByRole("tab", { name });
 const actor = (page: Page, name: string) => page.getByRole("group", { name: "Bots" }).getByRole("button", { name });
 
 async function send(page: Page, prompt: string) {
@@ -17,7 +17,7 @@ test("a first run has a moving lead and an accessible inspector even while pause
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
-  await expect(tab(page, /Office/)).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#tab-office")).toHaveAttribute("aria-selected", "true");
   await expect(button(page, "Local simulator")).toBeVisible();
   await button(page, "Pet the studio cat").tap();
   await expect(button(page, "The studio cat is purring")).toBeVisible();
@@ -31,8 +31,8 @@ test("a first run has a moving lead and an accessible inspector even while pause
   const close = button(page, "Close");
   await expect(close).toBeInViewport({ ratio: 1 });
   await close.tap();
-  await tab(page, /Talk/).tap();
-  await tab(page, /Office/).tap();
+  await goToView(page, "Talk to R2-T3");
+  await goToView(page, "The Office");
   await expect(button(page, "Switch to northern lights")).toBeVisible();
   await button(page, "Resume scene").tap();
   await expect(page.locator(".walker[data-lead]")).toHaveAttribute("data-bot", "muse", { timeout: 7000 });
@@ -54,9 +54,9 @@ test("the clock stops offstage and resumes the same step, even in reduced motion
   await expect(room).toHaveAttribute("data-step", "0");
   expect(await room.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
   await page.clock.fastForward(3000);
-  await tab(page, /Talk/).tap();
+  await goToView(page, "Talk to R2-T3");
   await page.clock.fastForward(20_000);
-  await tab(page, /Office/).tap();
+  await goToView(page, "The Office");
   await expect(room).toHaveAttribute("data-step", "0");
   await page.clock.fastForward(1450);
   await expect(room).toHaveAttribute("data-step", "1");
@@ -103,11 +103,11 @@ test("custom prompts can queue, replay without resending, and share a scene with
   await button(page, "Next scene").tap();
   await expect(lead).toContainText(/wedding/i);
   await button(page, "End scene").tap();
-  await tab(page, /Talk/).tap();
+  await goToView(page, "Talk to R2-T3");
   await watch.first().tap();
   await expect(lead).toContainText(/birthday card/i);
   await button(page, "End scene").tap();
-  await tab(page, /Talk/).tap();
+  await goToView(page, "Talk to R2-T3");
   await expect(page.locator(".message.you")).toHaveCount(2);
   await send(page, "Launch a tiny rocket");
   await expect(watch).toHaveCount(3);
@@ -122,7 +122,7 @@ test("the phone preview keeps sample threads separate from the local studio", as
   await page.goto("/");
   await button(page, "Switch to daylight").tap();
   await page.getByRole("combobox").selectOption("print");
-  await tab(page, /Threads/).tap();
+  await goToView(page, "Threads");
   const view = page.getByRole("tabpanel", { name: "Threads" });
   await expect(view.getByText("Sample data · Read only")).toBeVisible();
   await expect(button(page, "T3 preview")).toBeVisible();
@@ -145,8 +145,8 @@ test("the phone preview keeps sample threads separate from the local studio", as
   await expect(button(page, "Run")).toBeVisible();
   await expect(button(page, "Switch to northern lights")).toBeVisible();
   await expect(page.getByRole("combobox")).toHaveValue("print");
-  await tab(page, /Threads/).tap();
-  await tab(page, /Talk/).tap();
+  await goToView(page, "Threads");
+  await goToView(page, "Talk to R2-T3");
   await page.getByRole("textbox").fill("Dot, design a surprise");
   await page.goBack();
   await expect(view.getByRole("searchbox")).toHaveValue("iPhone");
@@ -191,7 +191,7 @@ test("choosing a different receipt then returning does not replay the first step
   await expect(watch).toHaveCount(2);
   await watch.first().tap();
   await page.clock.fastForward(3900);
-  await tab(page, /Talk/).tap();
+  await goToView(page, "Talk to R2-T3");
   await watch.last().tap();
   await expect(page.locator(".bubble[data-featured=true]")).toContainText(/icons/i);
   await button(page, "Next scene").tap();
@@ -222,7 +222,7 @@ test("a personal stack survives reload and follows a sample without connecting t
   await button(page, "Close my stack").tap();
   await page.reload();
   await expect(rail.getByRole("button", { name: "My telescope" })).toHaveAttribute("data-machine", "scope");
-  await tab(page, /Threads/).tap();
+  await goToView(page, "Threads");
   await page.getByRole("searchbox").fill("Gemini");
   await page.locator("summary:visible").tap();
   await page.getByRole("button", { name: "Watch in The Office" }).tap();

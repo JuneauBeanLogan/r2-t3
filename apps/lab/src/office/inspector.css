@@ -1,0 +1,258 @@
+.inspector {
+  --pulse: var(--mint);
+  --glow: color-mix(in srgb, var(--bot), var(--pulse) 42%);
+  position: fixed;
+  inset: auto 0 calc(100% - var(--app-top) - var(--app-height));
+  width: 100%;
+  max-width: none;
+  max-height: calc(var(--app-height) - max(12px, env(safe-area-inset-top)));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scroll-padding-block: 6px;
+  animation: inspect-rise .32s var(--ease);
+}
+.inspector:is([data-mood="paused"], [data-mood="waiting"]) { --pulse: var(--amber); }
+.inspector[data-mood="blocked"] { --pulse: var(--coral); }
+.inspector[data-mood="away"] { --pulse: var(--soft); }
+.inspector::backdrop {
+  background: linear-gradient(#050e1912, #06132626 50%, #060e1b7a);
+  animation: fade .25s;
+}
+.inspector button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.inspector button:disabled { color: var(--soft); opacity: .72; }
+.inspector button:active:not(:disabled) { transform: translateY(1px); }
+.inspector :focus-visible { outline-offset: 1px; }
+
+/* The projection fades up over the scene. Only its reading surface needs
+   to be opaque. The modal sits above the app's safe area padding. */
+.inspector-body {
+  padding: 54px max(22px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  background:
+    radial-gradient(ellipse 185px 110px at 50px 96px, color-mix(in srgb, var(--glow) 18%, transparent), transparent),
+    radial-gradient(ellipse 100% 38px at 28% 74px, transparent 91%, #a5e3f15c 93%, transparent 96%) 0 0 / 100% 74px no-repeat,
+    linear-gradient(transparent, #061122e6 48px, var(--paper) 153px, #0c2030);
+}
+.inspector header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.inspector header > div:nth-child(2) { flex: 1; min-width: 0; }
+.inspector h2 { font-size: 23px; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; }
+.inspector header p {
+  color: #cadbe6;
+  font-size: 14px;
+  line-height: 1.38;
+  text-wrap: balance;
+}
+.inspector header .icon-button {
+  align-self: flex-start;
+  margin: -4px -8px 0 0;
+  border-radius: 50%;
+}
+.inspect-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--pulse);
+  width: 56px;
+  height: 58px;
+}
+.inspect-avatar > svg:first-child {
+  position: absolute;
+  width: 86px;
+  bottom: -12px;
+  filter: drop-shadow(0 0 5px var(--pulse));
+}
+.inspect-avatar .figure {
+  position: relative;
+  width: 46px;
+  filter: drop-shadow(0 0 12px var(--glow));
+}
+.inspector .now { margin: 17px 0 9px; }
+.inspector .now-task { font-size: 17px; font-weight: 550; line-height: 1.35; }
+.inspector .now-place { color: var(--pulse); font-size: 14px; }
+.inspector .now-brief { font-size: 15px; color: var(--soft); margin-top: 4px; }
+.inspector .problem { font-size: 14px; color: var(--coral); margin-top: 8px; }
+
+.inspector-actions svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.inspector .nudge {
+  display: flex;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 1px;
+}
+.inspector .nudge::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, #accdea75, #a3cfed3d);
+}
+.inspector .nudge:focus-within::after { height: 2px; background: var(--mint); box-shadow: 0 0 8px #6fe3fb82; }
+.inspector .nudge input:focus-visible { outline: none; }
+.inspector .nudge input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  font-size: 16px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  caret-color: var(--mint);
+}
+.inspector .nudge input::placeholder { color: var(--soft); opacity: 1; }
+.inspector .nudge button { font-weight: 600; color: var(--mint); background: transparent; }
+.inspector .nudge button:disabled { color: var(--soft); }
+.inspector .choices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 15px;
+}
+.inspector .choices svg { color: var(--soft); }
+.inspector .choices [aria-expanded=true],
+.inspector .choices [aria-expanded=true] svg { color: var(--mint); }
+
+/* The actual cast of skins is a row of little previews on a single light trail. */
+.inspector .skins { padding: 10px 0 4px; animation: inspect-rise .24s var(--ease); }
+.inspector .skins > p {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.inspector .skins > p span:last-child { color: var(--mint); }
+.inspector .skin-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: linear-gradient(90deg, transparent, #88e7ef6b 12%, #88e7ef6b 88%, transparent) 0 89% / 100% 1px no-repeat;
+}
+.inspector .skin-row button {
+  position: relative;
+  height: 56px;
+  background: radial-gradient(ellipse 50% 50%, #d2eaff66, transparent);
+}
+.inspector .skin-row button[aria-pressed=true] {
+  background: radial-gradient(ellipse 50% 11% at 50% 89%, #9dffe3 1%, #6dffed33 60%, transparent),
+    radial-gradient(ellipse 50% 50%, #96f7f4c7, transparent);
+}
+.inspector .skin-row button[aria-pressed=true]::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: var(--mint);
+}
+.inspector .skin-row .figure { width: 31px; transition: transform .22s var(--ease); }
+.inspector .skin-row [aria-pressed=true] .figure { transform: translateY(-6px) scale(1.13); }
+
+/* Above the desk, the anchored view follows the actor to whichever side fits. */
+.inspector:not([data-sheet]) {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1100;
+  width: min(366px, 100% - 16px);
+  max-height: calc(100% - 16px);
+  border-radius: 30px;
+  box-shadow: 0 22px 56px -12px #050818ac;
+  background: #071220f5;
+  backdrop-filter: blur(8px);
+}
+.inspector:not([data-sheet]) .inspector-body {
+  padding: 22px 22px 12px;
+  background: radial-gradient(ellipse 200px 115px at 50px 62px, color-mix(in srgb, var(--glow) 25%, transparent), transparent);
+}
+@media (max-width: 359px), (max-height: 470px) {
+  .inspector[data-sheet] .inspector-body {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  .inspector .choices { font-size: 14px; }
+  .inspector .choices button { gap: 3px; }
+  .inspector header { gap: 10px; }
+  .inspector h2 { font-size: 21px; }
+  .inspector .now { margin: 12px 0 4px; }
+}
+/* A landscape phone uses the side of the stage so that the office is
+   still in view. A raised keyboard leaves just enough height for a row. */
+@media (min-width: 560px) and (orientation: landscape) {
+  :root:not([data-keyboard="open"]) .inspector[data-sheet] {
+    left: auto;
+    width: calc(clamp(380px, 54vw, 450px) + env(safe-area-inset-right));
+    height: var(--app-height);
+    max-height: var(--app-height);
+  }
+  :root:not([data-keyboard="open"]) .inspector[data-sheet] .inspector-body {
+    min-height: 100%;
+    display: grid;
+    align-content: center;
+    padding: max(10px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) 68px;
+    background:
+      radial-gradient(ellipse 102px 115px at 102px 30%, color-mix(in srgb, var(--glow) 20%, transparent), transparent),
+      linear-gradient(90deg, transparent, #061122ee 62px, var(--paper) 160px, #0c2030);
+  }
+  :root[data-keyboard="open"] .inspector[data-sheet] .inspector-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 1.35fr);
+    gap: 2px 18px;
+  }
+  :root[data-keyboard="open"] .inspector[data-sheet] .inspector-actions { grid-column: 2; grid-row: 1 / span 2; }
+  :root[data-keyboard="open"] .inspector[data-sheet] .skins { grid-column: 1 / -1; }
+}
+@media (max-height: 359px) {
+  .inspector[data-sheet] .now { margin: 6px 0 2px; }
+  .inspector[data-sheet] .skins { padding: 0; }
+  .inspector[data-sheet] .skins > p { margin-bottom: 0; }
+}
+:root[data-keyboard="open"] .inspector[data-sheet] .inspector-body {
+  padding-block: 10px;
+  background: #071627fa;
+}
+:root[data-keyboard="open"] .inspector[data-sheet] header p { display: none; }
+:root[data-keyboard="open"] .inspector[data-sheet] .inspector-actions { align-self: start; }
+@media (hover: hover) {
+  .inspector button:not(:disabled):hover, .inspector .choices button:hover svg { color: var(--mint); }
+  .inspector .skin-row button:not([aria-pressed=true]):hover .figure { transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspector:not([data-mood=paused],[data-mood=away]) .inspect-avatar .eyes-open { animation: blink 5s infinite; }
+  .inspector[data-mood=working] .inspect-avatar .figure { animation: inspect-hover 3.6s ease-in-out infinite; }
+}
+@keyframes inspect-hover { 50% { transform: translateY(-3px); } }
+@keyframes inspect-rise {
+  from { opacity: 0; transform: translateY(18px); }
+}

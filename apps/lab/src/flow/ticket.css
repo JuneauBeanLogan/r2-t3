@@ -15,18 +15,18 @@
   gap: 8px;
   text-align: left;
   padding: 2px 9px;
-  border: 1px solid #967858;
-  background: #203446;
+  border: 0;
+  background: radial-gradient(closest-side at 22% 48%,#feb6404d,transparent);
   color: #ffe7b0;
   font-size: 14px;
   font-weight: 650;
   line-height: 1.15;
-  border-radius: 13px;
+  text-shadow: 0 0 8px currentColor;
 }
 .flow-ticket .equipment { width: 38px; }
 .flow-ticket small { display: block; font-size: 12px; font-weight: 450; }
-.flow-ticket[data-ticket=ready] { color: #0e3535; background: #9bf1d7; border-color: #498577; }
-.flow-ticket[data-ticket=attention] { color: #432538; background: #ffc988; }
+.flow-ticket[data-ticket=ready] { color: var(--mint); background: radial-gradient(closest-side at 22% 48%,#69edba70,transparent); }
+.flow-ticket[data-ticket=attention] { color: var(--amber); }
 .tool-shelf [data-ticket] .film-bulb { stroke: #fff6bb; stroke-width: 5; }
 .tool-shelf [data-ticket=ready] .equipment { filter: drop-shadow(0 0 5px #93ffdc); }
 .tool-shelf [data-ticket=ready] bdi { color: #bcffec; }
@@ -38,7 +38,6 @@
 @keyframes issue-ticket { from { opacity: .6; transform: translateY(6px); } }
 @keyframes lift-ticket { 42% { transform: translateY(-3px) rotate(-10deg); } }
 
-/* Headers share space with tabs in landscape and on tablets. */
 @media (max-height: 539px) and (orientation: landscape) {
   .app[data-tab=office] .identity { min-height: 52px; gap: 6px; }
 }

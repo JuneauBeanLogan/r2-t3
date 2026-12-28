@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToView } from "./views.ts";
 
 const baseURL = "http://127.0.0.1:4194";
 test.use({ baseURL, viewport: { width: 390, height: 664 } });
@@ -57,7 +58,7 @@ test("Talk offers the projector without sending either the message or a request"
   await open.tap();
   await expect(idea(page)).toHaveValue("a candle lights a tiny bookstore");
   await button(page, "Close Flow").tap();
-  await page.getByRole("tab", { name: /Talk/ }).tap();
+  await goToView(page, "Talk to R2-T3");
   await expect(message).toHaveValue(original);
   expect(posted).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToView } from "./views.ts";
 
 test.use({ baseURL: "http://127.0.0.1:4195", viewport: { width: 390, height: 664 } });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -23,7 +24,7 @@ test("a writer can finish off the shelf without taking focus or replacing an uns
     await expect(ticket).toBeInViewport({ ratio: .98 });
     expect(await ticket.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const next = document.querySelector(".tabs")!.getBoundingClientRect();
+      const next = document.querySelector(".view-control")!.getBoundingClientRect();
       const status = document.querySelector(".connection")!.getBoundingClientRect();
       return box.width >= 44 && box.height >= 44 && box.right <= status.left &&
         (box.bottom <= next.top || box.right <= next.left);
@@ -33,14 +34,14 @@ test("a writer can finish off the shelf without taking focus or replacing an uns
   await page.getByRole("group", { name: "Tool slots" }).getByRole("button", { name: "Google Flow" }).tap();
   await button(page, "Remove").tap();
   await button(page, "Close my stack").tap();
-  await page.getByRole("tab", { name: /Talk/ }).tap();
+  await goToView(page, "Talk to R2-T3");
   const input = page.getByRole("textbox", { name: "Message R2-T3" });
   const second = "Flow, a candle lights a tiny bookstore";
   await input.fill(second);
   await button(page, "Return to current Flow draft").tap();
   await expect(page.getByRole("dialog")).toContainText("little orange cat");
   await button(page, "Minimize Flow").tap();
-  await page.getByRole("tab", { name: /Talk/ }).tap();
+  await goToView(page, "Talk to R2-T3");
   await input.focus();
   release();
   const ready = button(page, "Flow prompt ready");
@@ -67,7 +68,7 @@ test("Back minimizes a still-running writer and its timeout stays recoverable", 
   await expect(button(page, "Minimize Flow")).toBeVisible();
   await page.goBack();
   await expect(button(page, "Writing your Flow prompt")).toBeVisible();
-  await page.getByRole("tab", { name: "Threads" }).tap();
+  await goToView(page, "Threads");
   await page.clock.fastForward(46_000);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button(page, "Check your Flow draft").tap();

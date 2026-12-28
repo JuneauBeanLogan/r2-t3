@@ -2,10 +2,10 @@ import { action, lead, PROJECTS, type Model, type Project, type Run, type Step }
 import type { Show } from "./useProject.ts";
 import type { Plan } from "./plan.ts";
 import { BotFigure } from "../BotFigure.tsx";
-import { Blueprint, ToolInUse } from "./Props.tsx";
+import { Blueprint, Sketch, ToolInUse } from "./Props.tsx";
 import { FilmStill, Popcorn } from "./Film.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
-import { useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import "./workbench.css";
 
 function Rocket({ step }: { step: Step }) {
@@ -170,73 +170,107 @@ export function FinishedModel({ model }: { model: Model }) {
   }
 }
 
-export function Keepsakes({ plan, items }: { plan: Plan; items: Model[] }) {
-  const { x, y, depth, width } = plan.table;
-  const scale = Math.min(.78, 2 / items.length) * width / 157;
-  const spacing = Math.min(49, 139 / items.length) * width / 157;
+// Yesterday's builds stay on the window sill so a new one can take the stage.
+export function Keepsakes({ plan, items, scale, open }: {
+  plan: Plan; items: Model[]; scale: number; open: () => void;
+}) {
+  const size = Math.min(.68, 2 / items.length);
+  const spacing = Math.min(43, 135 / items.length);
+  const wide = plan.id === "wide";
+  const width = Math.max(44, Math.min(174, plan.width * scale * (wide ? .14 : .29)));
   return (
-    <g className="keepsakes" transform={`translate(${x} ${y - 27 * plan.furniture - depth * .33})`}>
-      {items.map((item, index) => (
-        <g key={item} data-keepsake={item} transform={`translate(${(index - (items.length - 1) / 2) * spacing}) scale(${scale})`}>
-          <ellipse rx="29" ry="6" fill="#713742" opacity=".32" />
-          <FinishedModel model={item} />
-        </g>
-      ))}
-    </g>
+    <button type="button" className="view-shelf" aria-haspopup="dialog" aria-label="View keepsakes"
+      onClick={open} style={{
+        top: Math.max(3, plan.wall * scale * .1),
+        left: plan.width * scale * (wide ? .466 : .5),
+        width, height: Math.max(44, width * .47),
+      }}>
+      <svg className="keepsakes" viewBox="-80 -58 160 72" aria-hidden="true">
+        <path d="M-72-5H72L77 2V8H-77V2Z" fill="#8c4937" />
+        <path d="M-72-5H72L77 2H-77Z" fill="#ffce8d" />
+        {items.map((item, index) => (
+          <g key={item} data-keepsake={item} transform={`translate(${(index - (items.length - 1) / 2) * spacing} -2) scale(${size})`}>
+            <ellipse rx="29" ry="6" fill="#713742" opacity=".32" />
+            <FinishedModel model={item} />
+          </g>
+        ))}
+        <path d="M-69 0l3-9 3 9 10 3-10 3-3 9-3-9-10-3Z" fill="#ffe790" stroke="#6a402c" />
+      </svg>
+    </button>
   );
 }
 
-export function RunControls({ show, onWrite, onPick }: {
-  show: Show; onWrite: () => void; onPick: (id: BotId) => void;
+export function Playback({ show, run, onPick }: {
+  show: Show; run: Run; onPick: (id: BotId) => void;
 }) {
-  const [project, setProject] = useState<Project>("rocket");
-  const run = show.run;
-  const actor = run && lead(run);
+  const actor = lead(run);
   const waiting = show.waitingFor;
   const resume = waiting ? "Resume " + PROFILES[waiting].name : null;
   return (
     <div className="run-controls">
-      {run && actor ? (
-        <>
-          <BotFigure bot={actor} />
-          <div className="run-caption" role="status">
-            <strong>
-              {run.paused ? "Paused" : run.step === 4 ? "Finale" : PROFILES[actor].name}
-              <small className={show.pending ? "secondary-step" : undefined}> · {run.step + 1} / 5</small>
-              {show.pending ? " · " + show.pending + " queued" : ""}
-            </strong>
-            <span className="run-title">{resume ?? action(run)}</span>
-            <StepStrip run={run} show={show} />
-          </div>
-          <button className="icon-button" aria-label={resume ? resume + " in details" : run.paused ? "Resume scene" : "Pause scene"}
-            onClick={waiting ? () => onPick(waiting) : show.toggle} type="button">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d={run.paused ? "M6 3v14l10-7z" : "M7 4v12M13 4v12"} /></svg>
-          </button>
-          <button className="icon-button" aria-label={show.pending ? "Next scene" : "End scene"} onClick={show.stop} type="button">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d={show.pending ? "M5 4v12l8-6zM16 4v12" : "m5 5 10 10m0-10L5 15"} /></svg>
-          </button>
-        </>
-      ) : (
-        <>
-          <label className="pick-project">
-            <span>{show.available ? "Try a prompt" : "Resume a bot first"}</span>
-            <select aria-label="Choose a sample prompt" value={project} onChange={(e) => {
-              if (e.target.value === "write") onWrite();
-              else setProject(e.target.value as Project);
-            }}>
-              {Object.entries(PROJECTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              <option value="write">Write my own…</option>
-            </select>
-            <b className="compact-prompt" aria-hidden="true">{shortTitles[project]}</b>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.7" /></svg>
-          </label>
-          <button className="start-scene" disabled={!show.available} onClick={() => show.start(project)} type="button">
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M3 2.2Q3 1 4 1.6L14 7.4Q15 8 14 8.6L4 14.4Q3 15 3 13.8Z" /></svg>
-            Run
-          </button>
-        </>
-      )}
+      <BotFigure bot={actor} />
+      <div className="run-caption" role="status">
+        <strong>
+          {run.paused ? "Paused" : run.step === 4 ? "Finale" : PROFILES[actor].name}
+          <small className={show.pending ? "secondary-step" : undefined}> · {run.step + 1} / 5</small>
+          {show.pending ? " · " + show.pending + " queued" : ""}
+        </strong>
+        <span className="run-title">{resume ?? action(run)}</span>
+        <StepStrip run={run} show={show} />
+      </div>
+      <button className="icon-button" aria-label={resume ? resume + " in details" : run.paused ? "Resume scene" : "Pause scene"}
+        onClick={waiting ? () => onPick(waiting) : show.toggle} type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d={run.paused ? "M6 3v14l10-7z" : "M7 4v12M13 4v12"} /></svg>
+      </button>
+      <button className="icon-button" aria-label={show.pending ? "Next scene" : "End scene"} onClick={show.stop} type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d={show.pending ? "M5 4v12l8-6zM16 4v12" : "m5 5 10 10m0-10L5 15"} /></svg>
+      </button>
     </div>
+  );
+}
+
+export function Launch({ show, project, choose, onWrite }: {
+  show: Show; project: Project; choose: (project: Project) => void; onWrite: () => void;
+}) {
+  const beam = useId();
+  const hint = useId();
+  return (
+    <>
+      <label className="pick-project">
+        <select aria-label="Choose a sample prompt" value={project} onChange={(e) => {
+          if (e.target.value === "write") onWrite();
+          else choose(e.target.value as Project);
+        }}>
+          {Object.entries(PROJECTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          <option value="write">Write my own…</option>
+        </select>
+        <b className="compact-prompt" aria-hidden="true">{show.available ? shortTitles[project] : "Resume a bot"}</b>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.7" /></svg>
+      </label>
+      <span id={hint} className="visually-hidden">{show.available ? PROJECTS[project] : "Resume a bot first"}</span>
+      <button className="start-scene" aria-label="Run" aria-describedby={hint} disabled={!show.available}
+        onClick={() => show.start(project)} type="button">
+        <svg key={project} className="proposal" viewBox="-40 -40 80 65" aria-hidden="true">
+          <defs>
+            <linearGradient id={beam} x2="0" y2="1">
+              <stop stopColor="#0f6d8a" stopOpacity="0" />
+              <stop offset=".45" stopColor="#113651" stopOpacity=".8" />
+              <stop offset="1" stopColor="#053352" />
+            </linearGradient>
+          </defs>
+          <ellipse rx="30" ry="7" cy="13" fill="#162e48" stroke="#65d9e9" strokeWidth="1.5" />
+          <ellipse rx="21" ry="4" cy="13" fill="#4ce1d4" stroke="#aafff9" />
+          <path d="M-18 12 -35-35H35L18 12Z" fill={`url(#${beam})`} />
+          <ellipse rx="22" ry="4" cy="13" fill="#98fff3" opacity=".5" />
+          <g transform="translate(0 -13)"><Sketch model={project} /></g>
+        </svg>
+        <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" fill="currentColor">
+          <circle cx="22" cy="22" r="18" fill="none" stroke="currentColor" />
+          <path d="M17 14q0-2 2-1l13 8q2 1 0 2l-13 8q-2 1-2-1Z" />
+        </svg>
+        {show.available ? "Run" : "Paused"}
+      </button>
+    </>
   );
 }
 

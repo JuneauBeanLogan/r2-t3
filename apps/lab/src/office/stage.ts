@@ -126,12 +126,16 @@ export class Stage {
   measure(): void {
     const room = this.active[0]?.figure?.parentElement;
     this.controls = [];
-    for (const selector of [".sky-toggle", ".stack-switch", ".tool-shelf"]) {
-      const node = room?.querySelector<HTMLElement>(selector);
-      if (node) this.controls.push({
-        left: node.offsetLeft, right: node.offsetLeft + node.offsetWidth,
-        top: node.offsetTop, bottom: node.offsetTop + node.offsetHeight,
-      });
+    if (room) {
+      const origin = room.getBoundingClientRect();
+      const fixed = ".sky-toggle, .stack-switch, .tool-shelf, .radio, .launch, .compass-seat, .view-shelf, .roster bdi, .roster small, .projected button";
+      for (const control of room.querySelectorAll(fixed)) {
+        const box = control.getBoundingClientRect();
+        if (box.width && box.height) this.controls.push({
+          left: box.left - origin.left, right: box.right - origin.left,
+          top: box.top - origin.top, bottom: box.bottom - origin.top,
+        });
+      }
     }
     for (const actor of this.active) {
       const node = actor.bubble;

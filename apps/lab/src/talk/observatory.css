@@ -1,0 +1,96 @@
+.observatory {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  margin: auto;
+  width: min(100%, 540px);
+  aspect-ratio: 480 / 272;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+}
+
+.observatory .receiver {
+  z-index: -1;
+  position: absolute;
+  width: 100%;
+  inset: 0;
+  overflow: visible;
+  mask-image: linear-gradient(90deg, transparent, black 15% 85%, transparent);
+}
+
+.observatory .sky-ribbon { animation: polar-sky 18s ease-in-out alternate infinite; }
+.observatory .dish {
+  transform-origin: 0 0;
+  transform: rotate(var(--bearing, 23deg));
+  transition: transform .64s cubic-bezier(.2,.78,.3,1.1);
+}
+.observatory .beam { opacity: .12; transition: opacity .2s; }
+.observatory .ping { opacity: 0; stroke-dasharray: 5 72; }
+
+.observatory[data-tuned] .beam,
+.observatory:focus-within .beam { opacity: .42; }
+.observatory[data-tuned] .ping,
+.stream[data-thinking=true] .ping,
+.talk[data-listening=true] .ping { opacity: 1; animation: ping-dish 1.25s linear infinite; }
+
+.observatory[data-tuned=dot] [data-star=dot],
+.observatory[data-tuned=claude] [data-star=claude],
+.observatory[data-tuned=grokbot] [data-star=grokbot],
+.observatory[data-tuned=muse] [data-star=muse] { stroke: #ffcc7b; filter: drop-shadow(0 0 5px #ffae4c); }
+
+.observatory button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  align-content: end;
+  gap: 8px;
+  color: #d6ecfd;
+  font-size: clamp(12px, 4.2cqw, 16px);
+  font-weight: 600;
+  line-height: 20px;
+  --lamp: #96ccff;
+}
+.observatory button[data-bot=claude] { --lamp: #ffb676; }
+.observatory button[data-bot=grokbot] { --lamp: #7bf2ce; }
+.observatory button[data-bot=muse] { --lamp: #ffa4be; }
+.observatory button:first-of-type,
+.observatory button:last-of-type { bottom: 11%; }
+.observatory button::before {
+  content: "";
+  position: absolute;
+  width: 71%;
+  aspect-ratio: 5 / 1;
+  bottom: 23px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--lamp), transparent 72%);
+  border: 1px solid var(--lamp);
+  opacity: .76;
+  box-shadow: 0 2px 6px #071627, 0 1px 12px color-mix(in srgb, var(--lamp) 53%, transparent);
+}
+.observatory .figure {
+  position: relative;
+  width: 55%;
+  transition: transform .2s var(--ease), opacity .23s var(--ease);
+  filter: drop-shadow(0 5px 6px #061328d9);
+}
+.observatory button:active .figure,
+.observatory button:focus-visible .figure { transform: translateY(-5px); }
+/* Leave a faint reflection on the platform when a teammate is standing by the microphone. */
+.talk[data-called~=dot] .observatory [data-bot=dot] .figure,
+.talk[data-called~=claude] .observatory [data-bot=claude] .figure,
+.talk[data-called~=grokbot] .observatory [data-bot=grokbot] .figure,
+.talk[data-called~=muse] .observatory [data-bot=muse] .figure { opacity: .24; }
+.observatory .eyes-open { animation: blink 5s infinite; }
+.observatory [data-bot=claude] .eyes-open { animation-delay: -1.4s; }
+.observatory [data-bot=grokbot] .eyes-open { animation-delay: -3.2s; }
+.observatory [data-bot=muse] .eyes-open { animation-delay: -2s; }
+@media (hover: hover) {
+  .observatory button:hover .figure { transform: translateY(-5px); }
+  .observatory button:hover { color: var(--lamp); }
+}
+@keyframes ping-dish { to { stroke-dashoffset: -77; } }
+@keyframes polar-sky { from { opacity: .6; } to { transform: translate(20px,10px); } }

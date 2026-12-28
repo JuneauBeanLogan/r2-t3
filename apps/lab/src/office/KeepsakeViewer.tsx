@@ -12,31 +12,27 @@ const titles = {
   film: "Moonlight voyage",
 };
 
-function Portrait({ model, daylight }: { model: Model; daylight: boolean }) {
+function Portrait({ model }: { model: Model }) {
   const glow = useId();
   return (
-    <svg viewBox="0 0 330 174" aria-hidden="true" focusable="false">
+    <svg className="keepsake-portrait" viewBox="-82 -91 164 128" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id={glow}>
-          <stop stopColor="#fff2be" stopOpacity=".86" />
+          <stop stopColor="#fff6bd" stopOpacity=".82" />
           <stop offset="1" stopColor="#ffdd8c" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <svg width="330" height="150"><Sky daylight={daylight} /></svg>
-      <circle cx="165" cy="90" r="88" fill={`url(#${glow})`} />
-      <path fill="#9f533f" d="M0 147H330V174H0Z" />
-      <path fill="#dc9261" d="M0 147H330V169H0Z" />
-      <path d="M0 147H330M14 155h73m-30 7h12m173-9h60m-50 8h70" stroke="#ffd090" strokeWidth="2" />
-      <ellipse cx="165" cy="155" rx="98" ry="12" fill="#603036" opacity=".42" />
-      <path d="M77 140v9a88 14 0 0 0 176 0v-9Z" fill="#582e35" />
-      <ellipse cx="165" cy="140" rx="88" ry="14" fill="#efb372" stroke="#ffe9aa" strokeWidth="2" />
-      <ellipse cx="165" cy="140" rx="58" ry="9" fill="#7a3830" opacity=".48" />
-      <path fill="#ffe396" d="M165 152l2.5 4.5 5 2.5-5 2-2.5 5-2.5-5-5-2 5-2.5Z" />
-      <g key={model} transform="translate(165 135) scale(1.85)">
-        <g className="keepsake-reveal"><FinishedModel model={model} /></g>
-        <path className="keepsake-glints" fill="#fff8c6"
-          d="M-45-38l1.5 5 4 1.5-4 1.5-1.5 5-1.5-5-4-1.5 4-1.5ZM46-27l2 6 5 2-5 2-2 6-2-6-5-2 5-2ZM51-39l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" />
+      <circle cy="-27" r="61" fill={`url(#${glow})`} />
+      <g fill="none" stroke="#ffebae" strokeWidth=".45">
+        <ellipse cy="-27" rx="68" ry="25" transform="rotate(-19 0 -27)" opacity=".55" />
+        <circle cy="-27" r="50" strokeDasharray=".5 3.24" />
       </g>
+      <g className="keepsake-glints" fill="#fff2bd">
+        <path d="M-46-60l1.5 5 4 1.5-4 1.5-1.5 5-1.5-5-4-1.5 4-1.5ZM51-23l2 6 5 2-5 2-2 6-2-6-5-2 5-2ZM57-31l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" />
+        <circle cx="-55" cy="6" r="1.6" />
+        <circle cx="34" cy="-61" r="1.2" />
+      </g>
+      <g className="keepsake-reveal" key={model}><FinishedModel model={model} /></g>
     </svg>
   );
 }
@@ -49,8 +45,13 @@ export function KeepsakeViewer({ items, daylight, available, onReplay, onClose }
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  const start = useRef(0);
   const title = useId();
   const [selected, setSelected] = useState(items[items.length - 1]!);
+  const index = items.indexOf(selected);
+  const multiple = items.length > 1;
+  const wrap = (position: number) => (position + items.length) % items.length;
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -60,7 +61,24 @@ export function KeepsakeViewer({ items, daylight, available, onReplay, onClose }
   return (
     <dialog className="keepsake-viewer" aria-labelledby={title} ref={dialog}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onKeyDown={(event) => {
+        if (!choices.current || event.altKey || event.ctrlKey || event.metaKey) return;
+        const buttons = Array.from(choices.current.querySelectorAll("button"));
+        const focused = buttons.findIndex((button) => event.target === button);
+        const current = focused < 0 ? index : focused;
+        let target: number;
+        switch (event.key) {
+          case "ArrowLeft": target = wrap(current - 1); break;
+          case "ArrowRight": target = wrap(current + 1); break;
+          case "Home": target = 0; break;
+          case "End": target = items.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        setSelected(items[target]!);
+        buttons[target]?.focus();
+      }}>
       <article>
         <header>
           <h2 id={title}>Workshop keepsakes</h2>
@@ -69,14 +87,41 @@ export function KeepsakeViewer({ items, daylight, available, onReplay, onClose }
           </button>
         </header>
         <figure>
-          <Portrait model={selected} daylight={daylight} />
-          <figcaption aria-live="polite">{titles[selected]}</figcaption>
+          <figcaption aria-live="polite" aria-atomic="true">
+            {multiple && <span>{index + 1} / {items.length}</span>}
+            {titles[selected]}
+          </figcaption>
+          <div className="keepsake-lake" data-browse={multiple}
+            onPointerDown={(event) => {
+              if (!multiple || !event.isPrimary || event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              start.current = event.clientX;
+            }}
+            onPointerMove={(event) => {
+              if (multiple && event.isPrimary && event.currentTarget.hasPointerCapture(event.pointerId)) {
+                event.currentTarget.style.setProperty("--drift", (event.clientX - start.current) / 3 + "px");
+              }
+            }}
+            onLostPointerCapture={(event) => event.currentTarget.style.removeProperty("--drift")}
+            onPointerUp={(event) => {
+              if (!multiple || !event.isPrimary || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const dx = event.clientX - start.current;
+              if (Math.abs(dx) > 36) setSelected(items[wrap(index - Math.sign(dx))]!);
+            }}>
+            <div className="keepsake-horizon"><Sky daylight={daylight} /></div>
+            <Portrait model={selected} />
+          </div>
         </figure>
         <div className="keepsake-actions">
-          {items.length > 1 && (
-            <div className="keepsake-choices" role="group" aria-label="Choose a keepsake">
-              {items.map((item) => (
+          {multiple && (
+            <div className="keepsake-choices" role="group" aria-label="Choose a keepsake" ref={choices}>
+              <svg viewBox="0 0 100 30" aria-hidden="true">
+                <path d="M0 29.75Q50 2.25 100 29.75" fill="none" stroke="#aedcd7" strokeWidth=".35" />
+              </svg>
+              {/* Match the arc. Each slot sits 2.2% × distance² below its midpoint. */}
+              {items.map((item, i) => (
                 <button key={item} type="button" aria-label={titles[item]} aria-pressed={selected === item}
+                  style={{ top: 2.2 * (i - (items.length - 1) / 2) ** 2 + "cqw" }}
                   onClick={() => setSelected(item)}>
                   <svg viewBox="-41 -65 82 82" aria-hidden="true" focusable="false">
                     <FinishedModel model={item} />
@@ -86,9 +131,10 @@ export function KeepsakeViewer({ items, daylight, available, onReplay, onClose }
             </div>
           )}
           <button type="button" className="keepsake-replay" disabled={!available} onClick={() => onReplay(selected)}>
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
-              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 8a6.3 6.3 0 1 1 1.7 5.6M3 3.5V8h4.5" />
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="31" stroke="currentColor" fill="none" strokeDasharray="1 3.06" />
+              <circle cx="32" cy="32" r="26" fill="currentColor" />
+              <path d="M26 23Q26 21 28 22L43 31Q45 32 43 33L28 42Q26 43 26 41Z" fill="#10303a" />
             </svg>
             Watch again
           </button>

@@ -4,15 +4,20 @@ import type { Bot, BotId } from "../bots.ts";
 import type { Lab } from "../useLab.ts";
 import { useMedia } from "../useMedia.ts";
 import { Inspector } from "./Inspector.tsx";
+import { ViewMark } from "../navigation/Lens.tsx";
+import { WRITERS } from "../flow/brief.ts";
+import { attentionCount, ThreadTrail } from "./Live.tsx";
 import { castThreads, type ThreadActor } from "./cast.ts";
 import { selectedModel } from "./model.ts";
 import { portraitPlan, WIDE, type Plan } from "./plan.ts";
+import { Projection } from "./Projection.tsx";
+import { Radio } from "./Radio.tsx";
 import { Room } from "./Room.tsx";
 import { Stage, type Place } from "./stage.ts";
-import { RunControls } from "./Workbench.tsx";
+import { Keepsakes, Launch } from "./Workbench.tsx";
 import { Carry } from "./Props.tsx";
 import { Lighting, lightSources } from "./Lodge.tsx";
-import { lead, line } from "./projects.ts";
+import { lead, line, type Project } from "./projects.ts";
 import { KeepsakeViewer } from "./KeepsakeViewer.tsx";
 import { equipmentPosition, Toolbox, ToolShelf } from "./Toolbox.tsx";
 import { slotFor } from "./stack.ts";
@@ -35,22 +40,27 @@ interface Position {
   figureHeight: number;
 }
 
-export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalkAbout, onWrite }: {
+export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalkAbout, onTalk, onWrite }: {
   lab: Lab;
   stack: PersonalStack;
   show?: Show;
   active: boolean;
   open: BotId | null;
   onPick: (bot: BotId | null) => void;
+  onTalk: () => void;
   onWrite: () => void;
   onNudge: (bot: BotId, text: string) => Promise<void>;
   onTalkAbout: (bot: BotId) => void;
 }) {
   const selected = lab.bots.find((bot) => bot.id === open);
   const close = useCallback(() => onPick(null), [onPick]);
+  const [project, choose] = useState<Project>("rocket");
+  const launch = show && !show.run && !stack.director.ticket && (
+    <Launch show={show} project={project} choose={choose} onWrite={onWrite} />
+  );
 
   return (
-    <div className="office">
+    <div className="office" data-local={!!show || undefined}>
       <Floor
         bots={lab.bots}
         show={show}
@@ -58,6 +68,9 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
         frozen={!active || show?.frozen || lab.link === "reconnecting"}
         selected={open}
         onOpen={onPick}
+        onTalk={onTalk}
+        active={active}
+        launch={launch}
         inspect={active && selected ? (position) => (
           <Inspector
             {...position}
@@ -71,10 +84,6 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
           />
         ) : undefined}
       />
-      <div className="studio-dock">
-        <Roster bots={lab.bots} open={open} onPick={onPick} />
-        {show && <RunControls show={show} onWrite={onWrite} onPick={onPick} />}
-      </div>
       {active && stack.slot !== null && <Toolbox stack={stack} show={show} />}
     </div>
   );
@@ -82,13 +91,14 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
 
 // The live scene receives observations only. Its inspection panel has no
 // route to the simulator's controls, project scripts or conversation.
-export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads, sample }: {
+export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads, onActivity, sample }: {
   lab: Pick<Lab, "state" | "link">;
   stack: PersonalStack;
   active: boolean;
   follow: string | null;
   onRelease: () => void;
   onThreads: () => void;
+  onActivity?: () => void;
   sample?: boolean;
 }) {
   const previous = useRef<ThreadActor[]>([]);
@@ -105,12 +115,13 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
   const pick = (id: BotId) => setOpen(cast.find(({ bot }) => bot.id === id)?.agent.id ?? null);
   const bots = useMemo(() => cast.map(({ bot }) => bot), [cast]);
   const total = lab.state.agents.filter((agent) => agent.kind === "t3-thread").length;
+  const attention = onActivity && !stale ? attentionCount(lab.state) : 0;
+  const alerts = attention + (attention === 1 ? " alert" : " alerts");
   return (
     <div className="office" data-monitor>
-      <Floor bots={bots} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} monitor
+      <Floor bots={bots} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} cast={cast}
         following={watching?.bot.id} frozen={stale || !active} />
       <div className="studio-dock">
-        {bots.length > 0 && <Roster bots={bots} open={selected?.bot.id ?? null} onPick={pick} cast={cast} />}
         {watching ? (
           <div className="room-report watching" data-stale={stale}>
             <div role="status">
@@ -126,15 +137,21 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
             <button type="button" onClick={onThreads}>Threads <span aria-hidden="true">→</span></button>
           </div>
         )}
+        {attention > 0 && (
+          <button className="office-link" data-attention type="button" onClick={onActivity} aria-label={`${alerts}. Open Activity`}>
+            <ViewMark view="activity" />{alerts}
+          </button>
+        )}
       </div>
-      {active && selected && <ThreadDetail key={selected.agent.id} actor={selected} stale={stale} sample={sample} onClose={() => setOpen(null)} />}
+      {active && selected && <ThreadDetail key={selected.agent.id} actor={selected} state={lab.state}
+        stale={stale} sample={sample} onClose={() => setOpen(null)} />}
       {active && stack.slot !== null && <Toolbox stack={stack} />}
     </div>
   );
 }
 
-function ThreadDetail({ actor, stale, onClose, sample }: {
-  actor: ThreadActor; stale: boolean; onClose: () => void; sample?: boolean;
+function ThreadDetail({ actor, state, stale, onClose, sample }: {
+  actor: ThreadActor; state: Lab["state"]; stale: boolean; onClose: () => void; sample?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -143,39 +160,57 @@ function ThreadDetail({ actor, stale, onClose, sample }: {
     return () => node.close();
   }, []);
   return (
-    <dialog className="thread-detail" aria-labelledby="thread-name" ref={dialog} onCancel={onClose}
+    <dialog className="inspector thread-detail" data-sheet data-bot={actor.bot.id} data-mood={stale ? "away" : actor.bot.mood}
+      aria-labelledby="thread-name" ref={dialog} onCancel={onClose}
       onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
-      <article>
-        <OfficeFigure id={actor.bot.id} look={actor.bot.threadLook} />
-        <div>
-          <small>{[actor.bot.role, selectedModel(actor.agent), stale ? "Last known status" : "Read only"].filter(Boolean).join(" · ")}</small>
-          <h2 id="thread-name" dir="auto">{actor.bot.name}</h2>
-          <strong>{actor.bot.label}</strong>
-          <p>{sample ? "This is a sample. No T3 account is connected."
-            : stale ? "Updates interrupted. Check T3 Code for current status." : "Review and respond in T3 Code."}</p>
-          <time dateTime={actor.agent.updatedAt}>{new Date(actor.agent.updatedAt).toLocaleString()}</time>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close">×</button>
+      <article className="inspector-body">
+        <header>
+          <div className="inspect-avatar" aria-hidden="true">
+            <svg viewBox="0 0 88 30" fill="none" stroke="currentColor">
+              <ellipse cx="44" cy="15" rx="40" ry="12" strokeDasharray="1 4" opacity=".65" />
+              <ellipse cx="44" cy="15" rx="32" ry="9" opacity=".72" />
+              <ellipse cx="44" cy="15" rx="22" ry="6" fill="currentColor" opacity=".24" />
+              <circle cx="15" cy="19" r="2" fill="currentColor" />
+            </svg>
+            <OfficeFigure id={actor.bot.id} look={actor.bot.threadLook} />
+          </div>
+          <div>
+            <small>{[actor.bot.role, selectedModel(actor.agent), stale ? "Last known status" : "Read only"].filter(Boolean).join(" · ")}</small>
+            <h2 id="thread-name" dir="auto">{actor.bot.name}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+          </button>
+        </header>
+        <ThreadTrail state={state} agent={actor.agent} status={actor.bot.label} />
+        <p>{sample ? "This is a sample. No T3 account is connected."
+          : stale ? "Updates interrupted. Check T3 Code for current status." : "Review and respond in T3 Code."}</p>
       </article>
     </dialog>
   );
 }
 
-function Roster({ bots, open, onPick, cast }: {
+// Each desk is a stationary way to reach its owner, even during a walk or a huddle.
+function Roster({ plan, scale, bots, open, onPick, cast }: Fit & {
   bots: Bot[]; open: BotId | null; onPick: (id: BotId) => void; cast?: ThreadActor[];
 }) {
   return (
     <div className="roster" role="group" aria-label="Bots">
-      {bots.map((bot, index) => (
-        <button key={bot.id} type="button" data-bot={bot.id} data-pick={bot.id} aria-haspopup="dialog"
+      {bots.map((bot, index) => {
+        const { x, y } = plan.desks[bot.id];
+        const size = plan.furniture * scale;
+        return <button key={bot.id} type="button" data-bot={bot.id} data-pick={bot.id} aria-haspopup="dialog"
+          style={{
+            left: x * scale, top: Math.min(y * scale - size * 6, plan.height * scale - 22),
+            width: Math.max(74, 118 * size), zIndex: Math.round(y) + 1,
+            paddingTop: Math.max(0, 53 * size - 20), height: 44 + Math.max(0, 53 * size - 20),
+            transform: `translate(-50%,calc(-100% + 22px))`,
+          }}
           aria-label={bot.name} aria-expanded={open === bot.id} onClick={() => onPick(bot.id)}>
-          <OfficeFigure id={bot.id} look={bot.threadLook} asleep={bot.mood === "paused" || bot.mood === "away"} />
-          <span>
-            <bdi>{bot.name.replace(/^(?:Thread|Workflow) ([a-f\d]{6})$/i, "$1")}</bdi>
-            {cast?.[index] && <small>{selectedModel(cast[index].agent)}</small>}
-          </span>
-        </button>
-      ))}
+          <bdi>{bot.name.replace(/^(?:Thread|Workflow) ([a-f\d]{6})$/i, "$1")}</bdi>
+          {cast?.[index] && <small>{selectedModel(cast[index].agent)}</small>}
+        </button>;
+      })}
     </div>
   );
 }
@@ -197,14 +232,17 @@ function useDialogue(bots: Bot[], enabled: boolean, still: boolean) {
   return { speaker: speakers.length ? speakers[turn % speakers.length] : undefined, meeting };
 }
 
-function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, following, frozen }: {
+function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect, show, cast, following, frozen }: {
   bots: Bot[];
   stack: PersonalStack;
   selected: BotId | null;
   onOpen: (id: BotId) => void;
+  onTalk?: () => void;
+  active?: boolean;
+  launch?: ReactNode;
   inspect?: (position: Position) => ReactNode;
   show?: Show;
-  monitor?: boolean;
+  cast?: ThreadActor[];
   following?: BotId;
   frozen?: boolean;
 }) {
@@ -218,11 +256,24 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
   const run = show?.run;
   const shelf = show?.shelf;
   const paused = frozen || run?.paused || viewing || stack.slot !== null;
-  const ambient = !monitor && !run;
+  // Only the browser demo can cast a helper. A project keeps the table,
+  // and a real T3 agent's identity, task and location are never repurposed.
+  const ticket = show && !run && !viewing ? stack.director.ticket : null;
+  const writer = ticket && stack.director.pending !== "render" ? stack.director.pending : null;
+  const helper = writer ? writer === "qwen" ? "muse" : "claude" : null;
+  const staged = useMemo(() => !helper ? bots : bots.map((bot): Bot =>
+    bot.id === helper && bot.mood === "working" ? { ...bot, zone: "table" } : bot), [bots, helper]);
+  const ambient = !cast && !run && !ticket;
   const { speaker, meeting } = useDialogue(bots, !!show && ambient, reduced || paused);
   const plan = view?.plan ?? WIDE;
   const scale = view?.scale ?? 0;
-  const slot = slotFor(stack.pins, run);
+  // Leave the obstacle in place for the walking paths and replace only its artwork.
+  const hasRadio = !!onTalk;
+  const inRoom = !!show && plan.id === "tall";
+  const scenery = useMemo(() => hasRadio ? {
+    ...plan, plants: inRoom ? [] : plan.plants.filter((_, i) => i !== (plan.id === "tall" ? 0 : 1)),
+  } : plan, [plan, hasRadio, inRoom]);
+  const slot = ticket ? stack.pins.indexOf("flow") : slotFor(stack.pins, run);
   const lit = run && (run.step === 3 || run.step === 4) ? slot : -1;
   const equipment = useMemo(() => equipmentPosition(slot, plan, scale), [slot, plan, scale]);
   const operator = run?.project === "film" && run.step === 3 ? equipment?.operator : undefined;
@@ -253,14 +304,44 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
     };
   }, []);
 
+  useLayoutEffect(() => {
+    const floor = host.current!;
+    const app = floor.closest<HTMLElement>(".app");
+    const seat = floor.querySelector<HTMLElement>(".compass-seat");
+    if (!active || !inRoom || !app || !seat) return;
+    // Keep a single accessible compass outside the inert view panels. Its
+    // physical mount in the office also reserves the space for label layout.
+    const align = () => {
+      const at = seat.getBoundingClientRect();
+      const frame = app.getBoundingClientRect();
+      if (!at.width) return;
+      app.style.setProperty("--seat-x", frame.right - at.right + "px");
+      app.style.setProperty("--seat-y", frame.bottom - at.bottom + "px");
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(floor);
+    observer.observe(app);
+    return () => {
+      observer.disconnect();
+      app.style.removeProperty("--seat-x");
+      app.style.removeProperty("--seat-y");
+    };
+  }, [view, inRoom, active]);
+
   useLayoutEffect(() => stage.setReduced(reduced), [stage, reduced]);
   const errands = ambient && !meeting;
   useLayoutEffect(() => stage.setAmbient(errands), [stage, errands]);
-  useLayoutEffect(() => stage.setBots(bots, operator), [stage, bots, operator]);
+  useLayoutEffect(() => stage.setBots(staged, operator), [stage, staged, operator]);
   useLayoutEffect(() => stage.hold(selected), [stage, selected]);
   const owner = run ? lead(run) : meeting ? speaker?.id : undefined;
-  const featured = owner ?? speaker?.id;
+  const featured = helper ?? owner ?? speaker?.id;
+  // Keep the table clear when a draft arrives, including when there is no host.
+  const quiet = !!ticket || !!featured;
   const bubbleText = (bot: Bot) => {
+    if (writer && bot.id === helper && bot.mood === "working") {
+      return ticket === "framing" ? "Framing the shot" : "Writing with " + WRITERS[writer];
+    }
     if (owner !== bot.id) return bot.label;
     if (run) return line(run, bot);
     return !reduced && speaker?.speech || "Team huddle";
@@ -269,7 +350,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
   useLayoutEffect(() => {
     if (view) stage.layout(view.plan, view.scale);
     stage.measure();
-  }, [stage, view, labels, frozen, stack.pins]);
+  }, [stage, view, labels, frozen, stack.pins, ticket, inRoom, shelf, run?.project]);
 
   useEffect(() => {
     if (reduced || paused) return;
@@ -288,23 +369,25 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
     <div className="floor" ref={host}>
       <div className="room" data-plan={plan.id} data-sun={daylight} data-paused={paused || undefined}
         data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
-        <Room plan={plan} daylight={daylight} run={run ?? null} shelf={shelf} projector={equipment?.lens} equipped={stack.pins.some(Boolean)} />
+        <Room plan={scenery} daylight={daylight} clear={!!launch} run={run ?? null} projector={equipment?.lens} equipped={stack.pins.some(Boolean)} />
         <Lighting id={lightId} />
+        {view && ticket && <Projection {...view} source={equipment?.lens} state={ticket} resume={stack.resume} />}
+        {view && launch && (
+          <div className="launch" style={{
+            left: plan.table.x * scale, top: (plan.table.y - 27 * plan.furniture - plan.table.depth / 2) * scale,
+            width: Math.max(142, Math.min(268, plan.table.width * scale)),
+          }}>
+            {launch}
+          </div>
+        )}
+        {view && inRoom && <span className="compass-seat" aria-hidden="true" style={{
+          top: (plan.table.y - 12) * scale, right: Math.max(8, 40 * scale - 32),
+        }} />}
+        {view && onTalk && <Radio {...view} call={onTalk} />}
+        {view && bots.length > 0 && <Roster {...view} bots={bots} open={selected} onPick={onOpen} cast={cast} />}
         <ToolShelf stack={stack} plan={plan} scale={scale} lit={lit} />
         {show && !run && !!shelf?.length && (
-          <button type="button" className="view-shelf" aria-haspopup="dialog" aria-label="View keepsakes"
-            onClick={() => setViewing(true)} style={{
-              top: (plan.table.y - plan.table.depth * .57 - 27 * plan.furniture) * scale,
-              left: plan.table.x * scale,
-              width: plan.table.width * scale * .74,
-              height: plan.table.depth * scale,
-              zIndex: Math.round(plan.table.y) + 1,
-            }}>
-            <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx="10" cy="10" r="9" fill="#64333a" stroke="#ffda85" />
-              <path d="M10 3 12 8 17 10 12 12 10 17 8 12 3 10 8 8Z" fill="#ffda85" />
-            </svg>
-          </button>
+          <Keepsakes items={shelf} plan={plan} scale={scale} open={() => setViewing(true)} />
         )}
         <button className="sky-toggle" type="button" aria-label={daylight ? "Switch to northern lights" : "Switch to daylight"}
           onClick={() => setDaylight((day) => !day)}>
@@ -323,7 +406,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
             data-pick={bot.id}
             data-mood={bot.mood}
             data-model={bot.threadLook}
-            data-lead={owner === bot.id || following === bot.id || undefined}
+            data-lead={helper === bot.id && bot.mood === "working" || owner === bot.id || following === bot.id || undefined}
             data-following={following === bot.id || undefined}
             data-crew={run?.crew.includes(bot.id) || undefined}
             aria-label={`${bot.name}: ${bot.label}`}
@@ -344,7 +427,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
         <div className="bubbles" aria-hidden="true">
           {bots.map((bot) => (
             <span key={bot.id} className="bubble" data-bot={bot.id} data-mood={bot.mood} data-following={following === bot.id || undefined}
-              data-featured={featured ? featured === bot.id : undefined} data-aside={!!speaker && !meeting || undefined}
+              data-featured={quiet ? featured === bot.id : undefined} data-aside={!!speaker && !meeting || undefined}
               ref={(element) => stage.attach(bot.id, "bubble", element)}>
               {bubbleText(bot)}
             </span>

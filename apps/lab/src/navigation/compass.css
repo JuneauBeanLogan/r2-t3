@@ -1,0 +1,141 @@
+.compass {
+  --reach: clamp(145px, min(49vw, 63dvh), 181px);
+  position: absolute;
+  --right: calc(env(safe-area-inset-right) + 12px);
+  --bottom: calc(env(safe-area-inset-bottom) + 8px);
+  right: var(--right);
+  bottom: var(--bottom);
+  width: 64px;
+  height: 70px;
+  z-index: 1400;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+:root[data-keyboard=open] .compass { display: none; }
+.compass button {
+  position: absolute;
+  background: transparent;
+  color: #e2f9fb;
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.22;
+  letter-spacing: .012em;
+}
+.view-control {
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+  font-size: 11px;
+  text-shadow: 0 1px 3px #051529, 0 0 6px #03131c;
+}
+.view-control:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -18px;
+  background: radial-gradient(closest-side,#186167 20%, #061521cc 60%, transparent);
+  pointer-events: none;
+}
+.view-control > * { pointer-events: none; }
+.view-control .lens {
+  width: 55px;
+  height: 55px;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px #53e8ed52);
+  transition: transform .32s cubic-bezier(.25,1.4,.55,1);
+}
+.view-control[aria-expanded=true] .lens { transform: rotate(45deg) scale(1.12); }
+.view-control[aria-expanded=true] span { opacity: 0; }
+.view-control:active .lens { transform: scale(.95); }
+.lens-star { filter: drop-shadow(0 0 3px #7dfbcd); animation: north-star 6s ease-in-out infinite; }
+.lens-outer { animation: turn-bezel 42s linear infinite; }
+.compass[data-open=true] .lens-outer { animation-play-state: paused; }
+@keyframes north-star { 48% { transform: scale(.84); opacity: .88; } }
+@keyframes turn-bezel { to { transform: rotate(360deg); } }
+
+.nightfall {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse 420px 420px at calc(100% - 44px) calc(100% - 50px), #061928fa, #050f1ef7 58%, #040c19d9 100%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  touch-action: none;
+  animation: fade .2s var(--ease);
+}
+.tabs {
+  position: absolute;
+  right: 50%;
+  bottom: 58%;
+  width: var(--reach);
+  height: var(--reach);
+  pointer-events: none;
+}
+.compass-map {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: bottom right;
+  animation: unroll .28s var(--ease) both;
+}
+@keyframes unroll {
+  from { opacity: .1; transform: scale(.5); }
+}
+
+.compass .tabs button {
+  pointer-events: auto;
+  width: 76px;
+  height: 64px;
+  color: #bed4e7;
+  font-size: 12px;
+  font-weight: 570;
+  white-space: nowrap;
+  transform: translate(50%, 61%);
+}
+.tabs button > span, .view-mark {
+  animation: find-view .26s var(--ease) both;
+}
+@keyframes find-view {
+  from { opacity: .3; transform: translate(4px,6px) scale(.88); }
+}
+.view-mark {
+  width: 46px;
+  height: 46px;
+  padding: 3px;
+  background: radial-gradient(closest-side,#091829 68%,#091829c9 88%,transparent);
+}
+.tabs button span { text-shadow: 0 1px 4px #091829; }
+.tabs button[aria-selected=true] { color: var(--mint); }
+.tabs button[data-pointed] { color: #fffbe5; }
+.tabs button[data-pointed] .view-mark {
+  color: var(--mint);
+  filter: drop-shadow(0 0 9px #64ffe287);
+  border-radius: 50%;
+  outline: 1px solid #98edcfad;
+}
+.tabs button i {
+  position: absolute;
+  top: 1px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  background: var(--amber);
+  border-radius: 50%;
+}
+@media (min-width: 760px) {
+  .compass { --right: calc(env(safe-area-inset-right) + 22px); --bottom: calc(env(safe-area-inset-bottom) + 16px); }
+  .view-control .lens { width: 64px; height: 64px; }
+  .compass .tabs button { font-size: 14px; }
+}
+@media (max-height: 539px) and (orientation: landscape) {
+  .compass { --bottom: calc(env(safe-area-inset-bottom) + 3px); --right: calc(env(safe-area-inset-right) + 10px); }
+}
+
+.app[data-tab=office] .compass {
+  bottom: var(--seat-y, var(--bottom));
+  right: var(--seat-x, var(--right));
+}

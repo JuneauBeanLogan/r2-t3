@@ -42,7 +42,15 @@ function setup(plan = portraitPlan(672), scale = 1) {
     },
   });
   const sky = { offsetLeft: Math.round(plan.width * scale) - 50, offsetTop: 5, offsetWidth: 44, offsetHeight: 44 };
-  const parentElement = { querySelector: (selector: string) => selector === ".sky-toggle" ? sky : null };
+  const parentElement = {
+    getBoundingClientRect: () => ({ left: 15, top: 52 }),
+    querySelectorAll: (selector: string) => selector.includes(".sky-toggle") ? [{
+      getBoundingClientRect: () => ({
+        left: 15 + sky.offsetLeft, right: 15 + sky.offsetLeft + 44, width: 44,
+        top: 52 + sky.offsetTop, bottom: 52 + sky.offsetTop + 44, height: 44,
+      }),
+    }] : [],
+  };
   const nodes = BOT_IDS.map((id) => {
     const figure = { style: tracked(), dataset: tracked(), parentElement };
     const bubble = { style: tracked(), dataset: {} as Record<string, string>, offsetWidth: 142, offsetHeight: 39 };
@@ -124,6 +132,16 @@ describe("Office walkers", () => {
     stage.setAmbient(false);
     run(5000);
     expect(stage.whereIs("dot")).toMatchObject({ walking: false, zone: "table" });
+  });
+
+  it("keeps a planner approaching from the right clear of the equipment shelf", () => {
+    const plan = portraitPlan(686);
+    const { stage } = setup(plan);
+    stage.setReduced(true);
+    stage.setBots([bot("dot", "board")]);
+    const planner = stage.whereIs("dot");
+    const shelf = plan.width - 179 - 9;
+    expect(planner.x + 24 * plan.figure).toBeLessThan(shelf);
   });
 
   it("finds standing room for a full crew without stacking bots in the nook", () => {
