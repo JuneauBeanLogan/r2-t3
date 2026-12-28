@@ -40,7 +40,7 @@ For a writer on your own machine, bring a trusted Qwen3.5 GGUF model and a recen
 pnpm studio:ai --model /path/to/Qwen3.5-4B-Q4_K_M.gguf --runner /path/to/llama-server
 ```
 
-**Shape with Qwen** keeps the scene and asks for camera direction and a last frame. The artist pins the camera note as it arrives. Review the result before copying. Small models can invent details. The model runs on the computer serving the studio, so a phone sends your brief to that computer. Choose **Use the instant guide** to write on the device instead. No paid API or T3 credentials are used in this mode.
+**Shape with Qwen** can tidy a rambling opening and add camera direction and a last frame. The artist pins the camera note as it arrives. Review the result before copying. Small models can invent details. The model runs on the computer serving the studio, so a phone sends your brief to that computer. Choose **Use the instant guide** to write on the device instead. No paid API or T3 credentials are used in this mode.
 
 Optional **Render here with Gemini** creates a separate MP4 using [Google’s Omni API](https://aistudio.google.com/docs/omni). It requires `R2_FLOW_RENDER=1` and `GEMINI_API_KEY` in a Flow mode, plus approval for each clip. [Gemini API billing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) is separate from your Flow account. Save your clip before refreshing. Read the [security notes](./SECURITY.md#flow-director) before connecting paid services.
 

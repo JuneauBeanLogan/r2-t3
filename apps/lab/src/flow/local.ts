@@ -99,9 +99,15 @@ function direction(scene: string, tall: boolean): Direction | undefined {
   };
 }
 
-/** Preserve the scene even when a small model misses a subject, action or quote.
- * The guide and workspace writer share framing, timing and length constraints. */
-export function localDraft({ idea, aspect, style }: FlowBrief, take?: { camera: string; ending: string }): string {
+interface Take {
+  camera: string;
+  ending: string;
+  scene?: string;
+}
+
+/** Always use the original idea to determine camera, timing and exclusions,
+ * even if the writer also provides a polished opening. */
+export function localDraft({ idea, aspect, style }: FlowBrief, take?: Take): string {
   const raw = idea.trim().slice(0, PROMPT_LIMIT).replace(/[\uD800-\uDBFF]$/, "");
   const cleaned = sceneText(raw);
   const cues = outsideQuotes(cleaned);
@@ -137,7 +143,8 @@ export function localDraft({ idea, aspect, style }: FlowBrief, take?: { camera: 
     take?.ending ?? (!exclusion && (notes?.action ?? "Hold for a beat as the last movement settles and the smallest details come into focus.")),
     !take && !sound && !exclusion && notes?.sound,
   ];
-  const first = opening + text + (/[.!?…][”"’']?$/.test(text) ? "" : ".");
+  const start = take?.scene || opening + text;
+  const first = start + (/[.!?…][”"’']?$/.test(start) ? "" : ".");
   return append(first.length <= PROMPT_LIMIT ? first : text, extras);
 }
 

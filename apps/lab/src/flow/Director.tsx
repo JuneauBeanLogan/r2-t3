@@ -116,7 +116,7 @@ export function FlowDirector({ draft, setDraft, close, settings, play, queued }:
           <div className="flow-wait">
             <AtWork task={pending} look={brief.style} ready={!!note} />
             <p role="status">{pending === "render" ? "Gemini is filming your scene…" : WRITERS[pending] +
-              (note ? " is writing the last frame…" : " is writing your shot…")}</p>
+              (note ? " is finishing your shot…" : " is writing your shot…")}</p>
             {pending !== "render" && <div className="flow-note" key={note ? "camera" : "idea"}>
               <small>{note ? "Camera" : "Your idea"}</small>
               <p dir="auto">{note || brief.idea}</p>

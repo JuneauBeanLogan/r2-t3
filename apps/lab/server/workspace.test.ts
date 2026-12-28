@@ -19,7 +19,8 @@ it.skipIf(process.platform === "win32")("limits a private model to a structured 
   const dir = mkdtempSync(".vite/writer-");
   const path = join(dir, "test.sock");
   let status = 200;
-  const output = { camera: 'Look through the glass at the "snail".', ending: "A trail of silver catches the light." };
+  let output: { camera: string; scene?: string; ending: string } =
+    { camera: 'Look through the glass at the "snail".', ending: "A trail of silver catches the light." };
   let finish = "stop";
   const calls: string[] = [];
   const server = createServer(async (req, res) => {
@@ -60,6 +61,17 @@ it.skipIf(process.platform === "win32")("limits a private model to a structured 
   expect(camera).not.toHaveBeenCalled();
   expect(still).not.toContain(output.camera);
   expect(still).toContain(output.ending);
+  const idea = "I want something like you know a little snail who is in a shop window at dusk. No faces.";
+  output = { camera: output.camera, scene: "At dusk a snail crosses a shop window.", ending: output.ending };
+  const draft = await workspacePrompt({ ...scene, idea }, path, new AbortController().signal, camera);
+  const request = JSON.parse(calls[3]!);
+  expect(request.response_format.json_schema.schema.required).toEqual(["camera", "scene", "ending"]);
+  expect(draft.startsWith("At dusk a snail crosses a shop window. No faces.")).toBe(true);
+  expect(draft).toContain("9:16");
+  expect(draft).toContain(output.camera + " " + output.ending);
+  expect(draft).not.toContain("you know");
+  // Without a rewrite request an unexpected model-supplied scene is ignored.
+  expect(await write()).not.toContain(output.scene);
   finish = "length";
   await expect(write()).rejects.toMatchObject({ code: "provider" });
   finish = "stop";
