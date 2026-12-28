@@ -56,6 +56,18 @@
   }
 }
 
+.painted-light { opacity: 0; }
+.room[data-project="print"][data-step="4"] .painted-light {
+  stroke-dasharray: 100;
+  animation: light-up-sky 3.9s .72s both ease-in-out;
+}
+@keyframes light-up-sky {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  18% { opacity: 1; }
+  62%,75% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
 @keyframes sky-breeze {
   from { transform: translate(-29px, 2px); }
   to { transform: translate(27px, -3px); }

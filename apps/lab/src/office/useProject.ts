@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lab } from "../useLab.ts";
 import {
   advance, available, begin, castProject, STEP_MS, without,
@@ -23,35 +23,47 @@ export function useProject(lab: Lab, watching: boolean) {
   const [queue, setQueue] = useState<Run[]>([]);
   const [shelf, setShelf] = useState(() => lab.link === "local" ? readShelf() : []);
   const [visible, setVisible] = useState(!document.hidden);
-  const run = queue[0] ?? null;
+  const first = queue[0] ?? null;
+  // The queue owns the orders. Pausing a character changes who can act,
+  // never which prompts will play. Only unassigned helpers can sit out.
+  const { run, waitingFor } = useMemo(() => {
+    let ready = first;
+    if (first) {
+      for (const bot of lab.bots) {
+        if (bot.mood !== "paused" || !ready?.crew.includes(bot.id)) continue;
+        if (ready.crew.length === 1 || first.orders.some((order) => order.bot === bot.id)) {
+          return { run: { ...first, paused: true }, waitingFor: bot.id };
+        }
+        ready = without(ready, bot.id);
+      }
+    }
+    return { run: ready, waitingFor: null };
+  }, [first, lab.bots]);
   const cast = useMemo(() => run ? castProject(lab.bots, run) : lab.bots, [lab.bots, run]);
-  const clock = useRef({ step: -1, orders: [] as Assignment[], elapsed: 0 });
+  const clocks = useRef(new WeakMap<Assignment[], number>());
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
 
-  useEffect(() => {
-    if (!run) {
-      clock.current = { step: -1, orders: [], elapsed: 0 };
-      return;
-    }
-    if (!watching || !visible || run.paused) return;
-    if (clock.current.step !== run.step || clock.current.orders !== run.orders) {
-      clock.current = { step: run.step, orders: run.orders, elapsed: 0 };
-    }
+  useLayoutEffect(() => {
+    if (!watching || !visible || !first || first.paused || waitingFor) return;
+    const elapsed = clocks.current.get(first.orders) ?? 0;
     const started = performance.now();
+    let finished = false;
     const timer = window.setTimeout(() => {
-      const next = advance(run);
-      if (!next) setShelf((items) => items.includes(run.project) ? items : [...items, run.project]);
-      setQueue((all) => next ? [next, ...all.slice(1)] : all.slice(1));
-    }, STEP_MS[run.step] - clock.current.elapsed);
+      finished = true;
+      clocks.current.delete(first.orders);
+      const next = advance(first);
+      if (!next) setShelf((items) => items.includes(first.project) ? items : [...items, first.project]);
+      setQueue((all) => all[0] !== first ? all : next ? [next, ...all.slice(1)] : all.slice(1));
+    }, STEP_MS[first.step] - elapsed);
     return () => {
-      clock.current.elapsed += performance.now() - started;
+      if (!finished) clocks.current.set(first.orders, elapsed + performance.now() - started);
       window.clearTimeout(timer);
     };
-  }, [watching, visible, run]);
+  }, [watching, visible, first, waitingFor]);
 
   useEffect(() => {
     if (lab.link !== "local" || !shelf.length) return;
@@ -63,14 +75,7 @@ export function useProject(lab: Lab, watching: boolean) {
   }, [shelf, lab.link]);
 
   if (lab.link !== "local") return { studio: lab, show: undefined };
-  const studio: Lab = {
-    ...lab,
-    bots: cast,
-    async setPaused(bot, paused) {
-      await lab.setPaused(bot, paused);
-      if (paused) setQueue((all) => all.flatMap((item) => without(item, bot) ?? []));
-    },
-  };
+  const studio: Lab = { ...lab, bots: cast };
   function enqueue(request: Project | Assignment[]) {
     const next = begin(lab.bots, request);
     if (next) setQueue((all) => [...all, next]);
@@ -80,20 +85,18 @@ export function useProject(lab: Lab, watching: boolean) {
   function watch(orders: Assignment[]) {
     const existing = queue.find((item) => item.orders === orders);
     if (existing) {
-      if (existing !== run) setQueue((all) => [existing, ...all.filter((item) => item !== existing)]);
+      if (existing !== first) setQueue((all) => [existing, ...all.filter((item) => item !== existing)]);
       return null;
     }
-    let replay = begin(lab.bots, orders);
-    for (const bot of lab.bots) {
-      if (replay && bot.mood === "paused") replay = without(replay, bot.id);
-    }
+    const replay = begin(lab.bots, orders);
     if (!replay) return orders[0]?.bot ?? null;
-    const scene = replay;
-    setQueue((all) => [scene, ...all]);
+    clocks.current.delete(orders);
+    setQueue((all) => [replay, ...all]);
     return null;
   }
   const show = {
     run,
+    waitingFor,
     shelf,
     frozen: !watching || !visible,
     pending: Math.max(queue.length - 1, 0),

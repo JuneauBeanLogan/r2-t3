@@ -1,41 +1,51 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState, type CSSProperties } from "react";
 import type { Plan } from "./plan.ts";
 import { Sky } from "./Sky.tsx";
 
-export function Lighting() {
-  return (
-    <defs>
-      <linearGradient id="r2-oak" x1="0" y1="0" x2=".25" y2="1">
-        <stop stopColor="#ffdb9f" />
-        <stop offset=".5" stopColor="#dfa16f" />
-        <stop offset="1" stopColor="#f4be81" />
-      </linearGradient>
-      <linearGradient id="r2-floor" x2="0" y2="1">
-        <stop stopColor="var(--back)" />
-        <stop offset=".25" stopColor="var(--plank)" />
-        <stop offset="1" stopColor="var(--front)" />
-      </linearGradient>
-      <linearGradient id="r2-ray" x2="0" y2="1">
-        <stop stopColor="var(--sky-light)" stopOpacity=".38" />
-        <stop offset="1" stopColor="var(--sky-light)" stopOpacity="0" />
-      </linearGradient>
-      <radialGradient id="r2-glow">
-        <stop stopColor="#fff4b5" stopOpacity=".94" />
-        <stop offset=".25" stopColor="#ffc869" stopOpacity=".54" />
-        <stop offset="1" stopColor="#ff982e" stopOpacity="0" />
-      </radialGradient>
-      <radialGradient id="r2-pool">
-        <stop stopColor="#ffd98d" stopOpacity=".95" />
-        <stop offset=".55" stopColor="#ffaf59" stopOpacity=".46" />
-        <stop offset="1" stopColor="#e97632" stopOpacity="0" />
-      </radialGradient>
-      <radialGradient id="r2-edge">
-        <stop offset=".55" stopColor="#291f3a" stopOpacity="0" />
-        <stop offset="1" stopColor="#231934" stopOpacity=".24" />
-      </radialGradient>
-    </defs>
-  );
+// Each concurrently mounted room owns its light sources. An inactive
+// studio can keep its animation clock while a sample occupies the screen.
+export function lightSources(id: string) {
+  return Object.fromEntries(["oak", "floor", "ray", "glow", "pool", "edge"].map((key) =>
+    ["--r2-" + key, "url(#" + id + "-" + key + ")"],
+  )) as CSSProperties;
 }
+
+export const Lighting = memo(function Lighting({ id }: { id: string }) {
+  return (
+    <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute" }}>
+      <defs>
+        <linearGradient id={id + "-oak"} x1="0" y1="0" x2=".25" y2="1">
+          <stop stopColor="#ffdb9f" />
+          <stop offset=".5" stopColor="#dfa16f" />
+          <stop offset="1" stopColor="#f4be81" />
+        </linearGradient>
+        <linearGradient id={id + "-floor"} x2="0" y2="1">
+          <stop stopColor="var(--back)" />
+          <stop offset=".25" stopColor="var(--plank)" />
+          <stop offset="1" stopColor="var(--front)" />
+        </linearGradient>
+        <linearGradient id={id + "-ray"} x2="0" y2="1">
+          <stop stopColor="var(--sky-light)" stopOpacity=".38" />
+          <stop offset="1" stopColor="var(--sky-light)" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id={id + "-glow"}>
+          <stop stopColor="#fff4b5" stopOpacity=".94" />
+          <stop offset=".25" stopColor="#ffc869" stopOpacity=".54" />
+          <stop offset="1" stopColor="#ff982e" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={id + "-pool"}>
+          <stop stopColor="#ffd98d" stopOpacity=".95" />
+          <stop offset=".55" stopColor="#ffaf59" stopOpacity=".46" />
+          <stop offset="1" stopColor="#e97632" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={id + "-edge"}>
+          <stop offset=".55" stopColor="#291f3a" stopOpacity="0" />
+          <stop offset="1" stopColor="#231934" stopOpacity=".24" />
+        </radialGradient>
+      </defs>
+    </svg>
+  );
+});
 
 export function Floorboards({ plan }: { plan: Plan }) {
   const { width, height, wall, furniture: f } = plan;
@@ -44,7 +54,7 @@ export function Floorboards({ plan }: { plan: Plan }) {
   const rows = Math.ceil((height - wall) / span);
   return (
     <>
-      <rect width={width} height={height} fill="url(#r2-floor)" />
+      <rect width={width} height={height} fill="var(--r2-floor)" />
       {Array.from({ length: rows }, (_, i) => (
         <g key={i} transform={`translate(0 ${i * span + wall})`}>
           <path d={`M0 0H${width}v${span}H0z`} fill={i % 2 ? "#ffde9e" : "#321835"} opacity={i % 3 ? ".045" : ".08"} />
@@ -58,11 +68,11 @@ export function Floorboards({ plan }: { plan: Plan }) {
           ))}
         </g>
       ))}
-      <rect width={width} height={height} fill="url(#r2-edge)" />
+      <rect width={width} height={height} fill="var(--r2-edge)" />
       {Object.entries(plan.desks).map(([id, desk]) => (
-        <ellipse key={id} cx={desk.x} cy={desk.y - 52 * f} rx={140 * f} ry={112 * f} fill="url(#r2-pool)" opacity=".75" />
+        <ellipse key={id} cx={desk.x} cy={desk.y - 52 * f} rx={140 * f} ry={112 * f} fill="var(--r2-pool)" opacity=".75" />
       ))}
-      <ellipse cx={plan.table.x} cy={plan.table.y - 30 * f} rx={plan.table.width * 1.03} ry={plan.table.depth * 1.9} fill="url(#r2-pool)" opacity=".84" />
+      <ellipse cx={plan.table.x} cy={plan.table.y - 30 * f} rx={plan.table.width * 1.03} ry={plan.table.depth * 1.9} fill="var(--r2-pool)" opacity=".84" />
       <path d={`M0 ${height - 4}h${width}`} stroke="#39273b" strokeWidth="8" />
       <path d={`M0 ${height - 8}h${width}`} stroke="#f0ba88" opacity=".45" strokeWidth="2" />
     </>
@@ -95,7 +105,7 @@ export function Skyline({ plan, daylight }: { plan: Plan; daylight: boolean }) {
       {[.13,.872].map((position) => (
         <g key={position} transform={`translate(${x + w * position} 0) scale(${plan.furniture})`}>
           <path d="M0 0v28" stroke="#262136" strokeWidth="2.8" />
-          <circle cy="37" r="40" fill="url(#r2-glow)" className="pendant-glow" />
+          <circle cy="37" r="40" fill="var(--r2-glow)" className="pendant-glow" />
           <rect x="-4" y="18" width="8" height="10" rx="2" fill="#d99455" />
           <ellipse cy="37" rx="15" ry="5" fill="#ffbb5f" />
           <circle cy="38" r="5" fill="#ffffd3" />
@@ -136,10 +146,10 @@ export function Lamp({ left }: { left: boolean }) {
     <g transform={`translate(${left ? -52 : 52} -61) scale(${left ? 1 : -1} 1)`}>
       <path d="M0 0l-11-26 14-13" stroke="#333143" strokeWidth="3.5" strokeLinejoin="round" fill="none" />
       <circle cx="-11" cy="-26" r="3.6" fill="#ffd88c" stroke="#593736" strokeWidth="1" />
-      <circle cx="9" cy="-31" r="27" fill="url(#r2-glow)" opacity=".9" />
+      <circle cx="9" cy="-31" r="27" fill="var(--r2-glow)" opacity=".9" />
       <path d="M-2-34q0-14 12-8l9 7-15 9z" fill="#264b53" stroke="#332c39" strokeWidth="1.5" />
       <path d="M4-26l15-9" stroke="#fff3b6" strokeWidth="3" strokeLinecap="round" />
-      <path d="M4-26l15-9 20 34H-2z" fill="url(#r2-ray)" opacity=".36" />
+      <path d="M4-26l15-9 20 34H-2z" fill="var(--r2-ray)" opacity=".36" />
     </g>
   );
 }

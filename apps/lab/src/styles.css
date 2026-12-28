@@ -268,7 +268,8 @@ button:disabled {
 
 /* Keep a running project's CSS timeline intact when visiting Talk.
    display:none would restart a flight or bloom on return. */
-#panel-office[hidden]:has(.room[data-project]) {
+#panel-office[hidden]:has(.room[data-project]),
+.studio-space[hidden]:has(.room[data-project]) {
   display: block !important;
   position: absolute;
   inset: 0;
@@ -276,7 +277,7 @@ button:disabled {
   pointer-events: none;
 }
 
-[role="tabpanel"] {
+[role="tabpanel"], .studio-space {
   height: 100%;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import type { Bot, BotId } from "../bots.ts";
 import type { Lab } from "../useLab.ts";
@@ -10,6 +10,7 @@ import { Room } from "./Room.tsx";
 import { Stage, type Place } from "./stage.ts";
 import { RunControls } from "./Workbench.tsx";
 import { Carry } from "./Props.tsx";
+import { Lighting, lightSources } from "./Lodge.tsx";
 import { lead, line, type Model, type Run } from "./projects.ts";
 import type { Show } from "./useProject.ts";
 import "./office.css";
@@ -66,7 +67,7 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
       />
       <div className="studio-dock">
         <Roster bots={lab.bots} open={open} onPick={onPick} />
-        {show && <RunControls show={show} onWrite={onWrite} />}
+        {show && <RunControls show={show} onWrite={onWrite} onPick={onPick} />}
       </div>
     </div>
   );
@@ -177,6 +178,7 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
   frozen?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const lightId = useId();
   const [view, setView] = useState<Fit | null>(null);
   const [stage] = useState(() => new Stage(WIDE));
   const [daylight, setDaylight] = useState(false);
@@ -217,7 +219,7 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
   useLayoutEffect(() => {
     if (view) stage.layout(view.plan, view.scale);
     stage.measure();
-  }, [stage, view, labels]);
+  }, [stage, view, labels, frozen]);
 
   useEffect(() => {
     if (reduced || paused) return;
@@ -237,8 +239,9 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
   return (
     <div className="floor" ref={host}>
       <div className="room" data-plan={plan.id} data-sun={daylight} data-paused={paused || undefined}
-        data-project={run?.project} data-step={run?.step} style={room}>
+        data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
         <Room plan={plan} daylight={daylight} run={run ?? null} shelf={shelf} />
+        <Lighting id={lightId} />
         <button className="sky-toggle" type="button" aria-label={daylight ? "Switch to northern lights" : "Switch to daylight"}
           onClick={() => setDaylight((day) => !day)}>
           <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true">

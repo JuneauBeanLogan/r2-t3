@@ -111,6 +111,11 @@ export const Sky = memo(function Sky({ daylight }: { daylight: boolean }) {
             </g>
           </>
         )}
+        <g className="painted-light" fill="none" strokeLinecap="round" stroke="#85ffda">
+          <path d={AURORA} pathLength="100" strokeWidth="25" opacity=".19" />
+          <path d={AURORA} pathLength="100" strokeWidth="6" opacity=".85" />
+          <path d={RIM} pathLength="100" stroke="#ffb1ec" strokeWidth="9" opacity=".42" />
+        </g>
       </svg>
       <svg x="64%" y={daylight ? "6%" : "-3%"} width="16%" height="48%" viewBox="-60 -60 120 120">
         <circle r="60" fill={paint("bloom")} />

@@ -112,7 +112,10 @@ test("custom prompts can queue, replay without resending, and share a scene with
 });
 
 test("the phone preview keeps sample threads separate from the local studio", async ({ page }) => {
-  await page.goto("/#threads");
+  await page.goto("/");
+  await button(page, "Switch to daylight").tap();
+  await page.getByRole("combobox").selectOption("print");
+  await tab(page, /Threads/).tap();
   const view = page.getByRole("tabpanel", { name: "Threads" });
   await expect(view.getByText("Sample data · Read only")).toBeVisible();
   await expect(button(page, "T3 preview")).toBeVisible();
@@ -127,6 +130,8 @@ test("the phone preview keeps sample threads separate from the local studio", as
   await button(page, "Back to studio").tap();
   await expect(button(page, "Local simulator")).toBeVisible();
   await expect(button(page, "Run")).toBeVisible();
+  await expect(button(page, "Switch to northern lights")).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveValue("print");
   await tab(page, /Threads/).tap();
   await tab(page, /Talk/).tap();
   await page.getByRole("textbox").fill("Dot, design a surprise");
@@ -135,6 +140,51 @@ test("the phone preview keeps sample threads separate from the local studio", as
   await expect(view).not.toContainText("surprise");
   await page.goForward();
   await expect(page.getByRole("textbox")).toHaveValue("Dot, design a surprise");
+});
+
+test("pausing the sole assignee preserves queued prompts and the current step", async ({ page }) => {
+  await page.goto("/#talk");
+  const watch = page.getByRole("button", { name: "Watch in The Office" });
+  await send(page, "Dot, plan the cabin trip");
+  await expect(watch).toHaveCount(1);
+  await send(page, "Dot, write a packing list");
+  await expect(watch).toHaveCount(2);
+  await watch.first().tap();
+  const caption = page.locator(".run-caption");
+  await actor(page, "Dot").tap();
+  await button(page, "Pause").tap();
+  await button(page, "Close").tap();
+  await expect(caption).toContainText("1 queued");
+  await expect(caption).toContainText("Resume Dot");
+  await button(page, "Resume Dot in details").tap();
+  await button(page, "Resume").tap();
+  await button(page, "Close").tap();
+  await expect(page.locator(".bubble[data-featured=true]")).toContainText(/cabin trip/i);
+  await button(page, "Next scene").tap();
+  await expect(page.locator(".bubble[data-featured=true]")).toContainText(/packing list/i);
+});
+
+test("choosing a different receipt then returning does not replay the first step", async ({ page }) => {
+  const origin = new Date("2026-01-02T10:00:00Z");
+  await page.clock.install({ time: origin });
+  await page.clock.pauseAt(new Date(origin.getTime() + 1000));
+  await page.goto("/#talk");
+  const watch = page.getByRole("button", { name: "Watch in The Office" });
+  await send(page, "Dot, draft a menu");
+  await page.clock.fastForward(1000);
+  await expect(watch).toHaveCount(1);
+  await send(page, "Muse, design new icons");
+  await page.clock.fastForward(1000);
+  await expect(watch).toHaveCount(2);
+  await watch.first().tap();
+  await page.clock.fastForward(3900);
+  await tab(page, /Talk/).tap();
+  await watch.last().tap();
+  await expect(page.locator(".bubble[data-featured=true]")).toContainText(/icons/i);
+  await button(page, "Next scene").tap();
+  await expect(page.locator(".bubble[data-featured=true]")).toContainText(/menu/i);
+  await page.clock.fastForward(550);
+  await expect(page.locator(".room")).toHaveAttribute("data-step", "1");
 });
 
 test("the studio fits small phones, rotation and tablet layouts", async ({ page }) => {
@@ -148,8 +198,10 @@ test("the studio fits small phones, rotation and tablet layouts", async ({ page 
         element.scrollHeight <= element.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth;
     }), { message: `Room must fit ${width} × ${height}` }).toBe(true);
     await expect(button(page, "Run")).toBeInViewport({ ratio: .98 });
+    // A translated 44px walker can have a 43.99998px floating-point rect.
     const undersized = await page.locator("button:visible,select:visible").evaluateAll((items) =>
-      items.filter((node) => node.clientWidth + 2 < 44 || node.clientHeight + 2 < 44).map((node) => node.outerHTML.slice(0, 100)));
+      items.filter((node) => node instanceof HTMLElement && (node.offsetWidth < 44 || node.offsetHeight < 44))
+        .map((node) => node.outerHTML.slice(0, 100)));
     expect(undersized, `${width} × ${height}`).toEqual([]);
   }
 });

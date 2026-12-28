@@ -102,27 +102,32 @@ function Simulator({ lab }: { lab: Lab }) {
   return (
     <Shell lab={lab} {...nav} previewing={!!follow} unread={nav.tab !== "talk" && heard > read}>
       {{
-        office: sample && follow ? (
-          <ThreadOffice lab={sample} active={nav.tab === "office"} follow={follow}
-            onRelease={clear} onThreads={() => nav.select("threads")} sample />
-        ) : (
-          <Office
-            lab={studio}
-            show={show}
-            active={nav.tab === "office"}
-            open={inspect}
-            onPick={setInspect}
-            onWrite={() => {
-              conversation.setAbout(null);
-              setWriting(true);
-              nav.select("talk");
-            }}
-            onNudge={conversation.nudge}
-            onTalkAbout={(bot) => {
-              conversation.setAbout(bot);
-              nav.select("talk");
-            }}
-          />
+        office: (
+          <>
+            <div className="studio-space" hidden={!!follow} inert={!!follow}>
+              <Office
+                lab={studio}
+                show={show}
+                active={!follow && nav.tab === "office"}
+                open={inspect}
+                onPick={setInspect}
+                onWrite={() => {
+                  conversation.setAbout(null);
+                  setWriting(true);
+                  nav.select("talk");
+                }}
+                onNudge={conversation.nudge}
+                onTalkAbout={(bot) => {
+                  conversation.setAbout(bot);
+                  nav.select("talk");
+                }}
+              />
+            </div>
+            {sample && follow && (
+              <ThreadOffice lab={sample} active={nav.tab === "office"} follow={follow}
+                onRelease={clear} onThreads={() => nav.select("threads")} sample />
+            )}
+          </>
         ),
         talk: (
           <Talk

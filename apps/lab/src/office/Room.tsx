@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { BOT_IDS, type BotId } from "../bots.ts";
-import { Skyline, Lighting, Floorboards, Rug, Lamp, StudioCat } from "./Lodge.tsx";
+import { Skyline, Floorboards, Rug, Lamp, StudioCat } from "./Lodge.tsx";
 import { Keepsakes, Workbench } from "./Workbench.tsx";
 import { Sketch } from "./Props.tsx";
 import type { Model, Run } from "./projects.ts";
@@ -42,7 +42,7 @@ function Sunlight({ plan }: { plan: Plan }) {
   const pane = (width - gap * (panes - 1)) / panes;
   const reach = plan.wall * 1.85;
   return (
-    <g className="window-rays" fill="url(#r2-ray)">
+    <g className="window-rays" fill="var(--r2-ray)">
       {Array.from({ length: panes }, (_, i) => {
         const left = x + i * (pane + gap) + plan.wall * 0.12;
         const top = plan.wall + plan.wall * 0.08;
@@ -142,7 +142,7 @@ function Desk({ bot }: { bot: BotId }) {
       <Lamp left={bot === "muse" || bot === "claude"} />
       <path d={`M${-w / 2 + 6} ${-h + 6}V-1M${w / 2 - 6} ${-h + 6}V-1`} stroke="var(--wood-deep)" strokeWidth="6" strokeLinecap="round" />
       <rect x={-w / 2} y={-h - 4} width={w} height="13" rx="4" fill="var(--wood-side)" />
-      <rect x={-w / 2} y={-h - d} width={w} height={d} rx="5" fill="url(#r2-oak)" />
+      <rect x={-w / 2} y={-h - d} width={w} height={d} rx="5" fill="var(--r2-oak)" />
       <path d={`M${-w / 2 + 8} ${-h - d + 13}h${w - 16}M${-w / 2 + 8} ${-h - 11}h${w - 16}`} stroke="var(--wood-side)" strokeWidth="1" opacity=".44" />
       <path d="M-61-77h122 M-62-35h124" stroke="#ffe6b2" strokeWidth="1.4" opacity=".75" />
       <rect x="-28" y="-61" width="56" height="24" rx="4" fill="#694c41" opacity=".48" />
@@ -181,7 +181,7 @@ function WarTable({ plan, clear }: { plan: Plan; clear: boolean }) {
         strokeLinecap="round"
       />
       <rect x={x - width / 2} y={top + 9 * f} width={width} height={depth} rx={round} fill="var(--wood-side)" />
-      <rect x={x - width / 2} y={top} width={width} height={depth} rx={round} fill="url(#r2-oak)" />
+      <rect x={x - width / 2} y={top} width={width} height={depth} rx={round} fill="var(--r2-oak)" />
       {!clear && <svg x={x - width / 2} y={top} width={width} height={depth} viewBox="0 0 316 104" preserveAspectRatio="xMidYMid meet">
         <g strokeWidth="1.5">
           <path d="M112 34h92l8 44H104z" fill="#fff" stroke="var(--stone-side)" />
@@ -259,7 +259,6 @@ function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model
   const { furniture: f, table } = plan;
   return (
     <>
-      <Lighting />
       <Floorboards plan={plan} />
       <Sunlight plan={plan} />
       <Skyline plan={plan} daylight={daylight} />

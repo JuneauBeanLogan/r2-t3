@@ -3,8 +3,8 @@ import type { Show } from "./useProject.ts";
 import type { Plan } from "./plan.ts";
 import { BotFigure } from "../BotFigure.tsx";
 import { Blueprint, ToolInUse } from "./Props.tsx";
-import { PROFILES } from "../bots.ts";
-import { useState } from "react";
+import { PROFILES, type BotId } from "../bots.ts";
+import { useState, type CSSProperties } from "react";
 import "./workbench.css";
 
 function Rocket({ step }: { step: Step }) {
@@ -12,6 +12,7 @@ function Rocket({ step }: { step: Step }) {
     <g className="model rocket">
       {step === 4 && (
         <g className="rocket-flame">
+          <ellipse cy="11" rx="17" ry="28" fill="var(--r2-glow)" />
           <path d="M-6 0Q-10 14 0 32Q10 14 6 0" fill="#fe823c" />
           <path d="M-4 0L0 23 4 0" fill="#fff89c" />
         </g>
@@ -93,14 +94,56 @@ function Note({ step }: { step: Step }) {
   );
 }
 
+function FlightEffects({ model, x, y }: { model: Model; x: number; y: number }) {
+  if (model === "garden") return (
+    <g className="butterfly">
+      <path fill="#faaa32" stroke="#7c3438" strokeWidth=".9" className="wings"
+        d="M0 0Q-13-12-10-2Q-9 2-6 2Q-9 9 0 4Q9 9 6 2Q9 2 10-2Q13-12 0 0" />
+      <path d="M0-1v6" stroke="#502f41" strokeWidth="2" strokeLinecap="round" />
+      <path d="M0 0l-2-4m2 4 2-4" stroke="#502f41" />
+    </g>
+  );
+  if (model !== "rocket" && model !== "note") return null;
+  return (
+    <>
+      {model === "rocket" && (
+        <>
+          <ellipse className="blast" rx="100" ry="55" fill="var(--r2-glow)" />
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1)`}>
+              {[0,1,2].map((i) => (
+                <ellipse className="puff" key={i} fill={i === 1 ? "#ffd891" : "#fff0d2"} rx={7 + 3*i} ry={5 + 2*i}
+                  style={{ animationDelay: `${.54 + i*.19}s` }} />
+              ))}
+            </g>
+          ))}
+        </>
+      )}
+      <g transform={`translate(${x} ${y})`}>
+        <g className="wish">
+          <circle r="30" fill="var(--r2-glow)" />
+          <path d="M0-18 3-4 18 0 3 3 0 18-3 3-18 0-3-4Z" fill="#ffffda" />
+        </g>
+      </g>
+    </>
+  );
+}
+
 export function Workbench({ plan, run }: { plan: Plan; run: Run }) {
   const { x, y, depth } = plan.table;
   const scale = plan.id === "wide" ? 1.78 : 1;
+  const base = y - 27 * plan.furniture - depth * .34;
+  // Fly to the actual window, even when the viewer rotates mid-flight.
+  const windowX = (plan.windows.x + plan.windows.width * (run.project === "rocket" ? .72 : .32) - x) / scale;
+  const windowY = (plan.windows.y + plan.windows.height * .23 - base) / scale;
   return (
-    <g transform={`translate(${x} ${y - 27 * plan.furniture - depth * .34}) scale(${scale})`}>
-      <ellipse cx="0" cy="0" rx="54" ry="21" fill="url(#r2-glow)" />
+    <g transform={`translate(${x} ${base}) scale(${scale})`}>
+      <ellipse cx="0" cy="0" rx="54" ry="21" fill="var(--r2-glow)" />
       <ellipse cx="0" cy="0" rx="26" ry="6" fill="#7b4340" opacity=".35" />
-      <g className="miniature" data-step={run.step}>
+      <g className="miniature" data-step={run.step} style={{
+        "--flight-x": windowX + "px", "--flight-y": windowY + "px",
+      } as CSSProperties}>
+        {run.step === 4 && <FlightEffects model={run.project} x={windowX} y={windowY} />}
         {run.step === 0 && run.project !== "note" ? <Blueprint model={run.project} /> :
           run.project === "rocket" ? <Rocket step={run.step} /> : run.project === "garden" ? <Garden step={run.step} />
           : run.project === "print" ? <Postcard step={run.step} /> : <Note step={run.step} />}
@@ -132,10 +175,14 @@ export function Keepsakes({ plan, items }: { plan: Plan; items: Model[] }) {
   );
 }
 
-export function RunControls({ show, onWrite }: { show: Show; onWrite: () => void }) {
+export function RunControls({ show, onWrite, onPick }: {
+  show: Show; onWrite: () => void; onPick: (id: BotId) => void;
+}) {
   const [project, setProject] = useState<Project>("rocket");
   const run = show.run;
   const actor = run && lead(run);
+  const waiting = show.waitingFor;
+  const resume = waiting ? "Resume " + PROFILES[waiting].name : null;
   return (
     <div className="run-controls">
       {run && actor ? (
@@ -143,12 +190,13 @@ export function RunControls({ show, onWrite }: { show: Show; onWrite: () => void
           <BotFigure bot={actor} />
           <div className="run-caption" role="status">
             <strong>{run.paused ? "Paused" : run.step === 4 ? "Finale" : PROFILES[actor].name} · {run.step + 1} / 5{show.pending ? " · " + show.pending + " queued" : ""}</strong>
-            <span>{action(run)}</span>
+            <span>{resume ?? action(run)}</span>
             <span className="step-strip" aria-hidden="true">
               {[0,1,2,3,4].map((i) => <i key={i} data-lit={i <= run.step} />)}
             </span>
           </div>
-          <button className="icon-button" aria-label={run.paused ? "Resume scene" : "Pause scene"} onClick={show.toggle} type="button">
+          <button className="icon-button" aria-label={resume ? resume + " in details" : run.paused ? "Resume scene" : "Pause scene"}
+            onClick={waiting ? () => onPick(waiting) : show.toggle} type="button">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d={run.paused ? "M6 3v14l10-7z" : "M7 4v12M13 4v12"} /></svg>
           </button>
           <button className="icon-button" aria-label={show.pending ? "Next scene" : "End scene"} onClick={show.stop} type="button">

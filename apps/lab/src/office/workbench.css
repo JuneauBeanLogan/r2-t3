@@ -92,17 +92,48 @@
   0%,6% { transform: translateY(0); }
   9% { transform: translate(-1px,-1px) rotate(-3deg); }
   12% { transform: translate(1px,-3px) rotate(1deg); }
-  17% { transform: translate(0,-4px); animation-timing-function: cubic-bezier(.65,.06,.94,.48); }
-  75% { transform: translate(26px,-180px) rotate(8deg) scale(.72); }
-  95%,100% { transform: translate(52px,-406px) rotate(18deg) scale(.25); }
+  17% { transform: translate(0,-4px); animation-timing-function: cubic-bezier(.5,.05,.84,.55); }
+  51% { transform: translate(4px,calc(var(--flight-y) * .34)) rotate(7deg) scale(.92); animation-timing-function: cubic-bezier(.25,.4,.78,1); }
+  83% { opacity: 1; }
+  87%,100% { transform: translate(var(--flight-x),var(--flight-y)) rotate(28deg) scale(.06); opacity: 0; }
 }
 @keyframes flight {
   0% { transform: translate(0,0) rotate(18deg); }
-  27% { transform: translate(122px,-94px) rotate(-14deg); }
-  46% { transform: translate(62px,-165px) rotate(-150deg) scale(.87); }
-  75% { transform: translate(-115px,-169px) rotate(-136deg) scale(.68); }
-  100% { transform: translate(-186px,-336px) rotate(-70deg) scale(.2); }
+  27% { transform: translate(108px,-94px) rotate(-14deg); }
+  43% { transform: translate(65px,-151px) rotate(-150deg) scale(.87); }
+  65% { transform: translate(-117px,-143px) rotate(-136deg) scale(.68); }
+  82% { opacity: 1; }
+  88%,100% { transform: translate(var(--flight-x),var(--flight-y)) rotate(-29deg) scale(.18); opacity: 0; }
 }
+
+.miniature :is(.wish, .puff, .blast, .butterfly) { opacity: 0; }
+.miniature .puff { animation: puff 1.2s ease-out both; }
+.miniature .blast { animation: ignition 2s ease both; }
+.miniature .wish { animation: wish 1.05s 3.72s ease-out both; }
+.miniature .butterfly { animation: visit 3.8s .85s both ease-in-out; }
+.miniature .wings { animation: flutter .15s infinite alternate; }
+@keyframes puff {
+  0% { opacity: 0; transform: scale(.3); }
+  32% { opacity: .83; }
+  100% { opacity: 0; transform: translate(54px,4px) scale(1.4); }
+}
+@keyframes ignition {
+  0%,25%,100% { opacity: 0; }
+  40%,60% { opacity: 1; }
+}
+@keyframes wish {
+  0% { opacity: 0; transform: scale(0) rotate(-40deg); }
+  34% { opacity: 1; transform: scale(1) rotate(0); }
+  100% { opacity: 0; transform: scale(.45) rotate(40deg); }
+}
+@keyframes visit {
+  0% { opacity: 0; transform: translate(70px,-64px) rotate(-25deg) scale(.4); }
+  22% { opacity: 1; transform: translate(25px,-75px) rotate(10deg); }
+  45%,61% { transform: translate(13px,-51px) rotate(10deg); }
+  80% { opacity: 1; transform: translate(-16px,-67px) rotate(-25deg); }
+  100% { opacity: 0; transform: translate(-65px,-121px) rotate(-20deg) scale(.5); }
+}
+@keyframes flutter { to { transform: scaleX(.3); } }
 
 .miniature .new-piece { animation-delay: .46s; }
 .miniature .scribble { stroke-dasharray: 26; animation: write-note .6s ease-out backwards; }
