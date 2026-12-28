@@ -1,0 +1,62 @@
+.shot-diagram {
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  color: var(--amber, #ffb977);
+  pointer-events: none;
+}
+.shot-diagram > svg { display: block; width: 100%; height: 100%; }
+.diagram-scene { opacity: .58; }
+.shot-diagram[data-annotated=true] .diagram-scene { opacity: .34; }
+.shot-diagram :is(path, circle):not(.diagram-scene *) { vector-effect: non-scaling-stroke; }
+.shot-diagram text {
+  font: 500 12px var(--mono, ui-monospace, monospace);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  fill: currentColor;
+  paint-order: stroke;
+  stroke: #0a1a2c;
+  stroke-width: 2px;
+}
+.shot-diagram .diagram-grid {
+  color: var(--mint, #94f3d3);
+  stroke: currentColor;
+  opacity: .42;
+  stroke-dasharray: 1 5;
+}
+.diagram-horizon { color: var(--mint, #94f3d3); opacity: .23; }
+.diagram-sight { opacity: .72; }
+.shot-diagram .diagram-gates { stroke-width: 1.6; }
+.shot-diagram .diagram-scale { color: var(--mint, #94f3d3); }
+@container (max-width: 260px) or (max-height: 150px) {
+  .shot-diagram text { font-size: 13px; letter-spacing: .03em; }
+}
+@container (max-width: 210px) or (max-height: 122px) {
+  .shot-diagram :is(text, .diagram-leader) { display: none; }
+}
+.diagram-zoom { opacity: 0; }
+.diagram-travel { transform: translateX(19px); }
+@media (prefers-reduced-motion: no-preference) {
+  .diagram-focus { transition: transform .17s var(--ease); }
+  .diagram-sight { animation: diagram-rotate .68s var(--ease, ease-out) both; }
+  .diagram-gates { animation: diagram-settle .46s var(--ease, ease-out) both; transform-origin: center; }
+  .diagram-leader { animation: diagram-pin .25s .18s ease-out both; }
+  .diagram-glow { animation: diagram-breathe 3.8s ease-in-out infinite; }
+  .diagram-travel { animation: diagram-shift 2.5s ease-in-out infinite; }
+  .diagram-zoom { animation: diagram-push 3.8s ease-in-out infinite; }
+  .diagram-zoom[data-in="false"] { animation-direction: reverse; }
+}
+@keyframes diagram-rotate { from { transform: rotate(-35deg); opacity: 0; } }
+@keyframes diagram-settle { from { transform: scale(.9); opacity: 0; } }
+@keyframes diagram-pin { from { opacity: 0; } }
+@keyframes diagram-breathe { 50% { opacity: .42; } }
+@keyframes diagram-shift {
+  from { transform: translateX(12px); opacity: 0; }
+  32%, 55% { opacity: 1; }
+  to { transform: translateX(32px); opacity: 0; }
+}
+@keyframes diagram-push {
+  from { transform: scale(.38); opacity: 0; }
+  45% { opacity: .7; }
+  to { transform: scale(1.25); opacity: 0; }
+}

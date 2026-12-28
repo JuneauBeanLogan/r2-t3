@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { FLOW_URL, fullName, PROMPT_LIMIT, STYLES } from "./brief.ts";
+import { fullName, PROMPT_LIMIT, STYLES } from "./brief.ts";
 import { transfer, type Handoff } from "./client.ts";
-import type { Draft } from "./draft.ts";
-import { CameraCard } from "./Frames.tsx";
+import type { Treatment } from "./draft.ts";
+import { cameraStart } from "./placement.ts";
+import { Shutter } from "./Shutter.tsx";
 
 const messages: Record<Handoff, string> = {
   manual: "Copy the selected text, then open Flow.",
@@ -28,17 +29,62 @@ function Clip({ blob }: { blob: Blob }) {
 }
 
 interface Props {
-  result: NonNullable<Draft["result"]>;
+  result: Treatment;
+  framing: boolean;
   change: (text: string) => void;
   back: () => void;
   render: () => void;
 }
 
-export function Review({ result: { text, source, writer, clip }, back, change, render }: Props) {
+export function Review({ result: { text, source, writer, clip, camera, recovered }, framing, back, change, render }: Props) {
   const field = useId();
   const area = useRef<HTMLTextAreaElement>(null);
+  const ink = useRef<HTMLDivElement>(null);
+  const start = cameraStart(text, camera);
   const copying = useRef<AbortController | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+  // Fit short treatments to the visible page. Never shrink a long treatment
+  // below reading size. Keep the native text cursor still during edits.
+  useLayoutEffect(() => {
+    const input = area.current!;
+    const page = input.parentElement!;
+    const syncScroll = () => {
+      if (ink.current) ink.current.scrollTop = input.scrollTop;
+      page.toggleAttribute("data-above", input.scrollTop > 1);
+      page.toggleAttribute("data-more", input.scrollTop + input.clientHeight < input.scrollHeight - 1);
+    };
+    const measure = () => {
+      if (!page.clientHeight) return;
+      if (document.activeElement !== input) {
+        page.style.removeProperty("--script-size");
+        const natural = parseFloat(getComputedStyle(input).fontSize);
+        for (let size = Math.floor(natural); size >= 17 && input.scrollHeight > input.clientHeight + 1; size--) {
+          page.style.setProperty("--script-size", size + "px");
+        }
+      }
+      setLong(input.scrollHeight > input.clientHeight + 1);
+      syncScroll();
+    };
+    measure();
+    const mark = ink.current?.querySelector("mark");
+    if (framing && mark && document.activeElement !== input && mark.offsetHeight) {
+      // Show the exact sentence being moved, even when the entire script
+      // is taller than the page. A user can still scroll the whole draft.
+      input.scrollTop = mark.offsetTop - Math.max(0, input.clientHeight - mark.offsetHeight) / 2;
+      syncScroll();
+    }
+    const resize = new ResizeObserver(measure);
+    resize.observe(page);
+    input.addEventListener("blur", measure);
+    input.addEventListener("scroll", syncScroll);
+    return () => {
+      resize.disconnect();
+      input.removeEventListener("blur", measure);
+      input.removeEventListener("scroll", syncScroll);
+    };
+  }, [expanded, text, framing]);
   const [message, setMessage] = useState<Handoff>();
   const [confirm, setConfirm] = useState(false);
   const valid = !!text.trim() && text.length <= PROMPT_LIMIT;
@@ -65,51 +111,46 @@ export function Review({ result: { text, source, writer, clip }, back, change, r
     }
   }
 
+  const open = message === "manual" || message === "blocked" || message === "copied";
   return (
-    <div className="flow-review">
-      <div className="flow-label">
-        <button className="flow-link" type="button" onClick={back}>‹ Edit idea</button>
-        <small>{source.style === "auto" ? "" : STYLES[source.style] + " · "}{source.aspect}</small>
-      </div>
+    <div className="flow-review" data-expanded={expanded || undefined}>
       {clip && <Clip blob={clip} />}
-      <div>
+      <div className="scene-page">
         <div className="flow-label">
-          <label htmlFor={field}>
-            <svg width="29" height="26" viewBox="-20 -7 40 35" aria-hidden="true">
-              <g transform="rotate(-9 0 10)"><CameraCard /></g>
-            </svg>
-            Your Flow prompt
-          </label>
-          <button className="flow-link" type="button" onClick={() => copy(false)} disabled={!valid}>
-            {message && message !== "manual" ? "Copy again" : "Copy only"}
-          </button>
+          <label htmlFor={field}>Your Flow prompt</label>
+          <small>{source.style === "auto" ? "" : STYLES[source.style] + " · "}{source.aspect}</small>
         </div>
-        <textarea ref={area} id={field} rows={10} value={text} dir="auto" autoComplete="off" readOnly={!!clip}
-          maxLength={PROMPT_LIMIT} spellCheck={false} onChange={(event) => {
-            copying.current?.abort();
-            copying.current = null;
-            setMessage(undefined);
-            setConfirm(false);
-            change(event.target.value);
-          }} />
+        <div className="flow-script">
+          <textarea ref={area} id={field} value={text} dir="auto" autoComplete="off" readOnly={!!clip}
+            maxLength={PROMPT_LIMIT} spellCheck={false}
+            onChange={(event) => {
+              copying.current?.abort();
+              copying.current = null;
+              setMessage(undefined);
+              setConfirm(false);
+              change(event.target.value);
+            }} />
+          {/* Keep selection, editing and clipboard recovery in a native field. The tint
+              is strictly the exact sentence streamed for this draft, while reading. */}
+          {camera && start >= 0 && <div className="script-ink" ref={ink} dir="auto" aria-hidden="true">
+            {text.slice(0, start)}<mark>{camera}</mark>{text.slice(start + camera.length)}
+          </div>}
+        </div>
         <div className="flow-caption">
-          <span>{writer ? "Written with " + fullName(writer) : "Built-in guide"}</span>
-          <span>{text.length > PROMPT_LIMIT - 150 ? (PROMPT_LIMIT - text.length) + " left" : clip ? "Rendered prompt" : "Tap to edit"}</span>
+          <span>{writer ? "Written with " + fullName(writer) : recovered && start >= 0 ? "Guide + Qwen camera note" : "Built-in guide"}</span>
+          {(long || expanded) && <button type="button" aria-controls={field} aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}>{expanded ? "Show desk" : "Expand"}</button>}
+          {!long && !expanded && <label htmlFor={field}>{text.length > PROMPT_LIMIT - 150 ? (PROMPT_LIMIT - text.length) + " left" : clip ? "Rendered prompt" : "Tap to edit"}</label>}
         </div>
       </div>
-      <div className="flow-go">
-        <p role="status">{message ? messages[message] : "To make the video, paste this into a Flow project and tap Generate."}</p>
-        {message === "manual" || message === "blocked" || message === "copied" ? (
-          <a className="flow-primary" href={FLOW_URL} target="_blank" rel="noopener noreferrer">Open Flow</a>
-        ) : (
-          <button className="flow-primary" type="button" onClick={() => copy(true)} disabled={!valid}>
-            Copy &amp; open Flow
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 13 13 3M4 3h9v9" />
-            </svg>
-          </button>
-        )}
-      </div>
+      <Shutter action={open ? "open" : "transfer"}
+        label={open ? "Open Flow" : "Copy & open Flow"}
+        onClick={() => copy(true)} disabled={!valid}
+        caption={message ? messages[message] : "Paste into your Flow project and tap Generate."}
+        left={<button className="flow-link" type="button" onClick={back}>Edit idea</button>}
+        right={<button className="flow-link" type="button" onClick={() => copy(false)} disabled={!valid}>
+          {message && message !== "manual" ? "Copy again" : "Copy only"}
+        </button>} />
       {__R2_FLOW__.render && !clip && (confirm ? (
         <div className="flow-confirm" role="group" aria-label="Confirm video generation" aria-describedby={field + "-cost"}>
           <p id={field + "-cost"}>Send this prompt to Google’s <a target="_blank" rel="noopener noreferrer"

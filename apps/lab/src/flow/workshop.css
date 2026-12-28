@@ -2,27 +2,23 @@
   display: block;
   width: 100%;
   min-width: 0;
-  max-width: 390px;
-  margin-inline: auto;
-  border-radius: 15px;
   overflow: hidden;
 }
-@media (orientation: landscape) and (max-height: 470px) {
-  .flow-workshop { max-width: clamp(248px, 90dvh, 330px); }
-}
-
+.shot-artist, .shot-pencil { transform-origin: 198px 82px; }
+.flow-workshop[data-ready=true] .shot-cat { animation: none; }
+.flow-workshop[data-working=false] .shot-pencil { transform: rotate(16deg) translateY(-8px); }
 @media (prefers-reduced-motion: no-preference) {
   .shot-light { animation: lens-glow 3.7s ease-in-out infinite alternate; }
   .shot-dust { animation: dust-in-beam 5s ease-in-out infinite; }
   .shot-steam { animation: tea-cooling 3.2s ease-in-out infinite; }
-  .shot-finder { transform-origin: 36px 23px; animation: frame-shot 9s ease-in-out infinite; }
+  .wall-sketch { animation: fade .26s var(--ease); }
+  .flow-workshop[data-working=true] .film-reel { animation: projector-spin 2s linear infinite; }
   /* The artist and pencil pivot at the same hand. Look up between strokes. */
-  .shot-artist, .shot-pencil { transform-origin: 198px 82px; }
   .shot-artist { animation: check-shot 6.4s ease-in-out infinite; }
   .shot-artist .eyes-open, .shot-eyes { transform-box: fill-box; transform-origin: center; animation: study-shot 6.4s ease-in-out infinite; }
   .shot-eyes { animation-duration: 7.4s; }
-  .shot-pencil { animation: draw-shot 3.2s ease-in-out infinite; }
-  .flow-workshop[data-filming=false] .shot-ink { stroke-dasharray: 1; animation: ink-shot 3.2s ease-in-out infinite; }
+  .flow-workshop[data-working=true] .shot-pencil { animation: draw-shot 3.2s ease-in-out infinite; }
+  .flow-workshop[data-working=true][data-filming=false] .shot-ink { stroke-dasharray: 1; animation: ink-shot 3.2s ease-in-out infinite; }
   .flow-workshop[data-filming=true] .shot-carriage { animation: slide-projector 11s ease-in-out infinite; }
   .shot-clap { animation: slate-take 6.4s ease-in-out infinite; }
   .shot-cat { transform-origin: 90px 160px; animation: peer-over 13s ease-in-out infinite; }
@@ -38,11 +34,6 @@
   0%,100% { opacity: 0; }
   40% { transform: translate(-2px,-4px); opacity: .7; }
   to { transform: translate(2px,-11px); }
-}
-@keyframes frame-shot {
-  0%,5%,95%,100% { transform: none; }
-  22%,39% { transform: translate(-6px,2px) scale(.75); }
-  58%,75% { transform: translate(7px,-3px) scale(.85); }
 }
 @keyframes check-shot {
   12%,64% { transform: rotate(3deg) translateY(1px); }

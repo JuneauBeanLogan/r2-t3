@@ -1,52 +1,72 @@
-@media (orientation: landscape) and (pointer: coarse) and (min-width: 560px) and (max-height: 539px) {
-  dialog.flow {
-    --top-gap: max(7px, env(safe-area-inset-top));
-    --bottom-gap: max(7px, env(safe-area-inset-bottom));
-    --room: calc(var(--app-height) - var(--top-gap) - var(--bottom-gap));
-    inset: calc(var(--app-top) + var(--top-gap)) env(safe-area-inset-right)
-      calc(100% - var(--app-top) - var(--app-height) + var(--bottom-gap)) env(safe-area-inset-left);
-    width: min(760px, 100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 14px);
-    max-height: var(--room);
+/* Two open pages share the same sky. The desk stays visible while the
+   drafting side expands for dictation, an error or explicit payment. */
+@media (min-width: 760px) and (min-aspect-ratio: 11/10), (min-width: 520px) and (max-height: 540px) {
+  .flow {
+    --stage: 100%;
+    --masthead: auto;
+    --film: min(100%, 68dvh, 490px);
+    --page: clamp(16px, 3vw, 38px);
+    --copy: clamp(19px, 2.2vw, 31px);
+    background:
+      radial-gradient(50% 50% at 20% 45%, #81354961, transparent),
+      radial-gradient(48% 70% at 80% 72%, #2c90913d, transparent),
+      linear-gradient(165deg,#0a1427,#14293d 51%,#071623);
   }
-
-  /* Read down the first column from scene to look, then frame and shape it. */
-  .flow .flow-idea {
-    grid-template-columns: minmax(0, 1fr) minmax(250px, 40%);
-    grid-template-rows: 44px auto 26px auto;
-    gap: clamp(5px, 8dvh - 20px, 14px) clamp(14px, 2.6vw, 22px);
-    padding-top: clamp(8px, 10dvh - 24px, 14px);
+  .flow article {
+    display: grid;
+    grid-template-columns: 46% minmax(0,1fr);
+    grid-template-rows: auto 1fr;
+    width: min(100%, 1320px);
+    align-content: center;
   }
-  .flow-idea > :first-child { grid-row: 1 / 3; }
-  .flow-idea > :has(> .flow-frames) { grid-row: 3 / 5; }
-  .flow-idea .flow-input textarea { height: clamp(90px, var(--room) - 238px, 158px); }
-  /* The Look caption shares a row with the optional return-to-prompt action. */
-  .flow-idea > .flow-go { grid-area: 2 / 2 / 4; }
-  .flow-idea .flow-sample { grid-area: 4 / 2; }
-  .flow-idea .flow-sample > svg:first-child { width: min(26%, 100% - 186px); }
-  .flow .flow-go { align-self: center; }
-  .flow-idea .flow-go p { margin: 4px 0 0; }
-
-  .flow .flow-review {
-    grid-template-columns: minmax(0, 1fr) minmax(210px, 35%);
-    gap: 0 20px;
-    align-items: start;
-    grid-template-rows: 44px 1fr auto;
+  .flow header { grid-area: 1 / 1; max-width: 100%; margin-top: var(--gap); }
+  .flow-stage { grid-area: 2 / 1; margin-bottom: min(48px, 6dvh); }
+  .projection {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-self: center;
+    align-self: stretch;
+    max-height: 760px;
+    margin: auto 0;
   }
-  .flow .flow-review > .flow-label { margin: 0; }
-  .flow-review > :has(> textarea) { grid-area: 1 / 1 / 5; }
-  .flow .flow-review textarea { height: clamp(96px, var(--room) - 138px, 284px); }
-  .flow .flow-clip video { max-height: 30dvh; }
-  .flow .flow-wait { padding: 12px 0 0; margin: auto; max-width: 380px; }
-
-  /* A landscape keyboard can leave just 128px. Keep the header reachable below the editor. */
-  :root[data-keyboard=open] dialog.flow { --top-gap: max(3px, env(safe-area-inset-top)); --bottom-gap: 3px; }
-  :root[data-keyboard=open] .flow article { display: grid; }
-  :root[data-keyboard=open] .flow :is(.flow-idea, .flow-review) { order: -1; padding-top: 0; row-gap: 4px; }
-  :root[data-keyboard=open] .flow .flow-go { align-self: start; }
-  :root[data-keyboard=open] .flow .flow-primary { min-height: 44px; }
+  .flow-review .scene-page { --copy: clamp(18px,2vw,24px); }
+  .flow article:has(.flow-review[data-expanded]) { display: flex; }
+  .flow article:has(.flow-review[data-expanded]) .projection { width: min(100%, 54rem); align-self: center; }
+  .flow article:has(.flow-review[data-expanded]) .scene-page { --copy: 19px; }
+  .flow-frames span { font-size: 12px; }
 }
-
-@media (orientation: landscape) and (max-height: 360px) {
-  .flow-idea .flow-go .flow-primary { min-height: 44px; }
-  .flow-idea .flow-go p { font-size: 12px; }
+@media (min-width: 520px) and (max-height: 540px) {
+  .flow {
+    --gap: 3px;
+    --page: 14px;
+    --gates: clamp(56px, 16dvh, 80px);
+    --copy: 19px;
+    --film: min(100%, 85dvh);
+  }
+  .flow article { grid-template-columns: 44% minmax(0,1fr); }
+  .flow header { padding: 0 8px; column-gap: 2px; }
+  .flow h2 { font-size: 16px; }
+  .flow header .flow-link { font-size: 12px; gap: 2px; }
+  .flow .stage-command { font-size: 11px; width: 37%; }
+  .flow-label, .flow-caption { font-size: 12px; min-height: 26px; }
+  .flow-label .flow-link { font-size: 12px; }
+  .flow-frames span { font-size: 11px; gap: 7px; }
+  .shutter { padding-block: 4px; }
+  .shutter-caption { padding-top: 2px; font-size: 12px; }
+  .shutter-main { font-size: 16px; }
+  .director-note p { max-height: 3.95em; }
+  .viewfinder { height: 30dvh; }
+}
+:root[data-keyboard=open] .flow {
+  --gap: 3px;
+  --copy: 20px;
+  --gates: 54px;
+  --masthead: 44px;
+  --film: min(100%, 290px);
+  padding-bottom: 0;
+}
+:root[data-keyboard=open] .flow article { display: flex; }
+:root[data-keyboard=open] .flow-stage { display: none; }
+:root[data-keyboard=open] .projection { align-self: center; }
+:root[data-keyboard=open] .flow-input, :root[data-keyboard=open] .flow-script {
+  min-height: clamp(72px, calc(var(--app-height) * .3), 200px);
 }

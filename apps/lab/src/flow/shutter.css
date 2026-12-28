@@ -1,0 +1,155 @@
+.flow-frames {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  margin: var(--gap) auto;
+  width: var(--film);
+  aspect-ratio: 400 / 112;
+  container-type: inline-size;
+  color: #466071;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.film-stock {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  overflow: visible;
+}
+.flow-frames button {
+  position: relative;
+  display: flex;
+  align-items: start;
+  justify-content: center;
+  touch-action: pan-y pinch-zoom;
+  border-radius: 0;
+}
+.flow-frames span {
+  position: absolute;
+  transform-origin: 50% 5.75cqw;
+  font-size: clamp(11px,3.3cqw,14px);
+  color: var(--soft);
+  width: 90%;
+  pointer-events: none;
+}
+.flow-frames span svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: brightness(.86);
+  transition: filter .15s;
+}
+.flow-frames b {
+  position: absolute;
+  top: calc(100% + 3.3cqw);
+  left: 0;
+  width: 100%;
+  line-height: 1.1;
+  font-weight: 480;
+}
+.flow-frames [aria-pressed=true] b { color: var(--gold); font-weight: 660; }
+.flow-frames [aria-pressed=true] svg {
+  filter: brightness(1.09) drop-shadow(0 0 13px #ffbe5347);
+}
+.shutter {
+  --tint: var(--mint);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--gates) minmax(0, 1fr);
+  grid-template-rows: var(--gates) auto auto;
+  align-items: center;
+  margin: 4px auto 0;
+  padding: 9px 0 14px;
+  width: 100%;
+  overflow: clip;
+}
+.shutter[data-action=working] { --tint: var(--gold); }
+.shutter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -22%;
+  width: 144%;
+  height: 525px;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 50%;
+  border: 1px solid #75dbc154;
+  background: radial-gradient(ellipse 40% 38% at 50% 9%, #246967bf, #23697542 57%, transparent);
+  mask-image: linear-gradient(#000, #0009 18%, transparent 36%);
+}
+.shutter-left, .shutter-right {
+  display: grid;
+  grid-row: 1;
+  justify-items: center;
+  position: relative;
+  z-index: 1;
+}
+.shutter-left { grid-column: 1; }
+.shutter-right { grid-column: 3; }
+.shutter .flow-link { color: var(--control); flex-direction: column; justify-content: center; width: 100%; min-height: 60px; }
+.shutter .flow-link:hover { color: white; }
+.shutter-main {
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
+  display: grid;
+  justify-items: center;
+  justify-self: center;
+  gap: 3px;
+  text-align: center;
+  font-size: clamp(17px, 4.8vw, 21px);
+  letter-spacing: -.018em;
+}
+.shutter-main span { font-weight: 670; }
+.iris {
+  width: var(--gates);
+  height: var(--gates);
+  color: var(--tint);
+  filter: drop-shadow(0 0 11px #9affdf3b);
+  transition: transform .28s var(--ease);
+}
+.aperture { transition: transform .4s var(--ease); }
+.shutter-main:active .iris { transform: scale(.92); }
+.shutter-main:hover .aperture { transform: rotate(30deg); }
+.exposure { animation: expose 2.8s linear infinite; }
+@keyframes expose { to { transform: rotate(360deg); } }
+.shutter-caption {
+  padding: 5px var(--gutter) 0;
+  grid-area: 3 / 1 / 4 / -1;
+  text-align: center;
+  color: #b3cbd7;
+  font-size: 13px;
+  text-wrap: balance;
+}
+.flow-ratios { display: flex; }
+.flow .flow-ratios button {
+  display: grid;
+  justify-items: center;
+  grid-template-rows: 24px 1fr;
+  gap: 4px;
+  width: 44px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--soft);
+}
+.flow-ratios span {
+  width: 12px;
+  height: 21px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.flow-ratios button + button span { transform: rotate(90deg); }
+.flow-ratios button[aria-pressed=true] { color: var(--mint); }
+.flow-ratios button[aria-pressed=true] span { background: #83ffcf66; }
+.flow-source { color: var(--soft); font-size: 13px; }
+@media (max-height: 685px), (max-width: 369px) {
+  .shutter { padding: 9px 0 11px; }
+  .shutter-caption { font-size: 12px; }
+  .shutter .flow-link { font-size: 13px; }
+  .flow-frames span { font-size: 11px; }
+}

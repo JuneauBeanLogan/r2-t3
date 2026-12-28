@@ -1,0 +1,62 @@
+.flow-sketch {
+  --sk-ink: #20223d;
+  --sk-cream: #fff1bf;
+  --sk-sky: #fa9870;
+  --sk-far: #694a71;
+  --sk-sea: #27566c;
+  --sk-foam: #7bdbcf;
+  --sk-flare: #ed5b43;
+  --sk-gold: #ffd46b;
+}
+.flow-sketch[data-look=cinematic] {
+  --sk-ink: #1a152d;
+  --sk-sky: #ed6960;
+  --sk-far: #8b3a51;
+  --sk-sea: #4e2d4e;
+  --sk-foam: #f18a74;
+  --sk-flare: #ff562d;
+}
+.flow-sketch[data-look=miniature] {
+  --sk-sky: #84d8dc;
+  --sk-far: #80ae5a;
+  --sk-sea: #337266;
+  --sk-foam: #cbe778;
+  --sk-flare: #ee4851;
+  --sk-gold: #ffdc66;
+}
+.flow-sketch[data-look=paper] {
+  --sk-sky: #ffce99;
+  --sk-far: #eb886c;
+  --sk-sea: #397795;
+  --sk-foam: #91dac3;
+  --sk-flare: #eb6240;
+  --sk-gold: #ffc455;
+}
+.flow-sketch[data-look=natural] {
+  --sk-ink: #12363b;
+  --sk-sky: #b8dad2;
+  --sk-far: #5e8b78;
+  --sk-sea: #1a5357;
+  --sk-foam: #95c7a6;
+  --sk-flare: #df6d3a;
+  --sk-gold: #ffde8d;
+}
+.flow-sketch[data-night=true] { --sk-sky: #262f58; }
+@media (prefers-reduced-motion: no-preference) {
+  .sk-subject { animation: sk-settle .24s ease-out; }
+  .sk-eyes { animation: sk-blink 5s steps(1) infinite; }
+  .sk-drum { animation: sk-spin 8s linear infinite; }
+  .sk-thrust { animation: sk-burn .46s ease-in-out alternate infinite; }
+  .sk-bob { animation: sk-swell 4.4s ease-in-out infinite; transform-origin: 36px 28px; }
+  .sk-lights { animation: sk-shimmer 4s ease-in-out alternate infinite; }
+  .sk-petals { animation: sk-sway 3s ease-in-out alternate infinite; }
+  .sk-pencil { animation: sk-draw 3s ease-in-out infinite; }
+}
+@keyframes sk-settle { from { opacity: .4; transform: translateY(2px); } }
+@keyframes sk-blink { 93% { opacity: 0; } 96% { opacity: 1; } }
+@keyframes sk-spin { to { transform: rotate(360deg); } }
+@keyframes sk-burn { to { transform: scaleY(.84); } }
+@keyframes sk-swell { 50% { transform: translateY(-1.2px) rotate(-3deg); } }
+@keyframes sk-shimmer { to { opacity: .65; transform: translateY(1.5px); } }
+@keyframes sk-sway { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+@keyframes sk-draw { 35%, 72% { transform: translate(-2.5px, -.6px); } 50% { transform: translateY(-1px); } }

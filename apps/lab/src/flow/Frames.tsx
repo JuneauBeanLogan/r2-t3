@@ -1,8 +1,10 @@
 import { useId } from "react";
+import { useScrub } from "./useScrub.ts";
 import { BotFigure } from "../BotFigure.tsx";
 import { Equipment } from "../office/Equipment.tsx";
 import { Sky } from "../office/Sky.tsx";
-import { STYLES, type Style, type Writer } from "./brief.ts";
+import { Sketch } from "./Sketch.tsx";
+import { STYLES, type FlowBrief, type Style, type Writer } from "./brief.ts";
 import "./workshop.css";
 
 const captions = { auto: "Auto", cinematic: "Cinema", miniature: "Mini", paper: "Paper", natural: "Real" };
@@ -63,21 +65,42 @@ function Artwork({ look }: { look: Style }) {
   }
 }
 
-export function Frames({ value, onSelect }: { value: Style; onSelect: (look: Style) => void }) {
+const film: Style[] = ["natural", "miniature", "auto", "cinematic", "paper"];
+
+interface FilmProps {
+  value: Style;
+  preview: (style?: Style) => void;
+  onSelect: (style: Style) => void;
+}
+
+export function Frames({ value, preview, onSelect }: FilmProps) {
+  const scrub = useScrub(film, preview, onSelect);
+  const selected = useId();
+  const holes = "M-10 42Q200 -24 410 42M-10 102Q200 36 410 102";
+
   return (
-    <div className="flow-frames" role="group" aria-label="Visual style">
-      {(Object.keys(STYLES) as Style[]).map((style) => (
+    <div className="flow-frames" role="group" aria-label="Visual style" {...scrub}>
+      <svg className="film-stock" aria-hidden="true" viewBox="0 0 400 112">
+        <clipPath id={selected}><rect x={80 * film.indexOf(value) + 1} width="78" height="112" /></clipPath>
+        <path d="M-10 72Q200 6 410 72" stroke="#050b14" strokeWidth="70" />
+        <path d={holes} stroke="currentColor" strokeWidth="5" strokeDasharray="6 6" />
+        <path d={holes} clipPath={`url(#${selected})`} stroke="var(--gold)" strokeWidth="5" strokeDasharray="6 6" />
+      </svg>
+      {film.map((style, index) => (
         <button key={style} type="button" onClick={() => onSelect(style)} aria-pressed={value === style}
           aria-label={STYLES[style]} title={STYLES[style]}>
-          <svg viewBox="0 0 72 46" aria-hidden="true"><Artwork look={style} /></svg>
-          {captions[style]}
+          <span style={{ top: `${4 + (index - 2) ** 2 * 1.2}cqw`, transform: `rotate(${(index - 2) * 6.8}deg)` }}>
+            <svg viewBox="0 0 72 46" aria-hidden="true"><Artwork look={style} /></svg>
+            <b>{captions[style]}</b>
+          </span>
         </button>
       ))}
     </div>
   );
 }
 
-function ScreeningRoom({ look, glow }: { look: Style; glow: string }) {
+function ScreeningRoom({ brief, glow }: { brief: FlowBrief; glow: string }) {
+  const tall = brief.aspect === "9:16";
   return (
     <>
       <path fill="#503441" d="M0 0h360v115H0z" />
@@ -92,13 +115,17 @@ function ScreeningRoom({ look, glow }: { look: Style; glow: string }) {
       <path d="M262 31Q266 14 283 14T304 31Z" fill="#246275" stroke="#24213b" strokeWidth="2" />
       <path d="M262 31h42m-34-6q2-5 9-6" stroke="#ffd788" strokeWidth="3" />
 
-      {/* The actual swatch hangs from the rail, never a generated preview. */}
       <path d="M34 0v17M94 0v17" stroke="#291e34" strokeWidth="3" />
       <rect x="12" y="15" width="104" height="72" rx="3" fill="#ffe9bf" />
-      <svg x="17" y="20" width="94" height="60" viewBox="0 0 72 46">
-        <Artwork look={look} />
-        <path className="shot-finder" d="M11 15V8h8m34 0h8v7M11 31v7h8m34 0h8v-7" fill="none" stroke="#fff9da" strokeWidth="1.5" />
+      <rect x="17" y="20" width="94" height="60" fill="#211e34" />
+      <svg key={brief.aspect} x={tall ? 47 : 17} y={tall ? 20 : 23.5} width={tall ? 34 : 94}
+        height={tall ? 60 : 53} viewBox="0 0 72 46" preserveAspectRatio="xMidYMid slice" className="wall-sketch">
+        {brief.idea.trim() ? <Sketch look={brief.style} idea={brief.idea} /> : <Artwork look={brief.style} />}
       </svg>
+      <path className="shot-finder" d={tall
+        ? "M43 28V21h-7m49 7V21h7M43 72v7h-7m49-7v7h7"
+        : "M24 36v-7h7m66 0h7v7M24 64v7h7m66 0h7v-7"}
+        fill="none" stroke="#fff9da" strokeWidth="1.5" />
       <path d="M11 15h106M11 86h106" stroke="#262237" strokeWidth="6" />
       <path d="M13 14h102M13 85h102" stroke="#dca66e" strokeWidth="2" />
       <g className="shot-light" fill="#ffed9f">
@@ -163,7 +190,7 @@ function Clapper() {
   );
 }
 
-export function CameraCard() {
+function CameraCard() {
   return (
     <g className="shot-note">
       <rect x="-16" y="-3" width="32" height="27" rx="2" fill="#fff1ab" />
@@ -173,13 +200,21 @@ export function CameraCard() {
   );
 }
 
-export function AtWork({ task, look = "auto", ready }: { task: Writer | "render"; look?: Style; ready?: boolean }) {
+interface WorkshopProps {
+  brief: FlowBrief;
+  task: Writer | "render" | null;
+  working: boolean;
+  ready: boolean;
+}
+
+export function AtWork({ task, brief, working, ready }: WorkshopProps) {
+  const muse = !task || task === "qwen";
   const light = useId();
   const glow = `url(#${light})`;
   const filming = task === "render";
   return (
     <svg className="flow-workshop" viewBox="0 0 360 164" aria-hidden="true" focusable="false"
-      strokeLinecap="round" strokeLinejoin="round" data-filming={filming}>
+      strokeLinecap="round" strokeLinejoin="round" data-filming={filming} data-working={working} data-ready={ready}>
       <defs>
         <radialGradient id={light}>
           <stop stopColor="#fff6bb" stopOpacity=".95" />
@@ -187,8 +222,8 @@ export function AtWork({ task, look = "auto", ready }: { task: Writer | "render"
           <stop offset="1" stopColor="#ff9057" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <ScreeningRoom look={look} glow={glow} />
-      {!filming && <Projectionist muse={task === "qwen"} />}
+      <ScreeningRoom brief={brief} glow={glow} />
+      {!filming && <Projectionist muse={muse} />}
       <Desk />
       {filming ? <Clapper /> : (
         <>
@@ -198,7 +233,7 @@ export function AtWork({ task, look = "auto", ready }: { task: Writer | "render"
             <path d="m202 57 9 3-2 7-9-3z" fill="#ff886e" />
             <path d="m200 65 9 3" stroke="#fff3db" strokeWidth="4" />
           </g>
-          {task === "qwen" ? <circle cx="197" cy="82" r="6" fill="#fa9c8c" /> :
+          {muse ? <circle cx="197" cy="82" r="6" fill="#fa9c8c" /> :
             <rect x="192" y="77" width="12" height="10" fill="#d97757" />}
         </>
       )}
