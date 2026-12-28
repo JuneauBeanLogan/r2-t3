@@ -23,36 +23,57 @@
 
 /* The first thing R2-T3 says is set larger, then scrolls away with the rest. */
 .opener {
-  margin-top: auto;
-  max-width: 34em;
+  margin-block: auto;
+  width: 100%;
+  max-width: 30rem;
+  align-self: center;
 }
 
 .opener p {
-  font-size: 22px;
-  line-height: 1.36;
-  letter-spacing: -0.012em;
+  font-size: clamp(21px,6vw,27px);
+  font-weight: 650;
+  line-height: 1.24;
+  letter-spacing: -0.03em;
   text-wrap: pretty;
 }
 
+.opener > span {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--soft);
+}
+
 .lineup {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 18px;
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+  margin: 0 -5px 24px;
+}
+
+.lineup button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
 }
 
 .lineup .figure {
-  width: 38px;
+  width: 48px;
+  filter: drop-shadow(0 3px 2px #23143112);
 }
 
-.opener:has(.examples) {
-  margin-bottom: auto;
+.lineup button:active {
+  background: var(--board);
 }
 
 .examples {
   display: grid;
   gap: 8px;
   margin-top: 24px;
-  max-width: 24rem;
 }
 
 .examples button {
@@ -76,8 +97,8 @@
   gap: 20px;
 }
 
-.messages:not(:empty) {
-  margin-top: 32px;
+.measure:has(.messages:not(:empty)) {
+  justify-content: flex-end;
 }
 
 .message {
@@ -112,6 +133,55 @@
 .r2 {
   max-width: 36em;
 }
+
+.status-report {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.status-report button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  color: var(--soft);
+  background: transparent;
+  font-size: 14px;
+}
+
+.status-report strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.status-report button + button { border-top: 1px solid var(--line); }
+.status-report .figure { flex: none; width: 34px; }
+.status-report button::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.watch-team {
+  margin-top: 12px;
+  background: #153d44;
+  color: #fff;
+  border: 0;
+  font-size: 15px;
+}
+
+.watch-team span { margin-left: 10px; }
 
 .bot {
   display: flex;
@@ -273,6 +343,16 @@
 
 .cue strong {
   font-weight: 600;
+}
+
+.prompt-hint {
+  max-width: 720px;
+  margin: 4px auto;
+  padding: 0 var(--gutter);
+  line-height: 1.4;
+  font-size: 14px;
+  color: var(--soft);
+  text-wrap: pretty;
 }
 
 .composer {

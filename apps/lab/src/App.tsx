@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { BotId } from "./bots.ts";
 import { Activity, Threads } from "./office/Live.tsx";
-import { Office } from "./office/Office.tsx";
+import { Office, ThreadOffice } from "./office/Office.tsx";
+import { sampleMonitor } from "./office/sample.ts";
+import { useProject } from "./office/useProject.ts";
 import { Talk } from "./talk/Talk.tsx";
 import { useConversation } from "./talk/useConversation.ts";
 import { useLab, type Lab } from "./useLab.ts";
 import { useViewport } from "./useViewport.ts";
 
-const SIM_TABS = ["Talk to R2-T3", "The Office"] as const;
-const LIVE_TABS = ["Activity", "Threads"] as const;
-type Tab = 0 | 1;
+const LABELS = { office: "The Office", talk: "Talk to R2-T3", activity: "Activity", threads: "Threads" };
+type Tab = keyof typeof LABELS;
+const SIMULATOR = ["office", "talk"] as const;
+const MONITOR = ["office", "activity", "threads"] as const;
+const LOCAL = ["office", "talk", "activity", "threads"] as const;
 
 export function App() {
   useViewport();
@@ -32,38 +37,91 @@ export function App() {
   return lab.mode === "simulator" ? <Simulator lab={lab} /> : <Monitor lab={lab} />;
 }
 
+function useTabs(tabs: readonly Tab[], initial: Tab) {
+  const current = () => tabs.find((item) => window.location.hash === "#" + item) ?? initial;
+  const [tab, setTab] = useState(current);
+  useEffect(() => {
+    const sync = () => setTab(current());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [tabs, initial]);
+
+  function select(next: Tab) {
+    if (next === tab) return;
+    window.history.pushState(null, "", "#" + next);
+    setTab(next);
+  }
+  return { tab, tabs, select };
+}
+
 function Monitor({ lab }: { lab: Lab }) {
-  const [tab, select] = useState<Tab>(() => window.location.hash === "#threads" ? 1 : 0);
+  const nav = useTabs(MONITOR, "activity");
+  // Keep both monitor panels mounted so search, expanded rows and
+  // scroll position survive a trip to the office.
   return (
-    <Shell lab={lab} tab={tab} select={select} tabs={LIVE_TABS} hash="#threads">
-      {tab === 0 ? <Activity lab={lab} /> : null}
-      {tab === 1 ? <Threads lab={lab} /> : null}
+    <Shell lab={lab} {...nav}>
+      {{
+        office: nav.tab === "office" && <ThreadOffice lab={lab} onThreads={() => nav.select("threads")} />,
+        activity: <Activity lab={lab} />,
+        threads: <Threads lab={lab} />,
+      }}
     </Shell>
   );
 }
 
 function Simulator({ lab }: { lab: Lab }) {
-  const conversation = useConversation(lab);
-  const [tab, select] = useState<Tab>(() => window.location.hash === "#office" ? 1 : 0);
+  const [sample] = useState(() => lab.link === "local" ? { state: sampleMonitor(), link: "local" as const } : null);
+  const nav = useTabs(sample ? LOCAL : SIMULATOR, "office");
+  const [inspect, setInspect] = useState<BotId | null>(null);
+  const [writing, setWriting] = useState(false);
+  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect);
+  const conversation = useConversation(studio, show?.start);
   const heard = conversation.entries.filter((entry) => entry.from !== "you").length;
   const [read, setRead] = useState(0);
   useEffect(() => {
-    if (tab === 0) setRead(heard);
-  }, [tab, heard]);
+    if (nav.tab === "talk") setRead(heard);
+    else setWriting(false);
+    if (nav.tab !== "office") setInspect(null);
+  }, [nav.tab, heard]);
 
   return (
-    <Shell lab={lab} tab={tab} select={select} tabs={SIM_TABS} hash="#office" unread={tab === 1 && heard > read}>
-      <Talk active={tab === 0} lab={lab} conversation={conversation} />
-      {tab === 1 ? (
-        <Office
-          lab={lab}
-          onNudge={conversation.nudge}
-          onTalkAbout={(bot) => {
-            conversation.setAbout(bot);
-            select(0);
-          }}
-        />
-      ) : null}
+    <Shell lab={lab} {...nav} unread={nav.tab !== "talk" && heard > read}>
+      {{
+        office: (
+          <Office
+            lab={studio}
+            show={show}
+            active={nav.tab === "office"}
+            open={inspect}
+            onPick={setInspect}
+            onWrite={() => {
+              conversation.setAbout(null);
+              setWriting(true);
+              nav.select("talk");
+            }}
+            onNudge={conversation.nudge}
+            onTalkAbout={(bot) => {
+              conversation.setAbout(bot);
+              nav.select("talk");
+            }}
+          />
+        ),
+        talk: (
+          <Talk
+            active={nav.tab === "talk"}
+            writing={writing}
+            onSent={() => setWriting(false)}
+            lab={studio}
+            conversation={conversation}
+            onVisit={(bot, orders) => {
+              setInspect(orders && show ? show.watch(orders) : bot);
+              nav.select("office");
+            }}
+          />
+        ),
+        activity: sample && <Activity lab={sample} sample />,
+        threads: sample && <Threads lab={sample} sample />,
+      }}
     </Shell>
   );
 }
@@ -79,57 +137,53 @@ function Brand() {
 interface ShellProps {
   lab: Lab;
   tab: Tab;
-  select: (tab: Tab) => void;
-  tabs: readonly [string, string];
-  hash: string;
+  select: (next: Tab) => void;
+  tabs: readonly Tab[];
   unread?: boolean;
-  children: [ReactNode, ReactNode];
+  children: Partial<Record<Tab, ReactNode>>;
 }
 
-function Shell({ lab, tab, select, tabs, hash, unread, children }: ShellProps) {
+function Shell({ lab, tab, select, tabs, unread, children }: ShellProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  useEffect(() => {
-    const { pathname, search } = window.location;
-    window.history.replaceState(null, "", pathname + search + (tab === 1 ? hash : ""));
-  }, [tab, hash]);
-
   const onTabKey = (event: KeyboardEvent) => {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : tab === 0 ? 1 : 0;
-    select(next);
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : (tabs.indexOf(tab) + step + tabs.length) % tabs.length;
+    select(tabs[next]!);
     buttons.current[next]?.focus();
   };
 
   return (
-    <main className="app">
+    <main className="app" data-tab={tab}>
       <Brand />
-      <Connection link={lab.link} mode={lab.mode} />
+      <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads")} />
       <div className="tabs" role="tablist" aria-label="R2-T3" onKeyDown={onTabKey}>
-        {tabs.map((label, index) => (
+        {tabs.map((id, index) => (
           <button
-            key={label}
+            key={id}
             ref={(element) => { buttons.current[index] = element; }}
             type="button"
             role="tab"
-            id={`tab-${index}`}
-            aria-controls={`panel-${index}`}
-            aria-selected={tab === index}
-            tabIndex={tab === index ? 0 : -1}
-            onClick={() => select(index === 0 ? 0 : 1)}
+            id={"tab-" + id}
+            aria-controls={"panel-" + id}
+            aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => select(id)}
           >
-            <TabIcon first={index === 0} monitor={lab.mode !== "simulator"} />
-            <span>{label}</span>
-            {index === 0 && unread ? (
+            <TabIcon tab={id} />
+            <span>{id === "talk" ? <>Talk<span className="visually-hidden"> to R2-T3</span></> : LABELS[id]}</span>
+            {id === "talk" && unread ? (
               <span className="unread"><span className="visually-hidden">New message</span></span>
             ) : null}
           </button>
         ))}
       </div>
       <div className="panels">
-        {children.map((content, index) => (
-          <section key={tabs[index]} role="tabpanel" id={`panel-${index}`} aria-labelledby={`tab-${index}`} hidden={tab !== index}>
-            {content}
+        {tabs.map((id) => (
+          <section key={id} role="tabpanel" id={"panel-" + id} aria-labelledby={"tab-" + id} hidden={tab !== id} inert={tab !== id}>
+            {children[id]}
           </section>
         ))}
       </div>
@@ -137,24 +191,26 @@ function Shell({ lab, tab, select, tabs, hash, unread, children }: ShellProps) {
   );
 }
 
-function connection({ link, mode }: Pick<Lab, "link" | "mode">) {
+type ConnectionProps = Pick<Lab, "link" | "mode"> & { sample: boolean };
+
+function connection({ link, mode, sample }: ConnectionProps) {
+  if (sample) return ["T3 preview", "These example threads are read only. No T3 account is connected."];
   if (link === "reconnecting") return ["Reconnecting", "Showing the last snapshot. Reload if you switched bus modes."];
-  if (link === "local") return ["Local simulator", "The demo runs in this browser. Nothing is sent to T3 Code."];
+  if (link === "local") return ["Local simulator", "This studio runs in your browser. Activity and Threads show sample T3 data."];
   if (mode === "t3-live") return ["T3 · Read only", "Connected to T3 Code. Review and respond in T3."];
   if (mode === "t3-degraded") return ["T3 · Stale", "T3 Code has not synced. Check the endpoint and read token with pnpm run doctor."];
   return ["Simulator", "The Studio Bus is simulating this session. No real work runs."];
 }
 
-function Connection({ link, mode }: Pick<Lab, "link" | "mode">) {
+function Connection(props: ConnectionProps) {
   const [open, setOpen] = useState(false);
-  const [label, detail] = connection({ link, mode });
+  const [label, detail] = connection(props);
   return (
-    <span className="connection" data-good={link === "live" && mode === "t3-live"} data-open={open}>
+    <span className="connection" data-good={props.link === "live" && props.mode === "t3-live"} data-open={open}>
       <button
         type="button"
         aria-describedby="connection-text"
         onClick={() => setOpen((value) => !value)}
-        onFocus={(event) => event.target.matches(":focus-visible") && setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
       >
@@ -166,10 +222,13 @@ function Connection({ link, mode }: Pick<Lab, "link" | "mode">) {
   );
 }
 
-function TabIcon({ first, monitor }: { first: boolean; monitor: boolean }) {
-  const path = monitor
-    ? first ? "M2 12h5l3-8 4 16 3-8h5" : "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"
-    : first ? "M12 4.5c-4.7 0-8.5 3-8.5 6.9 0 2.2 1.2 4.1 3.1 5.4l-.7 3.2 3.6-1.9c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.1 8.5-7s-3.8-6.9-8.5-6.9z"
-      : "M3.5 19.5v-15h17v15h-5M3.5 19.5h7M3.5 11H9M13 4.5V9M10.5 19.5a5 5 0 0 1 5-5v5";
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
+const ICONS: Record<Tab, string> = {
+  office: "M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 14h10M8 14v4m8-4v4M10 11h4",
+  talk: "M12 4.5c-4.7 0-8.5 3-8.5 6.9 0 2.2 1.2 4.1 3.1 5.4l-.7 3.2 3.6-1.9c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.1 8.5-6.9s-3.8-6.9-8.5-6.9z",
+  activity: "M2 12h5l3-8 4 16 3-8h5",
+  threads: "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",
+};
+
+function TabIcon({ tab }: { tab: Tab }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[tab]} /></svg>;
 }

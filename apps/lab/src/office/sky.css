@@ -1,0 +1,78 @@
+.office-sky {
+  display: block;
+  overflow: hidden;
+  --distance: #596292;
+  --range: #385388;
+  --shade: #273b70;
+  --snow-shadow: #6598cb;
+  --foothills: #1b3861;
+  --pines: #112b50;
+  --foreground: #11324f;
+  --near: #081b34;
+  --mist: #acddd9;
+  --cabin: #8d4b44;
+  --roof: #d7edff;
+}
+
+.office-sky[data-daylight="true"] {
+  --distance: #aa9db1;
+  --range: #6887a7;
+  --shade: #42638a;
+  --snow-shadow: #c4d8ed;
+  --foothills: #49728b;
+  --pines: #33566f;
+  --foreground: #355869;
+  --near: #163e4a;
+  --mist: #ffedd0;
+  --cabin: #a73d26;
+  --roof: #fff5e4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky-clouds {
+    animation: sky-breeze 31s linear infinite alternate;
+  }
+
+  .sky-geese {
+    animation: sky-breeze 9s ease-in-out infinite alternate-reverse;
+  }
+
+  .sky-veil {
+    animation: sky-shimmer 11s ease-in-out infinite alternate;
+  }
+
+  .sky-glint,
+  .sky-spark {
+    animation: sky-light 3s ease-in-out infinite alternate;
+  }
+
+  .sky-snow {
+    animation: sky-drift 13s linear infinite;
+  }
+
+  .sky-snow.sky-near {
+    animation-duration: 7s;
+    animation-delay: -3s;
+  }
+}
+
+@keyframes sky-breeze {
+  from { transform: translate(-29px, 2px); }
+  to { transform: translate(27px, -3px); }
+}
+
+@keyframes sky-shimmer {
+  from { transform: translate(-12px, -5px); opacity: .84; }
+  to { transform: translate(24px, 6px); opacity: 1; }
+}
+
+@keyframes sky-light {
+  from { opacity: .5; }
+  to { opacity: 1; }
+}
+
+@keyframes sky-drift {
+  0% { transform: translate(10px, -55px); opacity: 0; }
+  22%, 78% { opacity: .65; }
+  100% { transform: translate(-10px, 55px); opacity: 0; }
+}

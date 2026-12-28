@@ -1,0 +1,58 @@
+.carried {
+  width: calc(var(--figure-width) * .76);
+  position: absolute;
+  left: 65%;
+  bottom: 3%;
+  overflow: visible;
+  animation: carry .37s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.walker[data-facing="left"] .carried { left: auto; right: 61%; }
+.walker[data-arrived="true"] .carried { display: none; }
+.project-sketch { stroke-dasharray: 100; animation: sketch 2.35s .35s backwards; }
+.in-use { opacity: 0; animation: check-part 1.58s both ease-in-out; }
+.in-use[data-tool="brush"], .in-use[data-tool="pencil"] { animation-name: daub; }
+.in-use[data-tool="seed"] { animation-name: scatter; }
+.in-use[data-tool="can"] { animation: pour 2.1s both ease-in-out; }
+.in-use[data-tool="star"], .in-use[data-tool="power"] { animation-name: connect; }
+/* Synchronize tool work to the walker's arrival, including after a rotation. */
+.room:has(.walker[data-lead][data-arrived="false"]) :is(.in-use,.new-piece,.raindrop,.pilot-light,.tool-work) {
+  animation-play-state: paused;
+}
+@keyframes carry { to { transform: rotate(13deg) translateY(-3px); } }
+@keyframes sketch { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes check-part {
+  0% { transform: translate(28px,-49px) scale(.5); }
+  18% { opacity: 1; transform: translate(15px,-30px) scale(1); }
+  48% { transform: translate(-8px,-24px) scale(1.15); }
+  80% { opacity: 1; transform: translate(4px,-20px); }
+  100% { transform: translate(23px,-28px) scale(.48); opacity: 0; }
+}
+@keyframes daub {
+  0% { transform: translate(-30px,-50px) rotate(60deg) scale(.25); }
+  15% { opacity: 1; transform: translate(-12px,-34px) rotate(24deg); }
+  40% { transform: translate(20px,-30px) rotate(14deg); }
+  60% { transform: translate(-8px,-22px) rotate(35deg); }
+  82% { opacity: 1; transform: translate(24px,-21px) rotate(25deg); }
+  100% { transform: translate(36px,-33px) rotate(10deg) scale(.3); opacity: 0; }
+}
+@keyframes scatter {
+  0% { transform: translate(-33px,-68px) rotate(50deg) scale(.5); }
+  18% { opacity: 1; transform: translate(-14px,-42px) rotate(123deg); }
+  50% { transform: translate(-4px,-45px) rotate(108deg); }
+  78% { opacity: 1; transform: translate(16px,-41px) rotate(138deg); }
+  100% { transform: translate(29px,-57px) rotate(50deg) scale(.5); opacity: 0; }
+}
+@keyframes pour {
+  0% { transform: translate(48px,-56px) scale(.5); }
+  22% { opacity: 1; transform: translate(35px,-56px) rotate(-7deg); }
+  55% { transform: translate(4px,-52px) rotate(-19deg); }
+  82% { opacity: 1; transform: translate(31px,-54px) rotate(-6deg); }
+  100% { transform: translate(47px,-58px) scale(.5); opacity: 0; }
+}
+@keyframes connect {
+  0% { transform: translate(46px,-53px) scale(.1); }
+  30% { opacity: 1; transform: translate(28px,-31px) scale(1); }
+  74% { opacity: 1; transform: translate(13px,-23px) scale(.7); }
+  100% { transform: translate(4px,-16px) scale(0); opacity: 0; }
+}

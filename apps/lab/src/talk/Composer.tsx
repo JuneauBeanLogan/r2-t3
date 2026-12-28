@@ -41,7 +41,8 @@ export function Composer({
     event?.preventDefault();
     if (!canSend || !text.trim()) return;
     onSend();
-    field.current?.focus();
+    if (window.matchMedia("(hover: hover)").matches) field.current?.focus();
+    else field.current?.blur();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

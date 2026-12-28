@@ -1,7 +1,8 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
-import { BOT_IDS, PROFILES } from "../bots.ts";
+import { BOT_IDS, PROFILES, type BotId } from "../bots.ts";
 import type { BotApproval, Lab } from "../useLab.ts";
+import type { Assignment } from "../office/projects.ts";
 import { Composer } from "./Composer.tsx";
 import { SummonStage, usePerformers, type Performer } from "./SummonStage.tsx";
 import { approvalLine, type Conversation, type Entry } from "./useConversation.ts";
@@ -26,10 +27,17 @@ const OUTCOMES: Partial<Record<BotApproval["status"], string>> = {
 /** As long as the fold in whiteboard.css. */
 const FOLD_MS = 340;
 
-export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab; conversation: Conversation }) {
+type Visit = (bot: BotId | null, orders?: Assignment[]) => void;
+
+export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
+  active: boolean; lab: Lab; conversation: Conversation; onVisit: Visit; writing: boolean; onSent: () => void;
+}) {
   const { about, setAbout, send } = conversation;
   const draft = useDraft(active);
   const { text, type, field } = draft;
+  useLayoutEffect(() => {
+    if (active && writing) field.current?.focus();
+  }, [active, field, writing]);
   const tryExample = useCallback((example: string) => {
     type(example);
     field.current?.focus();
@@ -52,7 +60,7 @@ export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab;
   }, [blank]);
 
   // The last drawing stays up while the board folds away.
-  const open = board !== null && !dismissed;
+  const open = board?.kind === "plan" && !dismissed;
   const lastBoard = useRef<Board | null>(null);
   if (open) lastBoard.current = board;
   const [folding, setFolding] = useState(false);
@@ -79,6 +87,7 @@ export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab;
       }),
     );
     send(text, draft.channel(), orders.length > 0 ? { orders, firm } : undefined);
+    onSent();
     // Firing keeps the microphone on, so the next order can follow in the same breath.
     draft.clear(how === "fire");
     // The button that had focus is folding away. On a touch screen, focusing the field would bring up the keyboard.
@@ -112,9 +121,13 @@ export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab;
         thinking={conversation.thinking}
         approvals={lab.approvals}
         onResolve={conversation.resolve}
+        onVisit={onVisit}
         onExample={!about && !text && !draft.speech.listening ? tryExample : undefined}
       />
       <SummonStage performers={performers} />
+      {writing && !text && (
+        <p className="prompt-hint" role="status">Try “Grow a tiny garden”, “Launch a rocket” or “Paint the northern lights”. Other tasks take flight as paper planes.</p>
+      )}
       <Composer canSend={!allOff} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
   );
@@ -126,12 +139,14 @@ const Stream = memo(function Stream({
   thinking,
   approvals,
   onResolve,
+  onVisit,
   onExample,
 }: {
   entries: Entry[];
   thinking: boolean;
   approvals: BotApproval[];
   onResolve: Conversation["resolve"];
+  onVisit: Visit;
   onExample?: (example: string) => void;
 }) {
   const stream = useRef<HTMLDivElement>(null);
@@ -174,14 +189,19 @@ const Stream = memo(function Stream({
       }}
     >
       <div className="measure">
+        {!entries.length && !thinking ? (
         <div className="opener">
-          <div className="lineup" aria-hidden="true">
+          <div className="lineup" role="group" aria-label="Visit a teammate">
             {BOT_IDS.map((bot) => (
-              <BotFigure key={bot} bot={bot} />
+              <button key={bot} type="button" onClick={() => onVisit(bot)} aria-label={`Visit ${PROFILES[bot].name} in The Office`}>
+                <BotFigure bot={bot} />
+                {PROFILES[bot].name}
+              </button>
             ))}
           </div>
-          <p>Hi, I’m R2-T3. Ask about the simulated team or give them a task.</p>
-          {!entries.length && onExample ? (
+          <p>What should we work on?</p>
+          <span>Ask about the simulated team or give them a task.</span>
+          {onExample ? (
             <div className="examples" role="group" aria-label="Try a draft">
               {EXAMPLES.map((example) => (
                 <button type="button" key={example} onClick={() => onExample(example)}>
@@ -194,6 +214,7 @@ const Stream = memo(function Stream({
             </div>
           ) : null}
         </div>
+        ) : null}
         <div role="log" aria-label="Messages">
           <ol className="messages">
             {entries.map((entry, index) => {
@@ -206,7 +227,7 @@ const Stream = memo(function Stream({
                       <time dateTime={new Date(entry.at).toISOString()}>{clock.format(entry.at)}</time>
                     </li>
                   ) : null}
-                  <Message entry={entry} approvals={approvals} onResolve={onResolve} />
+                  <Message entry={entry} approvals={approvals} onResolve={onResolve} onVisit={onVisit} />
                 </Fragment>
               );
             })}
@@ -229,10 +250,12 @@ function Message({
   entry,
   approvals,
   onResolve,
+  onVisit,
 }: {
   entry: Entry;
   approvals: BotApproval[];
   onResolve: Conversation["resolve"];
+  onVisit: Visit;
 }) {
   if (entry.from === "you") {
     return (
@@ -247,7 +270,18 @@ function Message({
     return (
       <li className="message r2">
         <span className="visually-hidden">R2-T3: </span>
-        <p>{entry.text}</p>
+        {entry.roster ? (
+          <div className="status-report">
+            {entry.roster.map(({ bot, label }) => (
+              <button type="button" key={bot} onClick={() => onVisit(bot)}>
+                <BotFigure bot={bot} /><span><strong>{PROFILES[bot].name}</strong>{label}</span>
+              </button>
+            ))}
+          </div>
+        ) : <p>{entry.text}</p>}
+        {entry.watch && (
+          <button className="watch-team" type="button" onClick={() => onVisit(null, entry.watch)}>Watch in The Office <span aria-hidden="true">→</span></button>
+        )}
       </li>
     );
   }

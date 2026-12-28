@@ -83,7 +83,7 @@ export function Whiteboard({
           <p role="status">{summary(board)}</p>
         </div>
         <button type="button" className="solid fire" disabled={!ready} onClick={onFire}>
-          Fire to floor
+          Assign
         </button>
         <button
           type="button"

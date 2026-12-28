@@ -1,5 +1,9 @@
 import { memo, type ReactNode } from "react";
 import { BOT_IDS, type BotId } from "../bots.ts";
+import { Skyline, Lighting, Floorboards, Rug, Lamp, StudioCat } from "./Lodge.tsx";
+import { Keepsakes, Workbench } from "./Workbench.tsx";
+import { Sketch } from "./Props.tsx";
+import type { Model, Run } from "./projects.ts";
 import { COUNTER_DEPTH, DESK, RACK, SEAT, type Plan, type Point } from "./plan.ts";
 
 /**
@@ -32,44 +36,13 @@ function Shadow({ point, scale, width, depth, height }: { point: Point; scale: n
   );
 }
 
-function Windows({ plan }: { plan: Plan }) {
-  const { x, y, width, height, panes } = plan.windows;
-  const gap = width * 0.03;
-  const pane = (width - gap * (panes - 1)) / panes;
-  return (
-    <g>
-      <defs>
-        <clipPath id="panes">
-          {Array.from({ length: panes }, (_, i) => (
-            <rect key={i} x={x + i * (pane + gap)} y={y} width={pane} height={height} rx="2" />
-          ))}
-        </clipPath>
-      </defs>
-      <g clipPath="url(#panes)">
-        <svg x={x} y={y} width={width} height={height} viewBox="0 0 318 100" preserveAspectRatio="xMidYMax slice">
-          <rect width="318" height="100" fill="#dfe7e8" />
-          <rect y="52" width="318" height="48" fill="#f1e6d3" />
-          <circle cx="92" cy="62" r="9" fill="#f6cf85" />
-          <path d="M0 78 38 52l22 14 34-34 26 26 16-10 38 26 30-44 34 40 24-18 56 40v36H0z" fill="#b4c3c9" />
-          <path d="m94 32 15 15-8-1-6 6-7-8-9 3zM204 30l16 19-9-2-6 7-7-9-7 2zM262 52l12 8-7 0-5 5-7-7z" fill="#fff" />
-          <path d="M0 84q80-10 160 0t158-4v20H0z" fill="#8fa39a" />
-          <path d="m18 92 5-16 5 16zM30 94l4-12 4 12zM142 92l5-15 5 15zM154 94l4-11 4 11zM250 92l5-17 5 17zM264 94l4-12 4 12zM290 93l4-13 4 13z" fill="#5f7a6d" />
-        </svg>
-      </g>
-      {Array.from({ length: panes }, (_, i) => (
-        <rect key={i} className="frame" x={x + i * (pane + gap)} y={y} width={pane} height={height} rx="2" />
-      ))}
-    </g>
-  );
-}
-
 function Sunlight({ plan }: { plan: Plan }) {
   const { x, width, panes } = plan.windows;
   const gap = width * 0.03;
   const pane = (width - gap * (panes - 1)) / panes;
-  const reach = plan.wall * 1.5;
+  const reach = plan.wall * 1.85;
   return (
-    <g fill="#fff" opacity=".5">
+    <g className="window-rays" fill="url(#r2-ray)">
       {Array.from({ length: panes }, (_, i) => {
         const left = x + i * (pane + gap) + plan.wall * 0.12;
         const top = plan.wall + plan.wall * 0.08;
@@ -79,14 +52,19 @@ function Sunlight({ plan }: { plan: Plan }) {
   );
 }
 
-function Whiteboard({ plan }: { plan: Plan }) {
+function Whiteboard({ plan, model }: { plan: Plan; model?: Model }) {
   const { x, y, width, height } = plan.board;
   return (
     <g>
+      <path d={`M${x + 6} ${y + height + 9}l4-12h${width - 20}l4 12`} stroke="#75483b" strokeWidth="4" fill="none"/>
       <rect className="shadow" x={x + 4} y={y + 5} width={width} height={height} rx="3" />
       <rect x={x} y={y} width={width} height={height} rx="3" fill="#fff" stroke="var(--stone-side)" strokeWidth="1.5" />
       <svg x={x} y={y} width={width} height={height} viewBox={width > 200 ? "0 0 304 104" : "22 0 178 104"} preserveAspectRatio="xMidYMid meet">
-        <g fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        {model ? (
+          <g transform={width > 200 ? "translate(152 52) scale(2.42)" : "translate(110 52) scale(2.42)"} color="#335790">
+            <Sketch model={model} />
+          </g>
+        ) : <g className="whiteboard-ink" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <g stroke="#2f4bd0">
             <rect x="34" y="20" width="44" height="24" rx="4" />
             <rect x="124" y="20" width="44" height="24" rx="4" />
@@ -97,7 +75,7 @@ function Whiteboard({ plan }: { plan: Plan }) {
           <path d="M36 62h34M36 71h26M36 80h30" stroke="#8b9096" />
           <path d="M202 84V24M202 84h70" stroke="#8b9096" />
           <path d="M208 76q14-2 22-16t16-14 20-20" stroke="#cf3f6b" />
-        </g>
+        </g>}
         <rect x="180" y="16" width="14" height="14" rx="1.5" fill="#f4c552" transform="rotate(-4 187 23)" />
       </svg>
       <rect x={x + width * 0.3} y={y + height} width={width * 0.4} height={height * 0.045} rx="1.5" fill="var(--stone-side)" />
@@ -129,7 +107,7 @@ const DESK_ITEMS: Record<BotId, ReactNode> = {
   // A second screen and a model rocket
   grokbot: (
     <>
-      <rect x="27" y="-90" width="34" height="24" rx="2.5" fill="var(--graphite)" />
+      <rect x="27" y="-90" width="34" height="24" rx="2.5" fill="#32344a" />
       <path d="M44-66v8M36-57h16" stroke="var(--graphite)" strokeWidth="3" strokeLinecap="round" />
       <path d="M-46-46v-12q0-9 5-14 5 5 5 14v12zM-46-54l-5 8h5zM-36-54l5 8h-5z" fill="var(--bot)" />
       <circle cx="-41" cy="-59" r="2" fill="#fff" />
@@ -160,15 +138,21 @@ function Cup({ x }: { x: number }) {
 function Desk({ bot }: { bot: BotId }) {
   const { width: w, depth: d, height: h } = DESK;
   return (
-    <g data-bot={bot}>
+    <g data-bot={bot} className="writing-desk">
+      <Lamp left={bot === "muse" || bot === "claude"} />
       <path d={`M${-w / 2 + 6} ${-h + 6}V-1M${w / 2 - 6} ${-h + 6}V-1`} stroke="var(--wood-deep)" strokeWidth="6" strokeLinecap="round" />
       <rect x={-w / 2} y={-h - 4} width={w} height="13" rx="4" fill="var(--wood-side)" />
-      <rect x={-w / 2} y={-h - d} width={w} height={d} rx="5" fill="var(--wood)" />
-      <path d={`M${-w / 2 + 8} ${-h - d + 13}h${w - 16}M${-w / 2 + 8} ${-h - 11}h${w - 16}`} stroke="var(--wood-side)" strokeWidth="1" opacity=".45" />
+      <rect x={-w / 2} y={-h - d} width={w} height={d} rx="5" fill="url(#r2-oak)" />
+      <path d={`M${-w / 2 + 8} ${-h - d + 13}h${w - 16}M${-w / 2 + 8} ${-h - 11}h${w - 16}`} stroke="var(--wood-side)" strokeWidth="1" opacity=".44" />
+      <path d="M-61-77h122 M-62-35h124" stroke="#ffe6b2" strokeWidth="1.4" opacity=".75" />
+      <rect x="-28" y="-61" width="56" height="24" rx="4" fill="#694c41" opacity=".48" />
       {DESK_ITEMS[bot]}
       <path d="M-20-45h40l3 5h-46z" fill="var(--stone-side)" />
-      <rect x="-18" y="-66" width="36" height="22" rx="3" fill="var(--graphite)" />
+      <rect x="-18" y="-66" width="36" height="22" rx="3" fill="#32344a" />
+      <rect x="-16" y="-64" width="32" height="2" rx="1" fill="#ffefd7" opacity=".25" />
       <circle cx="0" cy="-55" r="3.2" fill="var(--bot)" />
+      <path d="M-2-55h4M0-57v4" stroke="#fff" strokeWidth=".9" />
+      <circle className="led" cx="13" cy="-48" r="1" fill="#a2f6cd" />
     </g>
   );
 }
@@ -182,7 +166,7 @@ function Chair() {
   );
 }
 
-function WarTable({ plan }: { plan: Plan }) {
+function WarTable({ plan, clear }: { plan: Plan; clear: boolean }) {
   const { x, y, width, depth } = plan.table;
   const f = plan.furniture;
   const height = 27 * f;
@@ -197,8 +181,8 @@ function WarTable({ plan }: { plan: Plan }) {
         strokeLinecap="round"
       />
       <rect x={x - width / 2} y={top + 9 * f} width={width} height={depth} rx={round} fill="var(--wood-side)" />
-      <rect x={x - width / 2} y={top} width={width} height={depth} rx={round} fill="var(--wood)" />
-      <svg x={x - width / 2} y={top} width={width} height={depth} viewBox="0 0 316 104" preserveAspectRatio="xMidYMid meet">
+      <rect x={x - width / 2} y={top} width={width} height={depth} rx={round} fill="url(#r2-oak)" />
+      {!clear && <svg x={x - width / 2} y={top} width={width} height={depth} viewBox="0 0 316 104" preserveAspectRatio="xMidYMid meet">
         <g strokeWidth="1.5">
           <path d="M112 34h92l8 44H104z" fill="#fff" stroke="var(--stone-side)" />
           <path d="M126 44h30v18h-32zM164 44h26l2 10h-27zM166 60h28l2 9h-29z" fill="none" stroke="#2f4bd0" strokeWidth="1.8" opacity=".7" />
@@ -207,7 +191,7 @@ function WarTable({ plan }: { plan: Plan }) {
           <path d="m232 38 22 4-4 22-22-4z" fill="#f4c552" />
           <path d="m262 50 16 3-3 15-16-3z" fill="#f1b3c4" />
         </g>
-      </svg>
+      </svg>}
     </g>
   );
 }
@@ -222,9 +206,9 @@ function Counter({ width }: { width: number }) {
       <path d={`M${l + width / 3}-${h - 6}V-4M${l + (width * 2) / 3}-${h - 6}V-4`} stroke="var(--wood-deep)" strokeWidth="1.4" />
       <rect x={l - 2} y={-h - d} width={width + 4} height={d + 4} rx="3" fill="var(--stone)" stroke="var(--stone-side)" strokeWidth="1.2" />
       <g transform={`translate(${l + 28} ${-h - 8})`}>
-        <rect x="-19" y="-44" width="38" height="16" rx="3" fill="var(--graphite)" />
-        <rect x="-19" y="-30" width="10" height="26" fill="var(--graphite)" />
-        <rect x="-21" y="-6" width="42" height="6" rx="2" fill="var(--graphite)" />
+        <rect x="-19" y="-44" width="38" height="16" rx="3" fill="#32344a" />
+        <rect x="-19" y="-30" width="10" height="26" fill="#32344a" />
+        <rect x="-21" y="-6" width="42" height="6" rx="2" fill="#32344a" />
         <path d="M5-28v6" stroke="#9aa0a6" strokeWidth="4" />
         <path d="M0-17h10l-1 10H1z" fill="#fff" />
         <circle cx="12" cy="-36" r="2.2" fill="#f4c552" />
@@ -246,7 +230,7 @@ function Rack() {
   return (
     <g>
       <rect x={-w / 2} y={-h - d * 0.5} width={w} height={d} rx="3" fill="#565a60" />
-      <rect x={-w / 2} y={-h} width={w} height={h} rx="3" fill="var(--graphite)" />
+      <rect x={-w / 2} y={-h} width={w} height={h} rx="3" fill="#32344a" />
       {[0, 1, 2, 3, 4].map((row) => (
         <g key={row} transform={`translate(${-w / 2 + 5} ${-h + 8 + row * 20})`}>
           <rect width={w - 10} height="14" rx="2" fill="#4a4e54" />
@@ -271,35 +255,16 @@ function Plant() {
   );
 }
 
-function Shell({ plan }: { plan: Plan }) {
-  const { width, height, wall, furniture: f, table } = plan;
-  const joint = width > 600 ? 124 : 65;
-  const base = width > 600 ? 9 : 6;
+function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model?: Model }) {
+  const { furniture: f, table } = plan;
   return (
     <>
-      <rect width={width} height={height} fill="var(--stone-side)" />
-      <rect y={wall} width={width} height={height - wall - base} fill="var(--floor)" />
-      <g stroke="var(--joint)" strokeWidth="1">
-        {Array.from({ length: Math.ceil(width / joint) - 1 }, (_, i) => (
-          <path key={`x${i}`} d={`M${(i + 1) * joint} ${wall}V${height - base}`} />
-        ))}
-        {Array.from({ length: Math.ceil((height - wall) / joint) }, (_, i) => (
-          <path key={`y${i}`} d={`M0 ${wall + (i + 0.6) * joint}H${width}`} />
-        ))}
-      </g>
-      <rect width={width} height={wall} fill="var(--wall)" />
-      <rect y={wall - 5 * f} width={width} height={5 * f} fill="var(--stone-side)" opacity=".6" />
+      <Lighting />
+      <Floorboards plan={plan} />
       <Sunlight plan={plan} />
-      <Windows plan={plan} />
-      <Whiteboard plan={plan} />
-      <rect
-        x={table.x - table.width * 0.68}
-        y={table.y - table.depth * 1.45}
-        width={table.width * 1.36}
-        height={table.depth * 1.85}
-        rx={table.depth * 0.3}
-        fill="var(--rug)"
-      />
+      <Skyline plan={plan} daylight={daylight} />
+      <Whiteboard plan={plan} model={model} />
+      <Rug table={table} />
       {BOT_IDS.map((bot) => {
         const desk = plan.desks[bot];
         return (
@@ -320,7 +285,7 @@ function Shell({ plan }: { plan: Plan }) {
       ))}
       <Shadow point={plan.table} scale={1} width={table.width * 0.9} depth={table.depth * 0.8} height={28 * f} />
       <Shadow point={plan.counter} scale={1} width={plan.counter.width} depth={COUNTER_DEPTH * f} height={40 * f} />
-      <Shadow point={plan.rack} scale={f} width={RACK.width} depth={RACK.depth} height={60} />
+      <Shadow point={plan.rack} scale={plan.id === "tall" ? .64 : f} width={RACK.width} depth={RACK.depth} height={60} />
       {plan.plants.map((plant) => (
         <Shadow key={plant.x} point={plant} scale={f} width={20} depth={8} height={40} />
       ))}
@@ -328,18 +293,21 @@ function Shell({ plan }: { plan: Plan }) {
   );
 }
 
-export const Room = memo(function Room({ plan }: { plan: Plan }) {
+export const Room = memo(function Room({ plan, daylight, run, shelf }: {
+  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[];
+}) {
   const f = plan.furniture;
   return (
     <>
       <Layer plan={plan} z={0}>
-        <Shell plan={plan} />
+        <Shell plan={plan} daylight={daylight} model={run?.project} />
       </Layer>
+      <StudioCat plan={plan} />
       <Layer plan={plan} z={plan.counter.y}>
         <At point={plan.counter} scale={f}>
           <Counter width={plan.counter.width / f} />
         </At>
-        <At point={plan.rack} scale={f}>
+        <At point={plan.rack} scale={plan.id === "tall" ? .64 : f}>
           <Rack />
         </At>
       </Layer>
@@ -369,7 +337,8 @@ export const Room = memo(function Room({ plan }: { plan: Plan }) {
         </Layer>
       ))}
       <Layer plan={plan} z={plan.table.y}>
-        <WarTable plan={plan} />
+        <WarTable plan={plan} clear={!!run || !!shelf?.length} />
+        {run ? <Workbench plan={plan} run={run} /> : !!shelf?.length && <Keepsakes plan={plan} items={shelf} />}
       </Layer>
     </>
   );
