@@ -147,6 +147,43 @@ test("read-only activity and filtered threads retain their place across tabs", a
   expect(writes).toEqual([]);
 });
 
+test("a thread outside the first four can be followed as its status changes", async ({ page }) => {
+  const bus = new StudioBus({ mode: "t3-live" });
+  const rows = threads();
+  const target = rows[24]!.payload.name!;
+  bus.reconcileThreads(rows);
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#threads");
+  const list = page.getByRole("tabpanel", { name: "Threads" });
+  await list.getByRole("searchbox").fill(target);
+  await list.locator("summary").tap();
+  await list.getByRole("button", { name: "Watch in The Office" }).tap();
+  const office = page.getByRole("tabpanel", { name: "The Office" });
+  const report = office.getByRole("status");
+  const actor = office.locator(".walker[data-following]");
+  await expect(report).toContainText(target);
+  await expect(actor).toHaveAccessibleName(`${target}: Running`);
+  await expect(actor).toHaveAttribute("data-zone", "desk");
+  const slot = await actor.getAttribute("data-bot");
+  bus.publishBatch(mapMilestone({ ...approval, threadId: "private-id-24" }, undefined, { environmentId: "test" }));
+  await expect(report).toContainText("Needs approval");
+  await expect(actor).toHaveAttribute("data-zone", "table");
+  await expect(actor).toHaveAttribute("data-bot", slot!);
+  await page.getByRole("tab", { name: "Threads" }).tap();
+  await expect(list.getByRole("searchbox")).toHaveValue(target);
+  await page.getByRole("tab", { name: "The Office" }).tap();
+  await expect(actor).toHaveAccessibleName(`${target}: Needs approval`);
+  bus.setMode("t3-degraded");
+  await expect(report).toContainText("Updates interrupted");
+  await expect(office.locator(".room")).toHaveAttribute("data-paused", "true");
+  bus.setMode("t3-live");
+  await office.getByRole("button", { name: "Unpin" }).tap();
+  await expect(actor).toHaveCount(0);
+  await expect(office.getByRole("status")).toContainText("Requests come first");
+  expect(writes).toEqual([]);
+});
+
 test("the four-seat T3 office follows a selected thread, never a replacement in its seat", async ({ page }) => {
   const bus = new StudioBus({ mode: "t3-live" });
   const rows = threads();

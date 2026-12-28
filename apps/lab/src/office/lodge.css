@@ -15,6 +15,8 @@
 
 .office { color: var(--ink); }
 .floor {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding: 0 8px;
   scrollbar-width: thin;
   background: radial-gradient(ellipse at center,#435263 0%,#10212d 75%);
@@ -142,7 +144,7 @@
 }
 .studio-dock .roster { padding: 3px 0 4px; gap: 3px; }
 .studio-dock .roster button { padding: 0 2px; min-width: 0; gap: 5px; font-size: 13px; }
-.studio-dock .roster button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-dock .roster button span { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .studio-dock .roster [aria-expanded="true"], .studio-dock .roster button:hover { background: #294756; }
 .room-report { display: flex; font-size: 14px; align-items: center; gap: 8px; justify-content: space-between; }
 .room-report button { background: #213341; border-color:#47616b; color: #dcfff2; white-space: nowrap; }
@@ -201,3 +203,39 @@
 @keyframes muse-spark { 0%,70%,100% { transform: scale(0); } 82% { transform: scale(1.15); } }
 @keyframes breathe-light { from {opacity:.8} to {opacity:1} }
 @keyframes sketch-lines { 0%,85%,100% {stroke-dasharray: 85 0;} 90% {stroke-dasharray: 0 85;} }
+
+.room-report.watching {
+  background: #213341;
+  border: 1px solid #47616b;
+  border-radius: 15px;
+  padding: 6px 8px 6px 13px;
+  min-height: 60px;
+}
+.watching > div { min-width: 0; }
+.watching strong {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.45;
+}
+.watching span { font-size: 13px; color: #9ce7d0; }
+.watching[data-stale="true"] span { color: #ffdb9a; }
+.watching button { font-size: 14px; background: #2d4654; padding: 0 12px; }
+.bubble[data-following] { border-color: #65fac9; box-shadow: 0 0 0 2px #306e68, 0 3px 8px #2f172e33; }
+.walker[data-following]::after {
+  position: absolute;
+  bottom: -3px;
+  content: "";
+  width: calc(var(--figure-width) * 1.65);
+  height: calc(var(--figure-height) * .33);
+  border-radius: 50%;
+  border: 2px solid #acffde;
+  pointer-events: none;
+  animation: follow-ring 1.6s ease-out 2;
+  opacity: 0;
+}
+@keyframes follow-ring {
+  0% { opacity: .9; transform: scale(.83); }
+  100% { opacity: 0; transform: scale(1.7); }
+}

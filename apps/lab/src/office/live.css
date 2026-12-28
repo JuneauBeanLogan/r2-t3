@@ -154,6 +154,18 @@
   font-size: 14px;
 }
 
+.follow-thread {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  border-color: transparent;
+  background: #153d44;
+  color: #e6fff6;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .live-filters [type="search"] {
   flex: 1 1 280px;
   min-width: 0;

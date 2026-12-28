@@ -24,7 +24,7 @@ function presentation(agent: Agent, pending: boolean): { priority: number; mood:
 }
 
 /** Characters are visual slots. A slot never determines a thread's identity or provider. */
-export function castThreads(state: LabState, previous: readonly ThreadActor[] = []): ThreadActor[] {
+export function castThreads(state: LabState, previous: readonly ThreadActor[] = [], follow?: string | null): ThreadActor[] {
   const pending = new Set(state.approvals
     .filter((request) => request.status === "pending" && request.agentId !== "redacted")
     .map((request) => request.agentId));
@@ -40,7 +40,9 @@ export function castThreads(state: LabState, previous: readonly ThreadActor[] = 
       updated: Date.parse(agent.updatedAt) || 0,
       ...presentation(agent, pending.has(agent.id)),
     }))
-    .sort((a, b) => a.priority - b.priority || b.updated - a.updated || Number(!!b.slot) - Number(!!a.slot))
+    .sort((a, b) =>
+      Number(b.agent.id === follow) - Number(a.agent.id === follow) ||
+      a.priority - b.priority || b.updated - a.updated || Number(!!b.slot) - Number(!!a.slot))
     .slice(0, BOT_IDS.length);
 
   // Reserve returning actors first so a new urgent request cannot steal their slots.

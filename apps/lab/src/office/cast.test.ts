@@ -88,4 +88,15 @@ describe("T3 office cast", () => {
     expect(cast[1]?.agent.modelFamily).toBe("google");
     expect(JSON.stringify(cast.map(({ bot }) => bot))).not.toMatch(/Private|Claude|Anthropic/);
   });
+
+  it("reserves exactly one seat by thread ID, then returns it when the thread is gone", () => {
+    const urgent = ["a", "b", "c", "d"].map((id) => thread(id, "waiting"));
+    const watched = thread("fifth", "idle");
+    const first = castThreads(snapshot([...urgent, watched]), [], watched.id);
+    expect(first.map(({ agent }) => agent.id)).toEqual(["fifth", "a", "b", "c"]);
+    const next = castThreads(snapshot([...urgent, { ...watched, status: "working" }]), first, watched.id);
+    expect(next[0]?.bot).toMatchObject({ id: first[0]?.bot.id, mood: "working" });
+    const gone = castThreads(snapshot(urgent), next, watched.id);
+    expect(gone.map(({ agent }) => agent.id)).toEqual(["a", "b", "c", "d"]);
+  });
 });

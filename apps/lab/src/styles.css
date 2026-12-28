@@ -261,7 +261,10 @@ button:disabled {
   min-height: 0;
 }
 
-.panels { position: relative; }
+.panels {
+  position: relative;
+  min-width: 0;
+}
 
 /* Keep a running project's CSS timeline intact when visiting Talk.
    display:none would restart a flight or bloom on return. */

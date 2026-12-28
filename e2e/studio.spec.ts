@@ -118,6 +118,16 @@ test("the phone preview keeps sample threads separate from the local studio", as
   await expect(button(page, "T3 preview")).toBeVisible();
   await view.getByRole("searchbox").fill("iPhone");
   await expect(view.getByRole("heading", { name: /1 of 6/ })).toBeVisible();
+  await view.locator("summary").tap();
+  await view.getByRole("button", { name: "Watch in The Office" }).tap();
+  await expect(button(page, "T3 preview")).toBeVisible();
+  await expect(page.locator(".watching")).toContainText("Fix the iPhone layout");
+  await expect(page.locator(".watching")).toContainText("Sample · Read only");
+  await expect(button(page, "Run")).toHaveCount(0);
+  await button(page, "Back to studio").tap();
+  await expect(button(page, "Local simulator")).toBeVisible();
+  await expect(button(page, "Run")).toBeVisible();
+  await tab(page, /Threads/).tap();
   await tab(page, /Talk/).tap();
   await page.getByRole("textbox").fill("Dot, design a surprise");
   await page.goBack();

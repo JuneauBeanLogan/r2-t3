@@ -73,36 +73,58 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
 
 // The live scene receives observations only. Its inspection panel has no
 // route to the simulator's controls, project scripts or conversation.
-export function ThreadOffice({ lab, onThreads }: { lab: Pick<Lab, "state" | "link">; onThreads: () => void }) {
+export function ThreadOffice({ lab, active, follow, onRelease, onThreads, sample }: {
+  lab: Pick<Lab, "state" | "link">;
+  active: boolean;
+  follow: string | null;
+  onRelease: () => void;
+  onThreads: () => void;
+  sample?: boolean;
+}) {
   const previous = useRef<ThreadActor[]>([]);
-  const cast = useMemo(() => castThreads(lab.state, previous.current), [lab.state]);
+  const cast = useMemo(() => castThreads(lab.state, previous.current, follow), [lab.state, follow]);
   useLayoutEffect(() => { previous.current = cast; }, [cast]);
   const [open, setOpen] = useState<string | null>(null);
   const selected = cast.find(({ agent }) => agent.id === open);
+  const watching = cast.find(({ agent }) => agent.id === follow);
   useLayoutEffect(() => {
-    if (open && !selected) setOpen(null);
-  }, [open, selected]);
-  const stale = lab.link !== "live" || lab.state.mode !== "t3-live";
+    if (open && (!active || !selected)) setOpen(null);
+    if (follow && !watching) onRelease();
+  }, [active, open, selected, follow, watching, onRelease]);
+  const stale = !sample && (lab.link !== "live" || lab.state.mode !== "t3-live");
   const pick = (id: BotId) => setOpen(cast.find(({ bot }) => bot.id === id)?.agent.id ?? null);
-  const bots = cast.map(({ bot }) => bot);
+  const bots = useMemo(() => cast.map(({ bot }) => bot), [cast]);
   const total = lab.state.agents.filter((agent) => agent.kind === "t3-thread").length;
   return (
     <div className="office" data-monitor>
-      <Floor bots={bots} selected={selected?.bot.id ?? null} onOpen={pick} monitor frozen={stale} />
+      <Floor bots={bots} selected={selected?.bot.id ?? null} onOpen={pick} monitor
+        following={watching?.bot.id} frozen={stale || !active} />
       <div className="studio-dock">
         {bots.length > 0 && <Roster bots={bots} open={selected?.bot.id ?? null} onPick={pick} />}
-        <div className="room-report">
-          <span role="status">{stale ? "Updates interrupted. Showing the last snapshot."
-            : total ? `Showing ${bots.length} of ${total}. Requests come first.` : "No threads yet. Start one in T3 Code."}</span>
-          <button type="button" onClick={onThreads}>Threads <span aria-hidden="true">→</span></button>
-        </div>
+        {watching ? (
+          <div className="room-report watching" data-stale={stale}>
+            <div role="status">
+              <strong dir="auto">{watching.bot.name}</strong>
+              <span>{stale ? "Updates interrupted. Last known status" : sample ? "Sample · Read only" : "Watching"} · {watching.bot.label}</span>
+            </div>
+            <button type="button" onClick={onRelease}>{sample ? "Back to studio" : "Unpin"}</button>
+          </div>
+        ) : (
+          <div className="room-report">
+            <span role="status">{stale ? "Updates interrupted. Showing the last snapshot."
+              : total ? `Showing ${bots.length} of ${total}. Requests come first.` : "No threads yet. Start one in T3 Code."}</span>
+            <button type="button" onClick={onThreads}>Threads <span aria-hidden="true">→</span></button>
+          </div>
+        )}
       </div>
-      {selected && <ThreadDetail key={selected.agent.id} actor={selected} stale={stale} onClose={() => setOpen(null)} />}
+      {active && selected && <ThreadDetail key={selected.agent.id} actor={selected} stale={stale} sample={sample} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function ThreadDetail({ actor, stale, onClose }: { actor: ThreadActor; stale: boolean; onClose: () => void }) {
+function ThreadDetail({ actor, stale, onClose, sample }: {
+  actor: ThreadActor; stale: boolean; onClose: () => void; sample?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -118,7 +140,8 @@ function ThreadDetail({ actor, stale, onClose }: { actor: ThreadActor; stale: bo
           <small>{actor.bot.role} · {stale ? "Last known status" : "Read only"}</small>
           <h2 id="thread-name" dir="auto">{actor.bot.name}</h2>
           <strong>{actor.bot.label}</strong>
-          <p>{stale ? "Updates interrupted. Check T3 Code for current status." : "Review and respond in T3 Code."}</p>
+          <p>{sample ? "This is a sample. No T3 account is connected."
+            : stale ? "Updates interrupted. Check T3 Code for current status." : "Review and respond in T3 Code."}</p>
           <time dateTime={actor.agent.updatedAt}>{new Date(actor.agent.updatedAt).toLocaleString()}</time>
         </div>
         <button type="button" onClick={onClose} aria-label="Close">×</button>
@@ -141,7 +164,7 @@ function Roster({ bots, open, onPick }: { bots: Bot[]; open: BotId | null; onPic
   );
 }
 
-function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }: {
+function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following, frozen }: {
   bots: Bot[];
   selected: BotId | null;
   onOpen: (id: BotId) => void;
@@ -149,6 +172,7 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }:
   run?: Run | null;
   shelf?: Model[];
   monitor?: boolean;
+  following?: BotId;
   frozen?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -175,7 +199,11 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }:
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, []);
 
   useLayoutEffect(() => stage.setReduced(reduced), [stage, reduced]);
@@ -226,7 +254,8 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }:
             data-bot={bot.id}
             data-pick={bot.id}
             data-mood={bot.mood}
-            data-lead={owner === bot.id || undefined}
+            data-lead={owner === bot.id || following === bot.id || undefined}
+            data-following={following === bot.id || undefined}
             data-crew={run?.crew.includes(bot.id) || undefined}
             aria-label={`${bot.name}: ${bot.label}`}
             aria-haspopup="dialog"
@@ -245,7 +274,7 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }:
         ))}
         <div className="bubbles" aria-hidden="true">
           {bots.map((bot) => (
-            <span key={bot.id} className="bubble" data-bot={bot.id} data-mood={bot.mood}
+            <span key={bot.id} className="bubble" data-bot={bot.id} data-mood={bot.mood} data-following={following === bot.id || undefined}
               data-featured={owner ? owner === bot.id : undefined} ref={(element) => stage.attach(bot.id, "bubble", element)}>
               {bubbleText(bot)}
             </span>

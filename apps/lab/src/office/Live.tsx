@@ -3,7 +3,8 @@ import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
 import "./live.css";
 
-type LiveProps = { lab: { state: LabState; link: Link }; sample?: boolean };
+type Follow = (agentId: string) => void;
+type LiveProps = { lab: { state: LabState; link: Link }; sample?: boolean; onFollow?: Follow };
 
 interface Thread {
   agent: Agent;
@@ -170,7 +171,7 @@ function ThreadContext({ thread }: { thread: Thread }) {
   );
 }
 
-function ThreadRow({ thread, showContext = false }: { thread: Thread; showContext?: boolean }) {
+function ThreadRow({ thread, showContext = false, onFollow }: { thread: Thread; showContext?: boolean; onFollow?: Follow }) {
   return (
     <li>
       <details>
@@ -179,6 +180,11 @@ function ThreadRow({ thread, showContext = false }: { thread: Thread; showContex
           {showContext && <ThreadContext thread={thread} />}
         </summary>
         {!showContext && <ThreadContext thread={thread} />}
+        {onFollow && (
+          <button type="button" className="follow-thread" onClick={() => onFollow(thread.agent.id)}>
+            Watch in The Office <span aria-hidden="true">→</span>
+          </button>
+        )}
         {thread.events.length ? (
           <ol className="live-events" aria-label="Recent events">
             {thread.events.map((event) => <EventLine key={event.id} event={event} />)}
@@ -191,7 +197,7 @@ function ThreadRow({ thread, showContext = false }: { thread: Thread; showContex
   );
 }
 
-export const Activity = memo(function Activity({ lab, sample }: LiveProps) {
+export const Activity = memo(function Activity({ lab, sample, onFollow }: LiveProps) {
   const { threads, activity } = useMemo(() => readThreads(lab.state), [lab.state]);
   const attention = threads.filter(needsAttention);
   // A new connection starts at the current cursor. Show the snapshot until the first event arrives.
@@ -210,7 +216,7 @@ export const Activity = memo(function Activity({ lab, sample }: LiveProps) {
         <h2>Needs attention <span>{attention.length}</span></h2>
         {attention.length ? (
           <ol className="live-list needs-attention">
-            {attention.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} showContext />)}
+            {attention.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} showContext />)}
           </ol>
         ) : (
           <p>No requests or blockers in the current snapshot.</p>
@@ -219,7 +225,7 @@ export const Activity = memo(function Activity({ lab, sample }: LiveProps) {
         {activity.length || recent.length ? (
           <ol className="live-list">
             {activity.map(({ event, label }) => <EventLine key={event.id} event={event} label={label} />)}
-            {recent.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} />)}
+            {recent.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} />)}
           </ol>
         ) : (
           <p>New thread and workflow events will appear here.</p>
@@ -231,7 +237,7 @@ export const Activity = memo(function Activity({ lab, sample }: LiveProps) {
 
 const PAGE_SIZE = 30;
 
-export const Threads = memo(function Threads({ lab, sample }: LiveProps) {
+export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProps) {
   const { threads } = useMemo(() => readThreads(lab.state), [lab.state]);
   const [search, setSearch] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
@@ -298,7 +304,7 @@ export const Threads = memo(function Threads({ lab, sample }: LiveProps) {
         ) : null}
         {results.length ? (
           <ol className="live-list">
-            {results.slice(0, limit).map((thread) => <ThreadRow key={thread.agent.id} thread={thread} />)}
+            {results.slice(0, limit).map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} />)}
           </ol>
         ) : (
           <p role="status">{threads.length ? "No matching threads or workflows." : sample ? "No sample threads." : "No threads received yet."}</p>

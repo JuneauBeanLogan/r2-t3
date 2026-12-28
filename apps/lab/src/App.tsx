@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { BotId } from "./bots.ts";
 import { Activity, Threads } from "./office/Live.tsx";
 import { Office, ThreadOffice } from "./office/Office.tsx";
@@ -46,24 +46,35 @@ function useTabs(tabs: readonly Tab[], initial: Tab) {
     return () => window.removeEventListener("hashchange", sync);
   }, [tabs, initial]);
 
-  function select(next: Tab) {
+  const select = useCallback((next: Tab) => {
     if (next === tab) return;
     window.history.pushState(null, "", "#" + next);
     setTab(next);
-  }
+  }, [tab]);
   return { tab, tabs, select };
+}
+
+function useFollow(select: (tab: Tab) => void) {
+  const [follow, setFollow] = useState<string | null>(null);
+  const watch = useCallback((id: string) => {
+    setFollow(id);
+    select("office");
+  }, [select]);
+  const clear = useCallback(() => setFollow(null), []);
+  return { follow, watch, clear };
 }
 
 function Monitor({ lab }: { lab: Lab }) {
   const nav = useTabs(MONITOR, "activity");
+  const { follow, watch, clear } = useFollow(nav.select);
   // Keep both monitor panels mounted so search, expanded rows and
   // scroll position survive a trip to the office.
   return (
     <Shell lab={lab} {...nav}>
       {{
-        office: nav.tab === "office" && <ThreadOffice lab={lab} onThreads={() => nav.select("threads")} />,
-        activity: <Activity lab={lab} />,
-        threads: <Threads lab={lab} />,
+        office: <ThreadOffice lab={lab} active={nav.tab === "office"} follow={follow} onRelease={clear} onThreads={() => nav.select("threads")} />,
+        activity: <Activity lab={lab} onFollow={watch} />,
+        threads: <Threads lab={lab} onFollow={watch} />,
       }}
     </Shell>
   );
@@ -72,22 +83,29 @@ function Monitor({ lab }: { lab: Lab }) {
 function Simulator({ lab }: { lab: Lab }) {
   const [sample] = useState(() => lab.link === "local" ? { state: sampleMonitor(), link: "local" as const } : null);
   const nav = useTabs(sample ? LOCAL : SIMULATOR, "office");
+  const { follow, watch, clear } = useFollow(nav.select);
   const [inspect, setInspect] = useState<BotId | null>(null);
   const [writing, setWriting] = useState(false);
-  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect);
+  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect && !follow);
   const conversation = useConversation(studio, show?.start);
   const heard = conversation.entries.filter((entry) => entry.from !== "you").length;
   const [read, setRead] = useState(0);
   useEffect(() => {
-    if (nav.tab === "talk") setRead(heard);
+    if (nav.tab === "talk") {
+      setRead(heard);
+      clear();
+    }
     else setWriting(false);
     if (nav.tab !== "office") setInspect(null);
-  }, [nav.tab, heard]);
+  }, [nav.tab, heard, clear]);
 
   return (
-    <Shell lab={lab} {...nav} unread={nav.tab !== "talk" && heard > read}>
+    <Shell lab={lab} {...nav} previewing={!!follow} unread={nav.tab !== "talk" && heard > read}>
       {{
-        office: (
+        office: sample && follow ? (
+          <ThreadOffice lab={sample} active={nav.tab === "office"} follow={follow}
+            onRelease={clear} onThreads={() => nav.select("threads")} sample />
+        ) : (
           <Office
             lab={studio}
             show={show}
@@ -119,8 +137,8 @@ function Simulator({ lab }: { lab: Lab }) {
             }}
           />
         ),
-        activity: sample && <Activity lab={sample} sample />,
-        threads: sample && <Threads lab={sample} sample />,
+        activity: sample && <Activity lab={sample} sample onFollow={watch} />,
+        threads: sample && <Threads lab={sample} sample onFollow={watch} />,
       }}
     </Shell>
   );
@@ -140,11 +158,16 @@ interface ShellProps {
   select: (next: Tab) => void;
   tabs: readonly Tab[];
   unread?: boolean;
+  previewing?: boolean;
   children: Partial<Record<Tab, ReactNode>>;
 }
 
-function Shell({ lab, tab, select, tabs, unread, children }: ShellProps) {
+function Shell({ lab, tab, select, tabs, unread, previewing, children }: ShellProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    const color = tab === "office" ? "#10212d" : "#f6f5f3";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
+  }, [tab]);
   const onTabKey = (event: KeyboardEvent) => {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -158,7 +181,7 @@ function Shell({ lab, tab, select, tabs, unread, children }: ShellProps) {
   return (
     <main className="app" data-tab={tab}>
       <Brand />
-      <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads")} />
+      <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
       <div className="tabs" role="tablist" aria-label="R2-T3" onKeyDown={onTabKey}>
         {tabs.map((id, index) => (
           <button
