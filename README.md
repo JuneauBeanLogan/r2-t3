@@ -14,11 +14,13 @@ pnpm install --frozen-lockfile
 pnpm studio
 ```
 
-1. Open [The Office](http://127.0.0.1:5173/#office). Tap the **Flow** projector, then **Try an idea**. Pick **Paper** and **Shape my prompt**. You can edit every word. Choose **Watch the office short** from the idea screen for a separate, hand-illustrated film starring the studio cat.
-2. Try **My stack**. Tap a slot and choose **Change tool**. Pick a tool from the catalog or **Name my own** and choose an illustration. Choosing an existing tool swaps its position. **Remove** clears a slot.
-3. Use the prompt picker and **Run** to launch a rocket, grow a garden or paint the northern lights. Tap any character to inspect their work. Switching away pauses the scene. Reduced motion keeps the steps and captions.
-4. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. For a video idea, type “Flow, a candle lights a tiny bookstore” and choose **Shape a video prompt in Flow** to take the unsent draft to the projector.
-5. Open [Threads](http://127.0.0.1:5173/#threads) to try the read-only monitor with sample data. Search for “Gemini”, expand the result and choose **Watch in The Office**. **Back to studio** returns to the simulator.
+1. Open [The Office](http://127.0.0.1:5173/#office). Choose a scene by tapping the title on the rug. Tap the glowing model to **Run** it. Watch the crew turn the sketch into a miniature, then find it on the windowsill. Tap a teammate or their desk to inspect their work.
+2. Tap the **Talk** radio. Try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. For a video idea, type “Flow, a candle lights a tiny bookstore” and press Return to take that unsent draft to the projector.
+3. Tap the **Flow** projector on the shelf. Try a few words and slide across the film to preview a style. Tap the shutter to **Shape my prompt**. **Play demo** runs a separate, hand-illustrated short starring the studio cat.
+4. Open **My stack**, tap a slot and choose **Change tool**. Pick from the catalog or **Name my own** and choose a drawing. Picking an existing tool swaps its position. **Remove** clears a slot.
+5. Tap the star labeled **Views** and choose [Threads](http://127.0.0.1:5173/#threads). You can also slide from the star to preview a view, then release to visit. Search for “Gemini”, expand the sample and choose **Watch in The Office**. **Back to studio** returns to the simulator.
+
+Opening a different view pauses a local scene. Peeking keeps it running. Reduced motion keeps the steps and captions. See the [interaction notes](./docs/INTERACTION.md) for design decisions and phone checks.
 
 The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance, your shelf and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
 
@@ -40,9 +42,11 @@ For a writer on your own machine, bring a trusted Qwen3.5 GGUF model and a recen
 pnpm studio:ai --model /path/to/Qwen3.5-4B-Q4_K_M.gguf --runner /path/to/llama-server
 ```
 
-**Shape with Qwen** can tidy a rambling opening and add camera direction and a last frame. The artist pins the camera note as it arrives. Review the result before copying. Small models can invent details. The model runs on the computer serving the studio, so a phone sends your brief to that computer. Choose **Use the instant guide** to write on the device instead. No paid API or T3 credentials are used in this mode.
+**Shape with Qwen** can tidy a rambling opening and add camera direction and a last frame. The viewfinder draws the camera note as it arrives. Review the result before copying. Small models can invent details. The model runs on the computer serving the studio, so a phone sends your brief to that computer. Choose **Instant guide** to write on the device instead. No paid API or T3 credentials are used in this mode.
 
-Tap **Minimize** while Qwen or Claude is writing to check another thread. The small projector beside the title turns mint when your prompt is ready. Tap it on any tab to return, even if you moved or removed Flow from the shelf. **Stop waiting** cancels the request. Keep the page open. Reloading clears the draft.
+Tap **Minimize** while Qwen or Claude writes. In the local simulator the table shows a page, a camera note if one arrives, then an envelope. The projector beside the title lets you return from any view, even after rearranging the shelf. **Stop** cancels the request. If Qwen delivers a complete camera note and the rest fails, you can finish with that note on your device.
+
+When the draft contains a recognized camera direction, **See framing** reopens the diagram. For supported shots, tap or slide to place the subject left, center or right. The matching sentence changes immediately. **Reset** restores the original direction. Changing the framing is local and never requests another draft.
 
 Optional **Render here with Gemini** creates a separate MP4 using [Google’s Omni API](https://aistudio.google.com/docs/omni). It requires `R2_FLOW_RENDER=1` and `GEMINI_API_KEY` in a Flow mode, plus approval for each clip. [Gemini API billing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) is separate from your Flow account. Save your clip before refreshing. Read the [security notes](./SECURITY.md#flow-director) before connecting paid services.
 
@@ -66,7 +70,7 @@ Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T
 ### What you can see
 
 - **The Office.** Up to four characters represent threads and workflows. Requests take priority. A pinned thread stays on screen until you choose **Unpin** or it leaves the feed. Characters represent status and can change roles. Open T3 Code to review or act on a request.
-- **Selected model.** The roster shows a label such as Gemini when T3 reports a recognized model. A model label tells you which model the thread selected. It says nothing about a provider account, tools or subscription.
+- **Selected model.** The desk shows a label such as Gemini when T3 reports a recognized model. A model label tells you which model the thread selected. It says nothing about a provider account, tools or subscription.
 - **Private by default.** Threads get short labels such as `Thread A17C02`. To see titles on a trusted computer, run `T3_SHOW_TITLES=1 pnpm dev:t3`. Anyone with local read access can then see them. Titles stay out of the journal.
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.

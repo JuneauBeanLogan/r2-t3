@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+- Moved simulation controls onto the worktable, desks and radio. The Views star previews each destination before you switch. Finished miniatures live on the windowsill.
+- Added a filmstrip, live sketch and camera diagram to the Flow projector. Adjust supported camera directions directly in the diagram and reset without another request. A complete camera note can survive a failed ending.
+- Addressing “Flow,” in Talk opens an unsent idea on Return and protects any unfinished draft. A teammate can still receive a local film assignment.
+- Reworked Activity, Threads and the read-only inspector to show working threads, pending requests and recent events together.
+
 - The Flow projector turns rough ideas into editable video prompts. Choose the built-in guide, a self-hosted Qwen writer or Claude. Hand off by clipboard, or explicitly approve a separately billed Gemini API render.
-- Added a miniature director’s desk. The camera card appears as the workspace model finishes framing the shot. An unsent idea from Talk can also open the projector.
+- Added a miniature director’s desk. The workspace model can provide a camera direction before it finishes the prompt. An unsent idea from Talk can also open the projector.
 - Minimize a writing request to check other threads. The projector beside the title lets you return to a finished prompt from any tab.
 - Added recognized model labels and search, including Gemini, without storing provider instance names.
 - Added a personal equipment shelf, a short film starring the studio cat and replayable workshop keepsakes.
