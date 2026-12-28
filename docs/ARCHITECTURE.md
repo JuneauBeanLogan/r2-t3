@@ -4,6 +4,8 @@ R2-T3 is a standalone studio layer. T3 Code remains the control plane for coding
 
 R2-T3 does not fork or patch T3 Code.
 
+The modeled efficiency case and 7-rung ladder live in [EFFICIENCY_CASE.md](./EFFICIENCY_CASE.md).
+
 ## System map
 
 ```
@@ -162,7 +164,7 @@ The web lab subscribes to SSE and applies events onto this snapshot. The Phase 2
 
 ## Holon + Model-Family Art Direction
 
-R2-T3 is the lab’s R2-D2: one integrated holon. Floor, stations, typography, sheets, and computer controls share a single studio-instrument language — warm charcoal plates, brass/amber line work, Newsreader headings, IBM Plex body and mono. New screens must look like they belong to this instrument, not a collage of borrowed bot UIs.
+R2-T3 is the lab’s R2-D2: one integrated holon. Floor, stations, typography, sheets, and computer controls share a single studio-instrument language — winter-twilight plates, brass/amber line work, a quiet aurora edge, Newsreader headings, IBM Plex body and mono. Origin stamp: Built in Alaska · 64.8°N. New screens must look like they belong to this instrument, not a collage of borrowed bot UIs.
 
 Inside that holon, every bot and model family is recognizable at a glance. Differentiation lives on the agent, never on the chrome:
 

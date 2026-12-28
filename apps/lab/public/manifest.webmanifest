@@ -1,13 +1,13 @@
 {
   "name": "R2-T3 Living Lab",
   "short_name": "R2-T3",
-  "description": "Multi-agent studio floor with thumb-first computer controls.",
+  "description": "Built in Alaska · 64.8°N. Multi-agent studio floor with thumb-first computer controls.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#14110d",
-  "theme_color": "#14110d",
+  "background_color": "#10161c",
+  "theme_color": "#10161c",
   "icons": [
     {
       "src": "/favicon.svg",

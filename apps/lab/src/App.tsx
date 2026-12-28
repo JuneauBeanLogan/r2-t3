@@ -79,7 +79,8 @@ export function App() {
     return (
       <main className="boot">
         <h1>R2-T3 Living Lab</h1>
-        <p>{error ?? "Opening the studio floor…"}</p>
+        <p className="origin-stamp">Built in Alaska · 64.8°N</p>
+        <p>{error ?? "Loading lab state…"}</p>
       </main>
     );
   }
@@ -113,10 +114,9 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div>
+        <div className="topbar-row">
           <h1>R2-T3 Living Lab</h1>
-        </div>
-        <div className="mode-pills">
+          <div className="mode-pills">
           <span className={`pill mode-${state.mode}`}>{state.mode.replace("-", " ")}</span>
           <span className="pill">{state.agents.length} agents</span>
           {rig ? <span className="pill">{rig.mode}</span> : null}
@@ -139,7 +139,9 @@ export function App() {
           <button type="button" className="rig-open" onClick={() => setSheet({ kind: "computer" })}>
             Open rig
           </button>
+          </div>
         </div>
+        <p className="origin-stamp">Built in Alaska · 64.8°N</p>
       </header>
 
       <button
@@ -293,6 +295,12 @@ export function App() {
           </p>
         ) : null}
       </section>
+
+      <footer className="origin-footer">
+        <p className="origin-stamp">Built in Alaska · 64.8°N</p>
+        <p className="math-stamp">Math: 26.4× modeled leverage</p>
+        <p className="builder-stamp">J Logan K · @JuneauBeanLogan</p>
+      </footer>
 
       <nav className="thumbbar" aria-label="Thumb controls">
         <button type="button" onClick={() => setSheet({ kind: "computer" })}>

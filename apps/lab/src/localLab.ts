@@ -43,7 +43,7 @@ function seed(): LabState {
         id: "local_boot",
         agentId: "slack-radio",
         from: "Slack Radio",
-        text: "Floor is live on sample data.",
+        text: "Studio Bus unreachable. Serving sample LabState.",
         at,
       },
     ],

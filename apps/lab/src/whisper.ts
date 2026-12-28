@@ -13,16 +13,16 @@ export function missionWhisper(state: LabState): WhisperAction {
     const name = agent?.name ?? "The rig";
     return {
       kind: "approval",
-      text: `${name} waiting at the rig — tap to approve`,
+      text: `${name} pending approval at the rig`,
     };
   }
 
   const rig = state.computers.find((computer) => computer.stationId === "computer-rig");
   if (rig?.mode === "paused") {
-    return { kind: "takeover", text: "Rig is paused — tap to Take Over" };
+    return { kind: "takeover", text: "Rig paused" };
   }
   if (rig?.mode === "taken-over") {
-    return { kind: "takeover", text: "You have the machine — tap to Hand Back" };
+    return { kind: "takeover", text: "Taken over — Hand Back available" };
   }
 
   const waiting = state.agents.find((agent) => agent.status === "waiting");
@@ -30,7 +30,7 @@ export function missionWhisper(state: LabState): WhisperAction {
     return {
       kind: "agent",
       agentId: waiting.id,
-      text: `${waiting.name} is waiting — tap to open`,
+      text: `${waiting.name} waiting`,
     };
   }
 
@@ -39,9 +39,9 @@ export function missionWhisper(state: LabState): WhisperAction {
     return {
       kind: "agent",
       agentId: review[0]!.id,
-      text: `${review[0]!.name} + ${review[1]!.name} converged — tap to inspect`,
+      text: `${review[0]!.name} + ${review[1]!.name} at the review desk`,
     };
   }
 
-  return { kind: "burst", text: "Floor is quiet — tap Demo Burst" };
+  return { kind: "burst", text: "Idle · Demo Burst" };
 }
