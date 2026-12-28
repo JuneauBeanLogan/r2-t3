@@ -82,6 +82,7 @@ export class LabStore {
   private readonly earlyResolutions = new Map<string, { status: ApprovalResolution; resolvedAt: string }>();
   private readonly inferredResolutions = new Set<string>();
   private readonly endedWorkflows = new Map<string, string>();
+  private readonly workflowPauses = new Map<string, { paused: boolean; at: string }>();
   private readonly listedAt = new Map<string, string>();
   private readonly hiddenThreads = new Set<string>();
   private readonly openedAt = nowIso();
@@ -123,17 +124,32 @@ export class LabStore {
   }
 
   snapshot(): LabState {
+    const approvals = [...this.approvals.values()].filter((approval) => !this.hiddenThreads.has(approval.agentId));
+    const pending = new Map(approvals.filter((approval) => approval.status === "pending")
+      .map((approval) => [approval.agentId, approval.title]));
+    const agents = [...this.agents.values()].filter((agent) => !this.hiddenThreads.has(agent.id));
     return structuredClone({
       mode: this.mode,
       stations: STATIONS,
-      agents: [...this.agents.values()].filter((agent) => !this.hiddenThreads.has(agent.id)),
+      agents: agents.map((agent) => this.workflowView(agent, pending.get(agent.id))),
       messages: this.messages,
       milestones: this.milestones,
-      approvals: [...this.approvals.values()].filter((approval) => !this.hiddenThreads.has(approval.agentId)),
+      approvals,
       computers: [...this.computers.values()],
       fleet: this.fleet,
       updatedAt: this.updatedAt,
     });
+  }
+
+  // A workflow can accept answers while paused, and can have several open
+  // questions. Keep those facts independent of the latest event's status.
+  private workflowView(agent: Agent, question?: string): Agent {
+    if (agent.kind !== "t3-thread" || agent.threadId || this.endedWorkflows.has(agent.id)) return agent;
+    if (this.workflowPauses.get(agent.id)?.paused) {
+      return { ...agent, status: "paused", stationId: "code-bench", task: "Workflow paused", speech: "Workflow paused" };
+    }
+    if (question) return { ...agent, status: "waiting", stationId: "review-desk", task: question, speech: question };
+    return agent;
   }
 
   private validate(event: StudioEvent): void {
@@ -215,9 +231,17 @@ export class LabStore {
         this.milestones.push({ id: event.id, ...event.payload, at: event.at });
         if (this.milestones.length > MAX_FEED) this.milestones.shift();
         const { source, workflowRunId } = event.payload;
+        if (event.source === "t3-adapter" && workflowRunId &&
+            (source === "workflow.run_paused" || source === "workflow.run_resumed")) {
+          const previous = this.workflowPauses.get(workflowRunId);
+          if (!this.endedWorkflows.has(workflowRunId) && (!previous || !older(event.at, previous.at))) {
+            this.workflowPauses.set(workflowRunId, { paused: source === "workflow.run_paused", at: event.at });
+          }
+        }
         if (event.source === "t3-adapter" && source === "workflow.run_ended" && workflowRunId) {
           // A cursor gap can drop the individual workflow.input_resolved.
           this.endedWorkflows.set(workflowRunId, event.at);
+          this.workflowPauses.delete(workflowRunId);
           for (const approval of this.approvals.values()) {
             if (approval.agentId === workflowRunId && approval.status === "pending" && !older(event.at, approval.requestedAt)) {
               approval.status = "cancelled";

@@ -29,7 +29,8 @@ const PROVIDER: Partial<Record<Agent["modelFamily"], string>> = {
 };
 
 function needsAttention({ agent, pending }: Thread) {
-  return pending.length > 0 || agent.status === "waiting" || agent.status === "blocked";
+  return pending.length > 0 || agent.status === "waiting" || agent.status === "blocked" ||
+    (!agent.threadId && agent.status === "paused");
 }
 
 function timestamp(at: string) {
@@ -127,6 +128,7 @@ function EventLine({ event, label }: { event: ThreadMilestone; label?: string })
 }
 
 function statusLabel({ agent, pending }: Thread) {
+  if (!agent.threadId && agent.status === "paused" && pending.length) return "Paused · Needs input";
   if (pending.length) return agent.threadId ? "Awaiting approval" : "Needs input";
   return STATUS[agent.status];
 }

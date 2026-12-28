@@ -246,6 +246,34 @@ describe("T3 reconciliation", () => {
     expect(bus.snapshot().agents).toMatchObject([{ status: "idle", updatedAt: after }]);
   });
 
+  it("tracks manual pauses separately from multiple workflow questions across restarts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "r2-t3-paused-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const options = { mode: "t3-live", logPath: join(dir, "events.jsonl") } as const;
+    const bus = new StudioBus(options);
+    const question = {
+      type: "workflow.needs_input", workflowRunId: "w", step: "one", id: "first", occurredAt: before,
+    } as const;
+    deliver(bus, question);
+    deliver(bus, { ...question, step: "two", id: "second" });
+    const answer = { ...question, type: "workflow.input_resolved", resolution: "answered" } as const;
+    deliver(bus, { ...answer, id: "answer1", occurredAt: opened });
+    expect(bus.snapshot().agents).toMatchObject([{ status: "waiting" }]);
+    deliver(bus, { type: "workflow.run_paused", workflowRunId: "w", id: "pause", occurredAt: opened });
+    deliver(bus, { ...answer, step: "two", id: "answer2", occurredAt: after });
+    expect(bus.snapshot().approvals.map((a) => a.status)).toEqual(["neutral", "neutral"]);
+    expect(bus.snapshot().agents).toMatchObject([{ status: "paused", task: "Workflow paused" }]);
+    const replay = new StudioBus(options);
+    expect(replay.snapshot()).toEqual(bus.snapshot());
+    deliver(replay, {
+      type: "workflow.run_resumed", workflowRunId: "w", id: "resume", occurredAt: "2026-07-01T00:00:03.000Z",
+    });
+    deliver(replay, { type: "workflow.run_paused", workflowRunId: "w", id: "old-pause", occurredAt: before });
+    expect(replay.snapshot().agents).toMatchObject([{ status: "working" }]);
+    deliver(replay, { ...question, step: "three", id: "late-question", occurredAt: after });
+    expect(replay.snapshot().agents).toMatchObject([{ status: "waiting" }]);
+  });
+
   it("never displays late requests as pending after a newer authoritative non-waiting row", () => {
     const bus = new StudioBus({ mode: "t3-live" });
     bus.reconcileThreads([row("alpha", "running", after)]);

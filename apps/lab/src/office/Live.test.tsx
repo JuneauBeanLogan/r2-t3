@@ -117,6 +117,16 @@ describe("T3 observer", () => {
     expect(html).not.toContain("Awaiting approval");
   });
 
+  it("keeps paused workflows in attention with or without an open question", () => {
+    const workflow = { ...agent, threadId: null, status: "paused" as const, name: "Workflow 98DACF" };
+    for (const approvals of [[], [request]]) {
+      const lab = { link: "live" as const, state: { ...state, agents: [workflow], approvals, milestones: [] } };
+      const html = renderToStaticMarkup(<Activity lab={lab} />);
+      expect(html).toContain("Needs attention <span>1</span>");
+      expect(html).toContain(approvals.length ? "Paused · Needs input" : "Paused");
+    }
+  });
+
   it("keeps the last snapshot while either connection is stale, even for an unknown timestamp", () => {
     const snapshot = { ...state, agents: [{ ...agent, updatedAt: "invalid" }] };
     for (const lab of [
