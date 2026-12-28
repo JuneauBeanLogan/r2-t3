@@ -142,6 +142,92 @@ button:disabled {
   color: var(--muted);
 }
 
+.synth-badge {
+  display: inline-block;
+  align-self: start;
+  width: fit-content;
+  margin-right: 0.4rem;
+  padding: 0.1rem 0.3rem;
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+}
+
+.voice-confirm {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.audio-toggle {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  padding-inline: 0.55rem;
+}
+
+.fleet-strip {
+  margin-top: 0.35rem;
+}
+
+.fleet-line {
+  width: 100%;
+  text-align: left;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  background: transparent;
+}
+
+.fleet-expand {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.fleet-node {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+}
+
+.load-bar,
+.quota i {
+  display: block;
+  height: 4px;
+  background: #1d5fd6;
+}
+
+.load-bar {
+  background: #132033;
+}
+
+.load-bar i,
+.quota i {
+  height: 4px;
+  background: #38bdf8;
+}
+
+.quota-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.quota {
+  display: grid;
+  gap: 0.15rem;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.quota i {
+  background: #1d5fd6;
+  max-width: 100%;
+}
+
 .role {
   margin: 0.2rem 0 0;
   color: var(--muted);

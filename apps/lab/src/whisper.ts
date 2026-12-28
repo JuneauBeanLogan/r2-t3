@@ -9,6 +9,9 @@ export type WhisperAction =
 export function missionWhisper(state: LabState): WhisperAction {
   const approval = state.approvals.find((item) => item.status === "pending");
   if (approval) {
+    if (approval.title.includes("4-stage chain converged")) {
+      return { kind: "approval", text: "4-stage chain converged — tap to ship" };
+    }
     const agent = state.agents.find((item) => item.id === approval.agentId);
     const name = agent?.name ?? "The rig";
     return {

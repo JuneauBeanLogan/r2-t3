@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FLEET,
   STATIONS,
   type Agent,
   type AgentKind,
@@ -6,6 +7,7 @@ import {
   type Approval,
   type ComputerControlAction,
   type ComputerRig,
+  type FleetNode,
   type LabState,
   type ModelFamily,
   type StationId,
@@ -59,6 +61,7 @@ export class LabStore {
   milestones: ThreadMilestone[] = [];
   approvals = new Map<string, Approval>();
   computers = new Map<StationId, ComputerRig>([["computer-rig", emptyComputer("computer-rig")]]);
+  fleet: FleetNode[] = DEFAULT_FLEET.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } }));
   updatedAt = nowIso();
 
   snapshot(): LabState {
@@ -70,6 +73,7 @@ export class LabStore {
       milestones: this.milestones.slice(-MAX_FEED),
       approvals: [...this.approvals.values()],
       computers: [...this.computers.values()],
+      fleet: this.fleet.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } })),
       updatedAt: this.updatedAt,
     };
   }
@@ -169,18 +173,32 @@ export class LabStore {
         const p = event.payload;
         const approval = this.approvals.get(p.approvalId);
         if (!approval) {
-          if (event.source === "t3-adapter") break;
-          throw new TransitionError(`unknown approval ${p.approvalId}`);
+          break;
         }
         if (approval.status !== "pending") {
-          throw new TransitionError(`approval ${p.approvalId} is already ${approval.status}`);
+          break;
         }
-        approval.status = p.decision === "approve" ? "approved" : "denied";
+        const resolution = p.resolution ?? (p.decision === "approve" ? "approved" : "denied");
+        approval.status =
+          resolution === "approved"
+            ? "approved"
+            : resolution === "denied"
+              ? "denied"
+              : resolution === "expired"
+                ? "expired"
+                : resolution === "cancelled"
+                  ? "cancelled"
+                  : "neutral";
         approval.resolvedAt = event.at;
         const agent = this.agents.get(approval.agentId);
         if (agent) {
-          agent.status = p.decision === "approve" ? "working" : "blocked";
-          agent.speech = p.decision === "approve" ? "Approved. Continuing." : "Denied. Holding.";
+          agent.status = resolution === "approved" ? "working" : resolution === "denied" ? "blocked" : "idle";
+          agent.speech =
+            resolution === "approved"
+              ? "Approved. Continuing."
+              : resolution === "denied"
+                ? "Denied. Holding."
+                : `Resolved as ${resolution}.`;
           agent.updatedAt = event.at;
         }
         break;
@@ -201,6 +219,18 @@ export class LabStore {
       }
       case "computer.control": {
         this.applyControl(event.payload.stationId, event.payload.action, event.at, event.payload.agentId);
+        break;
+      }
+      case "fleet.rebalanced": {
+        this.fleet = this.fleet.map((node) => {
+          const load = event.payload.loads[node.id];
+          if (typeof load !== "number") return node;
+          return {
+            ...node,
+            load,
+            cpuHeadroom: Math.max(0, 100 - load),
+          };
+        });
         break;
       }
     }

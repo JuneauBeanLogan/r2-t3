@@ -15,6 +15,7 @@ export function LioraTalk({
 }) {
   const [holding, setHolding] = useState(false);
   const [heard, setHeard] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const speechSupported = Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition);
 
@@ -38,7 +39,7 @@ export function LioraTalk({
     setHolding(false);
     recognitionRef.current?.stop?.();
     recognitionRef.current = null;
-    if (heard.trim()) onDirective(heard.trim(), "voice");
+    if (heard.trim()) setPending(heard.trim());
   }
 
   return (
@@ -64,11 +65,30 @@ export function LioraTalk({
       {heard ? <p className="telemetry">{heard}</p> : null}
       <div className="voice-chips">
         {FALLBACK_CHIPS.map((chip) => (
-          <button key={chip} type="button" onClick={() => onDirective(chip, "voice")}>
+          <button key={chip} type="button" onClick={() => setPending(chip)}>
             {chip}
           </button>
         ))}
       </div>
+      {pending ? (
+        <div className="voice-confirm">
+          <p className="telemetry">Transcript: {pending}</p>
+          <p className="muted">Destination: labeled simulator · Grok Bot / routed family</p>
+          <button
+            type="button"
+            className="amber"
+            onClick={() => {
+              onDirective(pending, "voice");
+              setPending(null);
+            }}
+          >
+            Confirm demo command
+          </button>
+          <button type="button" onClick={() => setPending(null)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

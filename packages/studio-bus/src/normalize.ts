@@ -27,6 +27,7 @@ const STATUSES: AgentStatus[] = [
 
 const CONTROL_ACTIONS: ComputerControlAction[] = ["pause", "takeover", "handback", "resume"];
 const DECISIONS: ApprovalDecision[] = ["approve", "deny"];
+const RESOLUTIONS = ["approved", "denied", "expired", "cancelled", "neutral"] as const;
 const FRAME_KINDS: FrameKind[] = ["terminal", "browser"];
 
 export class NormalizeError extends Error {
@@ -150,10 +151,17 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
       if (!DECISIONS.includes(decision as ApprovalDecision)) {
         throw new NormalizeError("decision must be approve or deny");
       }
+      const resolutionRaw = typeof raw.resolution === "string" ? raw.resolution : decision === "approve" ? "approved" : "denied";
+      if (!(RESOLUTIONS as readonly string[]).includes(resolutionRaw)) {
+        throw new NormalizeError("unknown approval resolution");
+      }
       return {
         approvalId: asString(raw.approvalId ?? raw.id, "approvalId"),
         decision: decision as ApprovalDecision,
+        resolution: resolutionRaw as (typeof RESOLUTIONS)[number],
         actor: asString(raw.actor ?? "operator", "actor"),
+        requestId: asOptionalString(raw.requestId),
+        stepId: asOptionalString(raw.stepId),
       };
     }
     case "computer.frame": {
@@ -179,6 +187,21 @@ function normalizePayload(type: StudioEventType, raw: Record<string, unknown>): 
         action: action as ComputerControlAction,
         actor: asString(raw.actor ?? "operator", "actor"),
         agentId: asOptionalString(raw.agentId),
+      };
+    }
+    case "fleet.rebalanced": {
+      const loadsRaw = raw.loads;
+      const loads: Record<string, number> = {};
+      if (loadsRaw && typeof loadsRaw === "object" && !Array.isArray(loadsRaw)) {
+        for (const [key, value] of Object.entries(loadsRaw as Record<string, unknown>)) {
+          if (typeof value === "number" && Number.isFinite(value)) loads[key] = value;
+        }
+      }
+      return {
+        nodeId: asString(raw.nodeId, "nodeId"),
+        fromNodeId: asString(raw.fromNodeId ?? raw.nodeId, "fromNodeId"),
+        reason: asString(raw.reason ?? "shift swarm load", "reason"),
+        loads,
       };
     }
   }

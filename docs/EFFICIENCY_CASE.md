@@ -406,7 +406,7 @@ We built the thing using the thing. It is one real step closer to Jarvis.
 Up here the winter dark is long, the cold punishes waste, and a machine earns its
 place by running when nobody is watching. R2-T3 is an open-source layer on top of
 T3 Code that puts your whole AI crew on one event bus and one living lab floor on
-your phone. The agents coordinate with each other, and the droid taps your shoulder
+your phone. The intended design is that agents coordinate with each other, and the droid taps your shoulder
 only when a human decision matters.
 
 *We built the thing using the thing.* — J Logan K

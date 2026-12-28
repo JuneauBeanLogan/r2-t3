@@ -5,8 +5,10 @@ import {
   ingestStudioEvent,
   nudgeAgent,
   publishDebateTurn,
+  rebalanceFleet,
   resolveApproval,
   startDemoBurst,
+  startMissionChain,
 } from "./api.ts";
 import { consensusText, debateLines } from "./pairup.ts";
 import { missionWhisper } from "./whisper.ts";
@@ -21,8 +23,16 @@ import { agentsFor, routeDirective, type MissionPresetId } from "./dispatch.ts";
 import { labFrame } from "./busFrames.ts";
 import { localLab } from "./localLab.ts";
 import { isOfflineLab } from "./api.ts";
+import { FleetSheet, FleetStrip } from "./FleetStrip.tsx";
+import { chirp, isAudioOn, setAudioOn } from "./audio.ts";
+import type { FleetNode } from "@r2-t3/shared";
 
-type Sheet = { kind: "agent"; agentId: string } | { kind: "computer" } | { kind: "command" } | null;
+type Sheet =
+  | { kind: "agent"; agentId: string }
+  | { kind: "computer" }
+  | { kind: "command" }
+  | { kind: "fleet"; nodeId: string }
+  | null;
 
 function pendingApprovals(state: LabState): Approval[] {
   return state.approvals.filter((approval) => approval.status === "pending");
@@ -34,10 +44,11 @@ function occupant(state: LabState): Agent | undefined {
 }
 
 export function App() {
-  const { state: liveState, error, history, frames, offline, pushLocalFrame } = useLab();
+  const { state: liveState, error, history, frames, link, offline, pushLocalFrame, startLabeledSimulator } = useLab();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busOpen, setBusOpen] = useState(false);
   const [pulseIds, setPulseIds] = useState<string[]>([]);
+  const [audioOn, setAudioOnState] = useState(false);
   const [nudge, setNudge] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -114,6 +125,11 @@ export function App() {
         <h1>R2-T3 Living Lab</h1>
         <p className="origin-stamp">Built in Alaska · 64.8°N</p>
         <p>{error ?? "Loading lab state…"}</p>
+        {link === "disconnected" ? (
+          <button type="button" onClick={() => startLabeledSimulator()}>
+            Start labeled simulator
+          </button>
+        ) : null}
       </main>
     );
   }
@@ -155,6 +171,12 @@ export function App() {
     if (offline || isOfflineLab()) localLab.emitFrame(frame);
     else pushLocalFrame(frame);
 
+    if (route.preset === "mission-chain") {
+      chirp("dispatch");
+      await startMissionChain();
+      setToast("4-stage chain running");
+      return;
+    }
     if (route.preset === "cage-match") {
       await runPair(["duet", "astra"]);
       setToast("Cage-match dispatched");
@@ -164,7 +186,7 @@ export function App() {
       await controlComputer("computer-rig", "pause");
       await controlComputer("computer-rig", "takeover");
       setSheet({ kind: "computer" });
-      setToast("Fleet paused · rig taken over");
+      setToast("Simulated pause · rig taken over");
       return;
     }
     if (route.preset === "quality-gate") {
@@ -173,7 +195,7 @@ export function App() {
         else {
           await ingestStudioEvent({
             type: "agent.state",
-            source: "studio-bus",
+            source: "simulator",
             payload: {
               agentId: agent.id,
               kind: agent.kind,
@@ -189,7 +211,7 @@ export function App() {
       if (!(offline || isOfflineLab())) {
         await ingestStudioEvent({
           type: "thread.milestone",
-          source: "studio-bus",
+          source: "simulator",
           payload: {
             source: "pr.watch_wake",
             threadId: "thread:t3-forge",
@@ -235,6 +257,7 @@ export function App() {
           <div className="mode-pills">
           <span className={`pill mode-${state.mode}`}>{state.mode.replace("-", " ")}</span>
           <span className="pill">{state.agents.length} agents</span>
+          <span className="pill">{link}</span>
           {rig ? <span className="pill">{rig.mode}</span> : null}
           {approvals.length > 0 ? <span className="pill warn">{approvals.length} approval</span> : null}
           <button
@@ -250,7 +273,19 @@ export function App() {
               });
             }}
           >
-            {bursting ? "Bursting…" : "Demo Burst"}
+            {bursting ? "Bursting…" : "Demo Burst · synthetic"}
+          </button>
+          <button
+            type="button"
+            className="audio-toggle"
+            aria-pressed={audioOn}
+            onClick={() => {
+              const next = !isAudioOn();
+              setAudioOn(next);
+              setAudioOnState(next);
+            }}
+          >
+            {audioOn ? "AUDIO: ON" : "AUDIO: OFF"}
           </button>
           <button type="button" className="rig-open" onClick={() => setSheet({ kind: "command" })}>
             ⌘K
@@ -265,6 +300,10 @@ export function App() {
         </div>
         <p className="origin-stamp">Built in Alaska · 64.8°N</p>
         <p className="unit-line telemetry">UNIT R2-T3 · SECTOR 64.8°N // ALASKA</p>
+        <FleetStrip
+          fleet={state.fleet ?? []}
+          onNode={(node) => setSheet({ kind: "fleet", nodeId: node.id })}
+        />
       </header>
 
       <button
@@ -283,6 +322,7 @@ export function App() {
           }
         }}
       >
+        <span className="synth-badge">SYNTHETIC</span>
         {whisper.text}
       </button>
 
@@ -296,7 +336,7 @@ export function App() {
             else void runPair(["duet", "astra"]);
           }}
         >
-          {pairing ? "Pairing…" : "Pair Up"}
+          {pairing ? "Pairing…" : "Pair Up · scripted"}
         </button>
         <button
           type="button"
@@ -337,6 +377,7 @@ export function App() {
       {consensus ? (
         <article className="consensus-card">
           <h2>Consensus Upgrade</h2>
+          <span className="synth-badge">SYNTHETIC · scripted Pair Up</span>
           <p>{consensus}</p>
           <div className="control-row">
             <button
@@ -383,6 +424,7 @@ export function App() {
 
         <Roster
           state={state}
+          synthetic={link !== "live"}
           picked={pairPick}
           onAgent={(agent) => {
             if (pairPick.length > 0 || pairing) {
@@ -424,7 +466,7 @@ export function App() {
 
       <footer className="origin-footer">
         <p className="origin-stamp">Built in Alaska · 64.8°N</p>
-        <p className="math-stamp">Math: 26.4× modeled leverage</p>
+        <p className="math-stamp">Math: 26.4× modeled, not measured</p>
         <p className="builder-stamp">J Logan K · @JuneauBeanLogan</p>
       </footer>
 
@@ -433,6 +475,7 @@ export function App() {
           type="button"
           onClick={() =>
             void run("pause", async () => {
+              chirp("click");
               await controlComputer("computer-rig", "pause");
               setToast("Rig paused");
             })
@@ -481,6 +524,32 @@ export function App() {
         />
       ) : null}
 
+      {sheet?.kind === "fleet" ? (
+        <FleetSheet
+          node={
+            (state.fleet ?? []).find((node) => node.id === sheet.nodeId) ??
+            ({
+              id: "zamboni",
+              name: "ZAMBONI",
+              load: 0,
+              cpuHeadroom: 100,
+              thermalC: 0,
+              worktrees: [],
+              quotas: { grok: 0, duet: 0, astra: 0, gemini: 0, muse: 0 },
+            } satisfies FleetNode)
+          }
+          onClose={() => setSheet(null)}
+          onShift={() => {
+            void run("rebalance", async () => {
+              chirp("handoff");
+              await rebalanceFleet(sheet.nodeId);
+              setToast("Swarm load shifted");
+              setSheet(null);
+            });
+          }}
+        />
+      ) : null}
+
       {sheet?.kind === "command" ? (
         <CommandSheet
           onClose={() => setSheet(null)}
@@ -492,7 +561,9 @@ export function App() {
                   ? "Run Pre-PR Quality Gate"
                   : id === "worktrees"
                     ? "Dispatch Parallel Worktrees"
-                    : "Pause Fleet & Take Over";
+                    : id === "mission-chain"
+                      ? "Run 4-stage Mission Chain"
+                      : "Pause Fleet & Take Over";
             void dispatchText(label);
             setSheet(null);
           }}
@@ -540,6 +611,7 @@ export function App() {
           onDecide={(id, decision) =>
             run(decision, async () => {
               await resolveApproval(id, decision);
+              chirp("approve");
               setToast(decision === "approve" ? "Approved" : "Denied");
             })
           }
@@ -640,10 +712,12 @@ function Floor({
 
 function Roster({
   state,
+  synthetic,
   picked,
   onAgent,
 }: {
   state: LabState;
+  synthetic: boolean;
   picked: string[];
   onAgent: (agent: Agent) => void;
 }) {
@@ -666,6 +740,7 @@ function Roster({
           >
             <Sprite agent={agent} />
             <span className="roster-copy">
+              {synthetic ? <span className="synth-badge">SYNTHETIC</span> : null}
               <strong>{agent.name}</strong>
               <span>{agent.role}</span>
               <span className="telemetry">
@@ -773,6 +848,7 @@ function ComputerSheet({
         <header>
           <div>
             <h2 id="rig-sheet-title">{agent?.name ?? "Computer Control Rig"}</h2>
+            <span className="synth-badge">SYNTHETIC</span>
             <p className="role">Computer Control Rig</p>
           </div>
           <button type="button" className="ghost" onClick={onClose}>

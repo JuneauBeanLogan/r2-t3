@@ -1,6 +1,6 @@
 # R2-T3 architecture
 
-R2-T3 is a standalone studio layer. T3 Code remains the control plane for coding agents. R2-T3 observes T3 through the public MCP surface and MCP Events, mixes in other bots, and presents a living lab with thumb-first computer controls.
+R2-T3 is a standalone studio layer. T3 Code remains the control plane for coding agents. R2-T3 observes T3 through the public MCP surface and MCP Events, mixes in other bots, and presents a living lab with thumb-first computer controls. Coordination across bots is the intended capability. The hosted lab is a labeled simulator. Pair Up is a scripted demo.
 
 R2-T3 does not fork or patch T3 Code.
 

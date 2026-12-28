@@ -10,5 +10,6 @@ coverage
 !.env.example
 .DS_Store
 .netlify
+.r2-t3
 *.log
 .pnpm-store

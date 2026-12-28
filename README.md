@@ -4,9 +4,11 @@
 
 Up here the winter dark is long, the cold punishes waste, and a machine earns its
 place by running when nobody is watching. R2-T3 is an open-source layer on top of
-T3 Code that puts your whole AI crew on one event bus and one living lab floor on
-your phone. The agents coordinate with each other, and the droid taps your shoulder
-only when a human decision matters.
+T3 Code. The intended capability is one event bus and one living lab floor, so a
+crew can coordinate and a human is asked only when a decision matters. The hosted
+Living Lab is a labeled simulator, not a live bot fleet.
+
+**10-second overview.** Studio Bus normalizes events. The T3 adapter reads MCP Events. The Living Lab shows a floor and thumb controls. Pair Up is a scripted demo. Efficiency figures are modeled, not measured.
 
 *We built the thing using the thing.* — J Logan K
 
@@ -71,7 +73,7 @@ Dot, Muse, Duet, Grok Bot -----------------------+
 
 ## Modeled efficiency
 
-**Modeled estimates, not benchmarks.** Leverage is verified agent-hours per hour of human attention, relative to serial chat:
+**Modeled, not measured.** These are estimates, not benchmarks. Leverage is verified agent-hours per hour of human attention, relative to serial chat:
 
 ```text
 M = [ (24 × streams × duty cycle × yield) / attention hours ] / 0.8
@@ -85,7 +87,7 @@ M = [ (24 × streams × duty cycle × yield) / attention hours ] / 0.8
 | 4. + Tailscale | 4 | 30% | 3.5 h/day (11.2 min) | Network location | **6.7×** |
 | 5. + Fleet Manager | 4 | 50% | 3.25 h/day (6.8 min) | Human as scheduler | **11.1×** |
 | 6. + Always-on cloud bots | 5 | 70% | 4.5 h/day (6.4 min) | No coverage while you're away | **11.7×** |
-| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4×** |
+| 7. R2-T3 | 5 | 80% | 2.5 h/day (2.8 min) | Human as message bus | **26.4× modeled, not measured** |
 
 Rung 6 → Rung 7 is a **2.3×** jump with **zero new streams**. R2-T3 replaces 15 human-mediated pairs (`6 × 5 / 2`) with 6 bus connections. Assumed yield by rung: 0.80, 0.75, 0.65, 0.65, 0.60, 0.50, 0.55. Halve the duty cycle, double the attention, and cut Rung 7's yield to 0.25 all at once, and the model still gives 3.0×.
 
@@ -99,7 +101,7 @@ Full Amdahl's Law, Little's Law, and the stress-test audit: [docs/EFFICIENCY_CAS
 4. **Tailscale · 6.7×.** Every machine is one hop away. Location drops out of the design.
 5. **Fleet Manager · 11.1×.** Machines and model quotas get scheduled without a human dispatcher.
 6. **Always-on cloud bots · 11.7×.** Coverage while you are away. Attention peaks because you become the message bus.
-7. **R2-T3 · 26.4×.** Same streams, one bus. Approvals, takeovers, 2FA, and taste stay with you.
+7. **R2-T3 · 26.4× modeled, not measured.** Same streams, one bus. Approvals, takeovers, 2FA, and taste stay with you.
 
 Stop on any rung. The full walkthrough is in [docs/EFFICIENCY_CASE.md](./docs/EFFICIENCY_CASE.md).
 

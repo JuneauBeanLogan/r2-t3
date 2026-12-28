@@ -42,6 +42,7 @@ export const STUDIO_EVENT_TYPES = [
   "approval.resolved",
   "computer.frame",
   "computer.control",
+  "fleet.rebalanced",
 ] as const;
 
 export type StudioEventType = (typeof STUDIO_EVENT_TYPES)[number];
@@ -57,9 +58,11 @@ export type AgentStatus =
 
 export type ComputerMode = "idle" | "running" | "paused" | "taken-over";
 
-export type ApprovalStatus = "pending" | "approved" | "denied";
+export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled" | "neutral";
 
 export type ApprovalDecision = "approve" | "deny";
+
+export type ApprovalResolution = "approved" | "denied" | "expired" | "cancelled" | "neutral";
 
 export type ComputerControlAction = "pause" | "takeover" | "handback" | "resume";
 
@@ -201,7 +204,10 @@ export interface StudioEventPayload {
   "approval.resolved": {
     approvalId: string;
     decision: ApprovalDecision;
+    resolution: ApprovalResolution;
     actor: string;
+    requestId?: string;
+    stepId?: string;
   };
   "computer.frame": {
     stationId: StationId;
@@ -215,7 +221,65 @@ export interface StudioEventPayload {
     actor: string;
     agentId?: string;
   };
+  "fleet.rebalanced": {
+    nodeId: string;
+    fromNodeId: string;
+    reason: string;
+    loads: Record<string, number>;
+  };
 }
+
+export const FLEET_NODE_IDS = ["zamboni", "rushbox", "cloud"] as const;
+
+export type FleetNodeId = (typeof FLEET_NODE_IDS)[number];
+
+export interface FleetQuotas {
+  grok: number;
+  duet: number;
+  astra: number;
+  gemini: number;
+  muse: number;
+}
+
+export interface FleetNode {
+  id: FleetNodeId;
+  name: string;
+  load: number;
+  cpuHeadroom: number;
+  thermalC: number;
+  worktrees: string[];
+  quotas: FleetQuotas;
+}
+
+export const DEFAULT_FLEET: FleetNode[] = [
+  {
+    id: "zamboni",
+    name: "ZAMBONI",
+    load: 68,
+    cpuHeadroom: 32,
+    thermalC: 61,
+    worktrees: ["forge/schema-weld", "grok/chassis"],
+    quotas: { grok: 54, duet: 71, astra: 38, gemini: 46, muse: 22 },
+  },
+  {
+    id: "rushbox",
+    name: "RUSHBOX",
+    load: 41,
+    cpuHeadroom: 59,
+    thermalC: 48,
+    worktrees: ["duet/quiet-patch"],
+    quotas: { grok: 31, duet: 44, astra: 52, gemini: 27, muse: 18 },
+  },
+  {
+    id: "cloud",
+    name: "CLOUD",
+    load: 27,
+    cpuHeadroom: 73,
+    thermalC: 39,
+    worktrees: ["neon/edge-audit"],
+    quotas: { grok: 22, duet: 19, astra: 14, gemini: 33, muse: 41 },
+  },
+];
 
 export interface LabState {
   mode: "simulator" | "t3-live" | "t3-degraded";
@@ -225,6 +289,7 @@ export interface LabState {
   milestones: ThreadMilestone[];
   approvals: Approval[];
   computers: ComputerRig[];
+  fleet: FleetNode[];
   updatedAt: string;
 }
 

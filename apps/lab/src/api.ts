@@ -6,14 +6,27 @@ import type {
 } from "@r2-t3/shared";
 import { localLab } from "./localLab.ts";
 
+export type LabLink = "live" | "simulator" | "stale" | "disconnected";
+
 let offline = false;
+let link: LabLink = "disconnected";
 
 export function isOfflineLab(): boolean {
   return offline;
 }
 
+export function labLink(): LabLink {
+  return link;
+}
+
 export function markOfflineLab(): void {
   offline = true;
+  link = "simulator";
+}
+
+export function markLink(next: LabLink): void {
+  link = next;
+  if (next !== "simulator") offline = false;
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
@@ -35,7 +48,7 @@ export async function fetchState(): Promise<LabState> {
     if (!response.ok) throw new Error("studio bus unavailable");
     return (await response.json()) as LabState;
   } catch (error) {
-    markOfflineLab();
+    markLink("disconnected");
     throw error;
   }
 }
@@ -43,6 +56,7 @@ export async function fetchState(): Promise<LabState> {
 export function subscribeLab(
   onSnapshot: (state: LabState) => void,
   onEvent: (event: StudioEvent, state: LabState) => void,
+  onDrop?: () => void,
 ): () => void {
   const source = new EventSource("/api/events");
   source.addEventListener("snapshot", (message) => {
@@ -55,6 +69,7 @@ export function subscribeLab(
     };
     onEvent(payload.event, payload.state);
   });
+  source.onerror = () => onDrop?.();
   return () => source.close();
 }
 
@@ -90,6 +105,21 @@ export function startDemoBurst() {
   return post<{ ok: true; durationMs: number }>("/api/demo/burst", {});
 }
 
+export function startMissionChain() {
+  if (offline) {
+    return localLab.chain();
+  }
+  return post("/api/mission/chain", {});
+}
+
+export function rebalanceFleet(nodeId: string) {
+  if (offline) {
+    localLab.rebalance(nodeId);
+    return Promise.resolve({});
+  }
+  return post("/api/fleet/rebalance", { nodeId });
+}
+
 export async function ingestStudioEvent(event: {
   type: "agent.state" | "agent.message" | "thread.milestone";
   source: string;
@@ -109,20 +139,20 @@ export async function publishDebateTurn(
   }
   await post("/api/ingest", {
     type: "agent.state",
-    source: "studio-bus",
+    source: "simulator",
     payload: {
       agentId: agent.id,
       kind: agent.kind,
       modelFamily: agent.modelFamily,
       stationId: "review-desk",
       status: "talking",
-      speech,
-      task: "Pair-up debate",
+      speech: `[synthetic] ${speech}`,
+      task: "Scripted Pair Up demo",
     },
   });
   await post("/api/ingest", {
     type: "agent.message",
-    source: "studio-bus",
+    source: "simulator",
     payload: { agentId: agent.id, from: agent.name, text: speech },
   });
 }

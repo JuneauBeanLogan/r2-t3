@@ -16,10 +16,10 @@ describe("t3-adapter mapping", () => {
     expect(events.map((e) => e.type)).toEqual(["thread.milestone", "agent.state"]);
     expect(events[0]?.payload).toMatchObject({
       source: "thread.run_settled",
-      threadId: "thread:forge",
+      threadId: "local:thread:forge",
     });
     expect(events[1]?.payload).toMatchObject({
-      agentId: "t3:thread:forge",
+      agentId: "local:t3:thread:forge",
       status: "idle",
     });
   });
@@ -35,7 +35,7 @@ describe("t3-adapter mapping", () => {
     });
     expect(events.some((e) => e.type === "approval.requested")).toBe(true);
     const approval = events.find((e) => e.type === "approval.requested");
-    expect(approval?.payload).toMatchObject({ approvalId: "req1", agentId: "t3:thread:forge" });
+    expect(approval?.payload).toMatchObject({ approvalId: "local:req1:thread:forge", agentId: "local:t3:thread:forge" });
   });
 
   it("maps an MCP occurrence envelope", () => {
@@ -52,7 +52,7 @@ describe("t3-adapter mapping", () => {
       },
     });
     expect(events[0]?.type).toBe("thread.milestone");
-    expect(events[0]?.payload).toMatchObject({ workflowRunId: "wf1" });
+    expect(events[0]?.payload).toMatchObject({ workflowRunId: "local:wf1" });
   });
 });
 

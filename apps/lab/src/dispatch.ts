@@ -1,6 +1,6 @@
 import type { Agent, LabState, ModelFamily, StationId } from "@r2-t3/shared";
 
-export type MissionPresetId = "cage-match" | "quality-gate" | "worktrees" | "pause-takeover";
+export type MissionPresetId = "cage-match" | "quality-gate" | "worktrees" | "pause-takeover" | "mission-chain";
 
 export interface MissionPreset {
   id: MissionPresetId;
@@ -12,6 +12,7 @@ export const MISSION_PRESETS: MissionPreset[] = [
   { id: "quality-gate", label: "Run Pre-PR Quality Gate" },
   { id: "worktrees", label: "Dispatch Parallel Worktrees" },
   { id: "pause-takeover", label: "Pause Fleet & Take Over" },
+  { id: "mission-chain", label: "Run 4-stage Mission Chain" },
 ];
 
 export interface RoutedMission {
@@ -64,6 +65,15 @@ export function routeDirective(text: string, state: LabState): RoutedMission {
       preset,
     };
   }
+  if (preset === "mission-chain") {
+    return {
+      agentIds: ["grok-bot", "duet", "astra", "t3-neon"],
+      family: "xai",
+      stationId: "computer-rig",
+      text: trimmed,
+      preset,
+    };
+  }
   if (preset === "pause-takeover") {
     return {
       agentIds: ["grok-bot"],
@@ -94,6 +104,7 @@ export function matchPreset(text: string): MissionPresetId | undefined {
   if (value.includes("quality gate") || value.includes("pre-pr")) return "quality-gate";
   if (value.includes("worktree")) return "worktrees";
   if (value.includes("pause fleet") || value.includes("take over")) return "pause-takeover";
+  if (value.includes("mission chain") || value.includes("4-stage")) return "mission-chain";
   return undefined;
 }
 

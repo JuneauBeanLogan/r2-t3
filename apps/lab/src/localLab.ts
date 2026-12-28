@@ -1,5 +1,5 @@
 import type { Agent, LabState, StationId } from "@r2-t3/shared";
-import { STATIONS } from "@r2-t3/shared";
+import { DEFAULT_FLEET, STATIONS } from "@r2-t3/shared";
 import { handoffFrame, labFrame, type BusFrame } from "./busFrames.ts";
 
 type Listener = (state: LabState) => void;
@@ -51,6 +51,7 @@ function seed(): LabState {
     ],
     milestones: [],
     approvals: [],
+    fleet: DEFAULT_FLEET.map((node) => ({ ...node, worktrees: [...node.worktrees], quotas: { ...node.quotas } })),
     computers: [
       {
         stationId: "computer-rig",
@@ -205,6 +206,45 @@ export class LocalLab {
 
   nudge(agentId: string, text: string): void {
     this.move(agentId, this.state.agents.find((agent) => agent.id === agentId)?.stationId ?? "computer-rig", text);
+  }
+
+  rebalance(fromNodeId: string): void {
+    const fleet = (this.state.fleet ?? []).map((node) => ({
+      ...node,
+      worktrees: [...node.worktrees],
+      quotas: { ...node.quotas },
+    }));
+    const source = fleet.find((node) => node.id === fromNodeId);
+    const target = [...fleet].sort((a, b) => a.load - b.load).find((node) => node.id !== fromNodeId);
+    if (!source || !target) return;
+    const shift = Math.min(18, Math.max(0, source.load - 12));
+    source.load = Math.max(8, source.load - shift);
+    source.cpuHeadroom = 100 - source.load;
+    target.load = Math.min(92, target.load + shift);
+    target.cpuHeadroom = 100 - target.load;
+    this.state.fleet = fleet;
+    this.emitFrame(
+      labFrame("fleet.rebalanced", `${source.name} → ${target.name} · ${source.load}/${target.load}`, "bus"),
+    );
+    this.emit();
+  }
+
+  async chain(): Promise<void> {
+    this.move("grok-bot", "computer-rig", "Scaffold welded. Chassis is square.");
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    this.move("duet", "review-desk", "Duet holds the quiet schema.");
+    this.move("astra", "review-desk", "Astra: keep the operator, drop the flourish.");
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    this.move("t3-neon", "build-bay", "Edge-case audit passed. The inexplicable bit held.");
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    this.requestApproval();
+    const pending = this.state.approvals.find((item) => item.status === "pending");
+    if (pending) {
+      pending.title = "4-stage chain converged — tap to ship";
+      pending.detail = "Grok Bot, Duet, Astra, and Neon finished the relay. One thumb ships it.";
+      pending.command = "ship mission-chain";
+    }
+    this.emit();
   }
 }
 

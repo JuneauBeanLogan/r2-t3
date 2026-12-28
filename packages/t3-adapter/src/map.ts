@@ -1,5 +1,9 @@
-import type { StudioEvent } from "@r2-t3/shared";
+import type { ApprovalResolution, StudioEvent } from "@r2-t3/shared";
 import type { McpEventOccurrence, T3Milestone } from "./types.ts";
+
+export interface MapContext {
+  environmentId?: string;
+}
 
 function titleFor(milestone: T3Milestone): string {
   switch (milestone.type) {
@@ -34,8 +38,6 @@ function titleFor(milestone: T3Milestone): string {
 
 function detailFor(milestone: T3Milestone): string {
   const bits = [
-    milestone.threadId ? `thread=${milestone.threadId}` : null,
-    milestone.workflowRunId ? `workflow=${milestone.workflowRunId}` : null,
     milestone.outcome ? `outcome=${milestone.outcome}` : null,
     milestone.kind ? `kind=${milestone.kind}` : null,
     milestone.resolution ? `resolution=${milestone.resolution}` : null,
@@ -44,15 +46,39 @@ function detailFor(milestone: T3Milestone): string {
   return bits.join(" · ");
 }
 
-function agentIdFor(milestone: T3Milestone): string {
-  if (milestone.threadId) return `t3:${milestone.threadId}`;
-  if (milestone.workflowRunId) return `t3-workflow:${milestone.workflowRunId}`;
-  return "t3-thread";
+export function scopedId(environmentId: string, raw: string): string {
+  return `${environmentId}:${raw}`;
 }
 
-export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt): StudioEvent[] {
+function agentIdFor(milestone: T3Milestone, environmentId: string): string {
+  if (milestone.threadId) return scopedId(environmentId, `t3:${milestone.threadId}`);
+  if (milestone.workflowRunId) return scopedId(environmentId, `t3-workflow:${milestone.workflowRunId}`);
+  return scopedId(environmentId, "t3-thread");
+}
+
+export function correlationId(milestone: T3Milestone, environmentId: string): string {
+  const request = milestone.requestId ?? milestone.id;
+  const step = milestone.runId ?? milestone.workflowRunId ?? milestone.threadId ?? "step";
+  return scopedId(environmentId, `${request}:${step}`);
+}
+
+export function resolutionFor(milestone: T3Milestone): ApprovalResolution {
+  const value = (milestone.resolution ?? milestone.outcome ?? "").toLowerCase();
+  if (value === "denied" || value === "rejected" || value === "deny") return "denied";
+  if (value === "expired" || value === "timeout" || value === "timed_out") return "expired";
+  if (value === "cancelled" || value === "canceled" || value === "cancel") return "cancelled";
+  if (value === "approved" || value === "approve" || value === "accepted") return "approved";
+  return "neutral";
+}
+
+export function mapMilestone(
+  milestone: T3Milestone,
+  at = milestone.occurredAt,
+  context: MapContext = {},
+): StudioEvent[] {
+  const environmentId = context.environmentId ?? "local";
   const events: StudioEvent[] = [];
-  const agentId = agentIdFor(milestone);
+  const agentId = agentIdFor(milestone, environmentId);
   const stationId =
     milestone.type === "thread.needs_input" || milestone.type === "workflow.needs_input"
       ? "review-desk"
@@ -61,15 +87,15 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
         : "code-bench";
 
   events.push({
-    id: `ms_${milestone.id}`,
+    id: scopedId(environmentId, `ms_${milestone.id}`),
     type: "thread.milestone",
     at,
     source: "t3-adapter",
     payload: {
       source: milestone.type,
-      threadId: milestone.threadId ?? null,
-      projectId: milestone.projectId ?? null,
-      workflowRunId: milestone.workflowRunId ?? null,
+      threadId: milestone.threadId ? scopedId(environmentId, milestone.threadId) : null,
+      projectId: milestone.projectId ? scopedId(environmentId, milestone.projectId) : null,
+      workflowRunId: milestone.workflowRunId ? scopedId(environmentId, milestone.workflowRunId) : null,
       title: titleFor(milestone),
       detail: detailFor(milestone),
     },
@@ -84,7 +110,7 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
       milestone.type === "thread.input_resolved" ||
       milestone.type === "workflow.input_resolved";
     events.push({
-      id: `st_${milestone.id}`,
+      id: scopedId(environmentId, `st_${milestone.id}`),
       type: "agent.state",
       at,
       source: "t3-adapter",
@@ -92,13 +118,13 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
         agentId,
         kind: "t3-thread",
         modelFamily: "openai",
-        name: milestone.threadId ? `T3 ${milestone.threadId}` : `Workflow ${milestone.workflowRunId}`,
+        name: "T3 thread",
         role: "T3 thread",
         stationId,
         status: waiting ? "waiting" : settled ? "idle" : "working",
         task: titleFor(milestone),
         speech: titleFor(milestone),
-        threadId: milestone.threadId ?? null,
+        threadId: milestone.threadId ? scopedId(environmentId, milestone.threadId) : null,
         computerStationId: null,
       },
     });
@@ -108,9 +134,9 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
     (milestone.type === "thread.needs_input" && milestone.kind === "approval") ||
     milestone.type === "workflow.needs_input";
   if (needsApproval) {
-    const approvalId = milestone.requestId ?? milestone.id;
+    const approvalId = correlationId(milestone, environmentId);
     events.push({
-      id: `ap_${milestone.id}`,
+      id: scopedId(environmentId, `ap_${milestone.id}`),
       type: "approval.requested",
       at,
       source: "t3-adapter",
@@ -120,7 +146,7 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
         stationId: "computer-rig",
         title: titleFor(milestone),
         detail: detailFor(milestone),
-        command: milestone.requestId ?? milestone.type,
+        command: "approval",
       },
     });
   }
@@ -129,17 +155,19 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
     (milestone.type === "thread.input_resolved" && milestone.kind === "approval") ||
     milestone.type === "workflow.input_resolved";
   if (resolvedApproval) {
-    const approvalId = milestone.requestId ?? milestone.id;
-    const denied = milestone.resolution === "denied" || milestone.resolution === "rejected";
+    const resolution = resolutionFor(milestone);
     events.push({
-      id: `ar_${milestone.id}`,
+      id: scopedId(environmentId, `ar_${milestone.id}`),
       type: "approval.resolved",
       at,
       source: "t3-adapter",
       payload: {
-        approvalId,
-        decision: denied ? "deny" : "approve",
+        approvalId: correlationId(milestone, environmentId),
+        decision: resolution === "approved" ? "approve" : "deny",
+        resolution,
         actor: "t3",
+        requestId: milestone.requestId ?? undefined,
+        stepId: milestone.runId ?? milestone.workflowRunId ?? undefined,
       },
     });
   }
@@ -147,7 +175,7 @@ export function mapMilestone(milestone: T3Milestone, at = milestone.occurredAt):
   return events;
 }
 
-export function mapOccurrence(occurrence: McpEventOccurrence): StudioEvent[] {
+export function mapOccurrence(occurrence: McpEventOccurrence, context: MapContext = {}): StudioEvent[] {
   const data = occurrence.data ?? ({} as T3Milestone);
   const milestone: T3Milestone = {
     ...data,
@@ -155,17 +183,17 @@ export function mapOccurrence(occurrence: McpEventOccurrence): StudioEvent[] {
     type: data.type ?? occurrence.name,
     occurredAt: data.occurredAt ?? occurrence.timestamp,
   };
-  return mapMilestone(milestone, occurrence.timestamp);
+  return mapMilestone(milestone, occurrence.timestamp, context);
 }
 
-export function mapUnknownMilestone(input: unknown): StudioEvent[] {
+export function mapUnknownMilestone(input: unknown, context: MapContext = {}): StudioEvent[] {
   if (!input || typeof input !== "object") return [];
   const record = input as Record<string, unknown>;
   if (typeof record.eventId === "string" && record.data && typeof record.data === "object") {
-    return mapOccurrence(record as unknown as McpEventOccurrence);
+    return mapOccurrence(record as unknown as McpEventOccurrence, context);
   }
   if (typeof record.type === "string" && typeof record.id === "string") {
-    return mapMilestone(record as unknown as T3Milestone);
+    return mapMilestone(record as unknown as T3Milestone, undefined, context);
   }
   return [];
 }

@@ -40,12 +40,11 @@ describe("approval and computer control transitions", () => {
       payload: { approvalId: "appr_1", decision: "approve", actor: "operator" },
     });
     expect(bus.store.approvals.get("appr_1")?.status).toBe("approved");
-    expect(() =>
-      bus.publish({
-        type: "approval.resolved",
-        payload: { approvalId: "appr_1", decision: "deny", actor: "operator" },
-      }),
-    ).toThrow(TransitionError);
+    bus.publish({
+      type: "approval.resolved",
+      payload: { approvalId: "appr_1", decision: "deny", actor: "operator" },
+    });
+    expect(bus.store.approvals.get("appr_1")?.status).toBe("approved");
   });
 
   it("walks pause, takeover, and handback", () => {

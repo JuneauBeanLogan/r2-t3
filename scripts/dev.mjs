@@ -1,11 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const children = [];
+const token = process.env.STUDIO_BUS_TOKEN?.trim() || randomBytes(18).toString("hex");
 
 function run(name, command, args, extraEnv = {}) {
   const child = spawn(command, args, {
     stdio: "inherit",
-    env: { ...process.env, ...extraEnv },
+    env: { ...process.env, STUDIO_BUS_TOKEN: token, ...extraEnv },
     shell: process.platform === "win32",
   });
   child.on("exit", (code, signal) => {

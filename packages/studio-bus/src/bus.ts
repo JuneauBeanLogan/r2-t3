@@ -1,3 +1,5 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { LabState, StudioEvent } from "@r2-t3/shared";
 import { LabStore, TransitionError } from "./store.ts";
 import { normalizeEvent } from "./normalize.ts";
@@ -7,6 +9,13 @@ export type BusListener = (event: StudioEvent, state: LabState) => void;
 export class StudioBus {
   readonly store = new LabStore();
   private listeners = new Set<BusListener>();
+  private seen = new Set<string>();
+  private logPath: string | null;
+
+  constructor(options: { logPath?: string | null } = {}) {
+    this.logPath = options.logPath === undefined ? null : options.logPath;
+    if (this.logPath) this.replay();
+  }
 
   subscribe(listener: BusListener): () => void {
     this.listeners.add(listener);
@@ -15,7 +24,12 @@ export class StudioBus {
 
   publish(input: unknown): StudioEvent {
     const event = normalizeEvent(input);
+    if (this.seen.has(event.id)) {
+      return event;
+    }
     this.store.apply(event);
+    this.seen.add(event.id);
+    this.append(event);
     const state = this.store.snapshot();
     for (const listener of this.listeners) listener(event, state);
     return event;
@@ -23,6 +37,23 @@ export class StudioBus {
 
   snapshot(): LabState {
     return this.store.snapshot();
+  }
+
+  private replay(): void {
+    if (!this.logPath || !existsSync(this.logPath)) return;
+    const lines = readFileSync(this.logPath, "utf8").split("\n").filter(Boolean);
+    for (const line of lines) {
+      const event = normalizeEvent(JSON.parse(line) as unknown);
+      if (this.seen.has(event.id)) continue;
+      this.store.apply(event);
+      this.seen.add(event.id);
+    }
+  }
+
+  private append(event: StudioEvent): void {
+    if (!this.logPath) return;
+    mkdirSync(dirname(this.logPath), { recursive: true });
+    appendFileSync(this.logPath, `${JSON.stringify(event)}\n`);
   }
 }
 
