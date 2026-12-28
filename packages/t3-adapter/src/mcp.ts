@@ -262,7 +262,11 @@ export class T3McpClient {
     }
     return {
       threads: [...rows.values()],
-      complete: !options.liveOnly && stable && rows.size === initialTotal,
+      // T3 counts index entries without a readable thread shell. A stable
+      // cursor can reach the end with fewer rows than total. Such a page
+      // sequence is healthy, but it cannot establish which rows were archived.
+      complete: !options.liveOnly && stable && rows.size <= initialTotal,
+      ...(rows.size < initialTotal && { sparse: true }),
     };
   }
 

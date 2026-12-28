@@ -159,6 +159,15 @@ describe("read-only reconciliation", () => {
     },
   );
 
+  it("stays live and preserves unlisted work when an indexed thread has no shell", async () => {
+    const { start, threads, onSnapshot, onEvents, onStatus } = setup();
+    threads.mockResolvedValueOnce({ threads: [thread], complete: true, sparse: true });
+    expect(await start().probe()).toBe(true);
+    expect(onEvents).toHaveBeenCalledOnce();
+    expect(onSnapshot).not.toHaveBeenCalled();
+    expect(onStatus).toHaveBeenCalledWith("live");
+  });
+
   it("keeps useful rows but retries a shifting full scan before reporting live", async () => {
     const { start, threads, onSnapshot, onEvents, onStatus } = setup();
     threads.mockResolvedValueOnce({ threads: [thread], complete: false });

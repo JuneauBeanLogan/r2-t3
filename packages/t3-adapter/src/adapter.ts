@@ -86,11 +86,12 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
   }
 
   async function reconcile(liveOnly: boolean): Promise<void> {
-    const { threads, complete } = await client.threadSnapshot({
+    const { threads, complete, sparse } = await client.threadSnapshot({
       liveOnly,
       includeTitles: Boolean(options.onThreadTitles),
     });
     if (signal.aborted) return;
+    const authoritative = complete && !sparse;
     // A queued turn can be cancelled before it starts, and background work
     // can finish after the turn settles. Neither requires a new milestone.
     if (liveOnly && checkOnExit.length) {
@@ -107,13 +108,13 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
         next.push(row.threadId);
       }
       // Missing titles in an incremental result clear previously displayed names.
-      if (options.onThreadTitles && (!complete || hasText(row.title))) {
+      if (options.onThreadTitles && (!authoritative || hasText(row.title))) {
         titles.set(event.payload.agentId, hasText(row.title) ? row.title : "");
       }
       return event;
     });
-    options.onThreadTitles?.(titles, complete);
-    if (complete && options.onSnapshot) options.onSnapshot(snapshot);
+    options.onThreadTitles?.(titles, authoritative);
+    if (authoritative && options.onSnapshot) options.onSnapshot(snapshot);
     else if (snapshot.length) options.onEvents(snapshot);
     if (!liveOnly && !complete) throw new Error("Incomplete T3 thread list");
     checkOnExit = next;

@@ -98,6 +98,16 @@ describe("stateless T3 MCP transport", () => {
     expect(snapshot.threads[0]).not.toHaveProperty("title");
   });
 
+  it("follows index cursors through an empty page and accepts a missing thread shell", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(rpc({ structuredContent: { total: 2, nextCursor: 1, threads: [] } }))
+      .mockResolvedValueOnce(rpc({ structuredContent: { total: 2, nextCursor: null, threads: [thread] } }, 2));
+    vi.stubGlobal("fetch", fetch);
+    const snapshot = await client().threadSnapshot();
+    expect(snapshot).toMatchObject({ complete: true, sparse: true, threads: [{ threadId: thread.threadId }] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("does not retire missing threads when a changing offset list repeats a row", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(rpc({ structuredContent: { total: 2, nextCursor: 1, threads: [thread] } }))
