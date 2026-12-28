@@ -12,6 +12,7 @@
   "scripts": {
     "studio": "pnpm --filter @r2-t3/lab exec vite --mode studio",
     "studio:flow": "pnpm --filter @r2-t3/lab exec vite --mode flow",
+    "studio:ai": "node apps/lab/studio-ai.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:t3": "node scripts/dev.mjs --t3",
     "dev:t3:flow": "node scripts/dev.mjs --t3 --flow",

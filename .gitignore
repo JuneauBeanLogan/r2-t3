@@ -12,6 +12,7 @@ coverage
 .netlify
 .r2-t3
 *.log
+*.gguf
 .pnpm-store
 /test-results/
 /playwright-report/

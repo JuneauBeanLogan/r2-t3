@@ -61,3 +61,19 @@ it("only enables Claude in the explicit local Flow modes and never serializes ke
   vi.stubEnv("R2_FLOW_MODEL", "unknown");
   expect(() => capabilities("flow")).toThrow("R2_FLOW_MODEL");
 });
+
+it("gives an explicit self-hosted studio no path to a bus or paid APIs", () => {
+  vi.stubEnv("R2_STUDIO_SOCKET", "/private/writer.sock");
+  vi.stubEnv("STUDIO_BUS_READ_TOKEN", "private-monitor");
+  vi.stubEnv("VITE_STUDIO_BUS", "true");
+  vi.stubEnv("ANTHROPIC_API_KEY", "private-writer");
+  vi.stubEnv("R2_FLOW_RENDER", "1");
+  vi.stubEnv("GEMINI_API_KEY", "private-video");
+  const studio = config({ mode: "studio-ai", command: "serve", isPreview: true });
+  expect(studio.define?.__R2_USE_BUS__).toBe("false");
+  expect(studio.preview?.proxy).toBeUndefined();
+  expect(studio.define?.__R2_FLOW__).toBe(JSON.stringify({ writer: "qwen", render: false }));
+  expect(JSON.stringify(studio)).not.toContain("private");
+  const ordinary = config({ mode: "studio", command: "build" });
+  expect(ordinary.define?.__R2_FLOW__).toBe(JSON.stringify({ writer: null, render: false }));
+});

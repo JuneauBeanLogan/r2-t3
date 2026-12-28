@@ -37,6 +37,10 @@ The projector is the first tool that takes a [typed brief](../apps/lab/src/flow/
 
 The [Claude writer](../apps/lab/server/claude.ts) pairs a versioned instruction with a single JSON brief and checks the structured reply. The user reviews the text. From there, copying opens a fixed external destination. Generating a video is a separate [Gemini operation](../apps/lab/server/omni.ts) with its own key and explicit approval. Neither step starts automatically when a draft is ready. Closing the panel aborts a pending request. Only bounded, validated results or short error categories cross back to the client.
 
+The [optional self-hosted launch](../apps/lab/studio-ai.mjs) starts a user-supplied model and serves a separate build from a private temporary directory. Each launch owns its build and socket. The [workspace writer](../apps/lab/server/workspace.ts) can only add direction to an existing scene. Keeping the original action and exact quotes in the prompt reduces the risk of a small model silently rewriting the brief. This mode accepts neither paid requests nor bus credentials.
+
+The director’s desk plays while the request is pending. For a workspace request, the server can send two newline-delimited JSON records. A complete camera note pins a card to the desk. Only the final prompt opens the editor. If the user specified a camera angle, the writer leaves it alone. A timeout, cancellation or malformed last frame preserves the input. No raw provider messages or private reasoning reach the browser.
+
 Keep new actions similarly narrow. Define their inputs and output first. Give the user a chance to inspect what leaves the app. Keep effects such as posting, purchasing or rendering behind their own visible controls. A tool on a shelf never implies authorization.
 
 ## Following T3

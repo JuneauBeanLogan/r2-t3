@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The Flow projector turns rough ideas into editable video prompts. Choose a free built-in guide or connect Claude. Hand off by clipboard, or explicitly approve a separately billed Gemini API render.
+- The Flow projector turns rough ideas into editable video prompts. Choose the built-in guide, a self-hosted Qwen writer or Claude. Hand off by clipboard, or explicitly approve a separately billed Gemini API render.
+- Added a miniature director’s desk. The camera card appears as the workspace model finishes framing the shot. An unsent idea from Talk can also open the projector.
 - Added recognized model labels and search, including Gemini, without storing provider instance names.
 - Added a personal equipment shelf, a short film starring the studio cat and replayable workshop keepsakes.
 - Fixed startup on T3 Code 0.1.18 with Workflows disabled. R2-T3 discovers pollable events and lists threads in the selected environment.

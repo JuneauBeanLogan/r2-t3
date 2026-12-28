@@ -24,6 +24,7 @@ The bus listens at `127.0.0.1:8787` by default. The dev launcher restricts both 
 - Export provider keys only in the launcher’s shell. Never use a `VITE_` prefix, paste keys into the app or check them into source control. Use workspace-scoped keys, spending limits and a trusted machine. The T3 adapter and Studio Bus have no role in these requests.
 - The built-in guide works without an API. Browser dictation can use a remote speech service. Drafting with Claude sends the idea, style and aspect ratio to Anthropic. A confirmed Gemini render sends the reviewed prompt and frame settings to Google. Provider terms, retention and billing apply. Requests have no automatic retries. Stopping a request cannot reverse a provider charge.
 - **Copy & open Flow** puts your edited prompt on the system clipboard. It opens a fixed URL in a separate tab. Pasting the prompt shares it with Google. The lab keeps draft text and rendered video in page memory and excludes them from shelf storage, the journal and URLs.
+- `pnpm studio:ai` runs a local Qwen model through a private Unix socket. Use a trusted executable and weights. The launcher passes neither provider keys nor T3 credentials to the child. It disables the model UI, disk caching and logs. The server holds model state in memory while running. Stop with Ctrl+C. In a private Cloud preview, an exact HTTPS preview host may use this writer. The platform must authenticate viewers before forwarding to the app. Never expose this service publicly.
 
 ## Local data
 

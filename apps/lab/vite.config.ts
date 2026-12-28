@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import { directorPlugin } from "./server/director.ts";
+import { workspacePlugin } from "./server/workspace.ts";
 
 const busPort = Number(process.env.STUDIO_BUS_PORT ?? 8787);
 const busHost = process.env.STUDIO_BUS_HOST?.trim() === "::1" ? "[::1]" : "127.0.0.1";
@@ -55,17 +56,19 @@ function localServer(port: number, credentials: ReturnType<typeof busCredentials
 
 export default defineConfig(({ command, mode, isPreview }) => {
   // A workshop demo stays local even in a shell set up for a private T3 monitor.
-  const studio = mode === "studio" || mode === "flow";
+  const socket = mode === "studio-ai" && process.env.R2_STUDIO_SOCKET;
+  const studio = mode === "studio" || mode === "flow" || mode === "studio-ai";
   const director = directorPlugin(labPort,
     command === "serve" && !isPreview && (mode === "flow" || mode === "t3-flow"));
   const credentials = studio ? undefined : busCredentials();
   const useBus = !studio && ((command === "serve" && !!credentials) || process.env.VITE_STUDIO_BUS === "true");
   return {
-    plugins: [react(), director.plugin],
+    plugins: [react(), director.plugin, socket && isPreview
+      ? workspacePlugin(labPort, socket, process.env.CODEX_PREVIEW_HOST) : undefined],
     envPrefix: studio || mode === "t3-flow" ? [] : undefined,
     define: {
       __R2_USE_BUS__: JSON.stringify(useBus),
-      __R2_FLOW__: JSON.stringify(director.capabilities),
+      __R2_FLOW__: JSON.stringify(socket ? { writer: "qwen", render: false } : director.capabilities),
     },
     resolve: {
       alias: { "@r2-t3/shared": fileURLToPath(new URL("./src/shared.ts", import.meta.url)) },
