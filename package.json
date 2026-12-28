@@ -1,0 +1,19 @@
+{
+  "name": "r2-t3",
+  "version": "0.1.0",
+  "private": true,
+  "description": "R2-T3: standalone multi-agent Studio Bus, Living Lab, and thumb-first computer controls on top of T3 Code",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" build",
+    "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" typecheck",
+    "test": "pnpm -r --filter \"./packages/*\" test",
+    "start": "pnpm --filter @r2-t3/studio-bus start"
+  }
+}

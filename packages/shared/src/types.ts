@@ -1,0 +1,284 @@
+/** Shared R2-T3 types. The Living Lab web app and the future Expo client both import these. */
+
+export const AGENT_KINDS = [
+  "grok-bot",
+  "dot",
+  "muse",
+  "duet",
+  "skydive",
+  "t3-thread",
+  "slack-bridge",
+] as const;
+
+export type AgentKind = (typeof AGENT_KINDS)[number];
+
+export const MODEL_FAMILIES = [
+  "xai",
+  "anthropic",
+  "openai",
+  "google",
+  "studio",
+  "squad",
+] as const;
+
+export type ModelFamily = (typeof MODEL_FAMILIES)[number];
+
+export const STATION_IDS = [
+  "code-bench",
+  "review-desk",
+  "build-bay",
+  "computer-rig",
+  "slack-radio",
+] as const;
+
+export type StationId = (typeof STATION_IDS)[number];
+
+export const STUDIO_EVENT_TYPES = [
+  "agent.state",
+  "agent.message",
+  "thread.milestone",
+  "approval.requested",
+  "approval.resolved",
+  "computer.frame",
+  "computer.control",
+] as const;
+
+export type StudioEventType = (typeof STUDIO_EVENT_TYPES)[number];
+
+export type AgentStatus =
+  | "idle"
+  | "working"
+  | "talking"
+  | "waiting"
+  | "paused"
+  | "taken-over"
+  | "blocked";
+
+export type ComputerMode = "idle" | "running" | "paused" | "taken-over";
+
+export type ApprovalStatus = "pending" | "approved" | "denied";
+
+export type ApprovalDecision = "approve" | "deny";
+
+export type ComputerControlAction = "pause" | "takeover" | "handback" | "resume";
+
+export type FrameKind = "terminal" | "browser";
+
+export type MilestoneSource =
+  | "thread.run_settled"
+  | "thread.needs_input"
+  | "thread.input_resolved"
+  | "thread.guest_request"
+  | "thread.guest_request_resolved"
+  | "pr.watch_wake"
+  | "workflow.run_started"
+  | "workflow.needs_input"
+  | "workflow.input_resolved"
+  | "workflow.run_paused"
+  | "workflow.run_resumed"
+  | "workflow.run_ended";
+
+export interface Station {
+  id: StationId;
+  name: string;
+  short: string;
+  blurb: string;
+  x: number;
+  y: number;
+}
+
+export interface Agent {
+  id: string;
+  kind: AgentKind;
+  modelFamily: ModelFamily;
+  name: string;
+  role: string;
+  stationId: StationId;
+  status: AgentStatus;
+  task: string;
+  speech: string | null;
+  threadId: string | null;
+  computerStationId: StationId | null;
+  updatedAt: string;
+}
+
+export interface AgentMessage {
+  id: string;
+  agentId: string;
+  from: string;
+  text: string;
+  at: string;
+}
+
+export interface ThreadMilestone {
+  id: string;
+  source: MilestoneSource | string;
+  threadId: string | null;
+  projectId: string | null;
+  workflowRunId: string | null;
+  title: string;
+  detail: string;
+  at: string;
+}
+
+export interface Approval {
+  id: string;
+  agentId: string;
+  stationId: StationId;
+  title: string;
+  detail: string;
+  command: string;
+  status: ApprovalStatus;
+  requestedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ComputerFrame {
+  stationId: StationId;
+  kind: FrameKind;
+  title: string;
+  lines: string[];
+  capturedAt: string;
+}
+
+export interface ComputerRig {
+  stationId: StationId;
+  occupantId: string | null;
+  mode: ComputerMode;
+  frame: ComputerFrame | null;
+  lastNudge: string | null;
+  updatedAt: string;
+}
+
+export type StudioEventSource = AgentKind | "studio-bus" | "t3-adapter" | "simulator";
+
+export type StudioEvent<T extends StudioEventType = StudioEventType> = {
+  [K in T]: {
+    id: string;
+    type: K;
+    at: string;
+    source: StudioEventSource;
+    payload: StudioEventPayload[K];
+  };
+}[T];
+
+export interface StudioEventPayload {
+  "agent.state": {
+    agentId: string;
+    kind: AgentKind;
+    modelFamily?: ModelFamily;
+    name?: string;
+    role?: string;
+    stationId: StationId;
+    status: AgentStatus;
+    task?: string;
+    speech?: string | null;
+    threadId?: string | null;
+    computerStationId?: StationId | null;
+  };
+  "agent.message": {
+    agentId: string;
+    from: string;
+    text: string;
+  };
+  "thread.milestone": {
+    source: string;
+    threadId: string | null;
+    projectId: string | null;
+    workflowRunId: string | null;
+    title: string;
+    detail: string;
+  };
+  "approval.requested": {
+    approvalId: string;
+    agentId: string;
+    stationId: StationId;
+    title: string;
+    detail: string;
+    command: string;
+  };
+  "approval.resolved": {
+    approvalId: string;
+    decision: ApprovalDecision;
+    actor: string;
+  };
+  "computer.frame": {
+    stationId: StationId;
+    kind: FrameKind;
+    title: string;
+    lines: string[];
+  };
+  "computer.control": {
+    stationId: StationId;
+    action: ComputerControlAction;
+    actor: string;
+    agentId?: string;
+  };
+}
+
+export interface LabState {
+  mode: "simulator" | "t3-live" | "t3-degraded";
+  stations: Station[];
+  agents: Agent[];
+  messages: AgentMessage[];
+  milestones: ThreadMilestone[];
+  approvals: Approval[];
+  computers: ComputerRig[];
+  updatedAt: string;
+}
+
+export interface NudgeRequest {
+  text: string;
+  channel?: "text" | "voice";
+}
+
+export interface ApprovalRequest {
+  decision: ApprovalDecision;
+}
+
+export interface ComputerControlRequest {
+  action: ComputerControlAction;
+}
+
+export const STATIONS: Station[] = [
+  {
+    id: "code-bench",
+    name: "Code Bench",
+    short: "CODE",
+    blurb: "Threads cut worktrees and write the next patch.",
+    x: 18,
+    y: 28,
+  },
+  {
+    id: "review-desk",
+    name: "Review Desk",
+    short: "REVIEW",
+    blurb: "Diffs, comments, and a second pair of eyes.",
+    x: 50,
+    y: 22,
+  },
+  {
+    id: "build-bay",
+    name: "Build Bay",
+    short: "BUILD",
+    blurb: "Typecheck, tests, and the production bundle.",
+    x: 82,
+    y: 30,
+  },
+  {
+    id: "computer-rig",
+    name: "Computer Control Rig",
+    short: "RIG",
+    blurb: "Live screen peek, pause, take over, hand back.",
+    x: 32,
+    y: 72,
+  },
+  {
+    id: "slack-radio",
+    name: "Slack Radio",
+    short: "RADIO",
+    blurb: "Squad traffic in and out of the studio.",
+    x: 70,
+    y: 74,
+  },
+];
