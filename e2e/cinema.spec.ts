@@ -55,15 +55,16 @@ test("one rough idea sends the projectionist to the moved projector, then screen
   }
   const surface = button(page, "Play film");
   const moment = () => video.evaluate((v: HTMLVideoElement) => v.currentTime);
+  const settled = () => video.evaluate((v: HTMLVideoElement) => v.seeking ? -1 : v.currentTime);
   const paused = await moment();
   await surface.press("ArrowRight");
-  await expect.poll(moment).toBeGreaterThan(paused + .02);
+  await expect.poll(settled).toBeGreaterThan(paused + .02);
   const box = (await surface.boundingBox())!;
   await page.mouse.move(box.x + 14, box.y + 24);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 14, box.y + 24, { steps: 4 });
+  await page.mouse.move(box.x + box.width / 2 + 14, box.y + 24, { steps: 10 });
   await page.mouse.up();
-  await expect.poll(moment).toBeGreaterThan(paused + 2.8);
+  await expect.poll(settled).toBeGreaterThan(paused + 2.8);
   await expect(picture(page)).toHaveAttribute("data-playback", "paused");
   const download = page.waitForEvent("download");
   await save.tap();

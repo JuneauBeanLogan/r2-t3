@@ -30,6 +30,6 @@ export function Proof({ brief, frame }: { brief: FlowBrief; frame?: number }) {
     return () => { active = false; window.clearTimeout(timer); };
   }, [key]);
   if (negative?.key !== key) return <Sketch look={style} idea={idea} />;
-  return <image className="film-proof" href={negative.image} width="72" height="46"
+  return <image className="film-proof" data-look={style} href={negative.image} width="72" height="46"
     preserveAspectRatio={aspect === "9:16" ? "xMidYMid meet" : "xMidYMid slice"} />;
 }

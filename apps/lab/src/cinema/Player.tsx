@@ -117,6 +117,7 @@ interface Props {
 
 export function Player({ film, src, reduced, edit }: Props) {
   const video = useRef<HTMLVideoElement>(null);
+  const queuedFrame = useRef<number | null>(null);
   const light = useRef<HTMLCanvasElement>(null);
   const requested = useRef(false);
   const lastLight = useRef(-Infinity);
@@ -160,7 +161,14 @@ export function Player({ film, src, reduced, edit }: Props) {
   }
 
   function seek(target: number) {
-    if (video.current) video.current.currentTime = target;
+    // Keep the thumb responsive, but give the decoder just one seek at
+    // a time. WebKit can otherwise land on an earlier frame after release.
+    const element = video.current;
+    if (element?.seeking) queuedFrame.current = target;
+    else if (element) {
+      queuedFrame.current = null;
+      element.currentTime = target;
+    }
     setTime(target);
     if (ended) setState("paused");
   }
@@ -177,6 +185,7 @@ export function Player({ film, src, reduced, edit }: Props) {
     if (ended) {
       // WebKit can get stuck seeking an ended MP4 back to zero. Reset
       // the decoder on this same in-memory URL, within the tap gesture.
+      queuedFrame.current = null;
       video.current?.load();
       setTime(0);
     }
@@ -223,6 +232,7 @@ export function Player({ film, src, reduced, edit }: Props) {
   }, [live, drawn, playing, failed]);
 
   function decodeFailed() {
+    queuedFrame.current = null;
     // Some WebKit builds intermittently fail the first range read from
     // a Blob. Retry only the local decoder, never the provider request.
     if (attempt < 2 && !time && !video.current?.readyState) {
@@ -250,7 +260,11 @@ export function Player({ film, src, reduced, edit }: Props) {
               aria-label={film.kind === "gemini" ? "Gemini video" : "Illustrated film"}
               onPlaying={() => setState("playing")}
               onPause={e => setState(atEnd(e.currentTarget) ? "ended" : "paused")}
+              onSeeked={() => {
+                if (queuedFrame.current !== null) seek(queuedFrame.current);
+              }}
               onTimeUpdate={e => {
+                if (queuedFrame.current !== null) return;
                 illuminate(e.currentTarget);
                 setTime(e.currentTarget.currentTime);
                 if (atEnd(e.currentTarget)) setState("ended");

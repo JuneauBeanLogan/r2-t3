@@ -105,22 +105,27 @@ test("scrubbing the film previews a look, commits on release and cancels off the
   await page.getByRole("button", { name: "Try an idea" }).tap();
   const film = page.getByRole("group", { name: "Visual style" });
   const style = (name: string) => film.getByRole("button", { name, exact: true });
-  const sketch = page.locator(".wall-sketch .flow-sketch");
+  // Wait for the actual illustrated frame, which replaces the quick sketch.
+  const sketch = page.locator(".wall-sketch .film-proof");
   const miniature = style("Miniature");
 
   await page.mouse.move(...await point(style("From my idea")));
   await page.mouse.down();
   await page.mouse.move(...await point(miniature));
   await expect(sketch).toHaveAttribute("data-look", "miniature");
+  const print = await sketch.getAttribute("href");
+  expect(print?.startsWith("data:image/jpeg;base64,")).toBe(true);
   await page.mouse.up();
   await expect(miniature).toHaveAttribute("aria-pressed", "true");
 
   await page.mouse.down();
   await page.mouse.move(...await point(style("Paper cutout")));
   await expect(sketch).toHaveAttribute("data-look", "paper");
+  expect((await sketch.getAttribute("href")) !== print).toBe(true);
   await page.mouse.move(...await point(page.getByRole("heading", { name: "Office projector" })));
   await page.mouse.up();
   await expect(sketch).toHaveAttribute("data-look", "miniature");
+  expect((await sketch.getAttribute("href")) === print).toBe(true);
   await expect(miniature).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Shape my prompt" }).tap();
   await expect(page.getByRole("textbox", { name: "Your Flow prompt" })).toHaveValue(/painted wood/);
