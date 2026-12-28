@@ -6,7 +6,18 @@ export interface Draft {
   brief: FlowBrief;
   writer: Writer | null;
   reviewing: boolean;
-  result?: { text: string; source: FlowBrief; writer: Writer | null; clip?: Blob; renderUnconfirmed?: boolean };
+  result?: Treatment;
+}
+
+export interface Treatment {
+  text: string;
+  source: FlowBrief;
+  writer: Writer | null;
+  camera?: string;
+  originalCamera?: string;
+  recovered?: boolean;
+  clip?: Blob;
+  renderUnconfirmed?: boolean;
 }
 
 export const blank: Draft = {

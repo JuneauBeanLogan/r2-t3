@@ -34,7 +34,9 @@ function outsideQuotes(text: string) {
 }
 
 export function specifiesCamera(text: string) {
-  const cues = outsideQuotes(text);
+  const cues = outsideQuotes(text).replace(/[-‐‑–—\s]+/g, " ");
+  // Placement is a framing decision even when the word “camera” is absent.
+  if (/\b(?:(?:left|right|lower|upper|bottom|top) (?:third|corner)|(?:on|at|to|in) (?:the )?(?:left|right|cent(?:er|re)|middle)|(?:off|above|below|of) cent(?:er|re)|cent(?:ered|red)|dead cent(?:er|re))\b/i.test(cues)) return true;
   return /\b(?:camera|frame|framing|lens|angle|static|locked|tripod|drone|aerial|pov|zoom\w*|close[ -]?up|macro|wide shot|pan(?:s|ning)?|tilt\w*|track\w*|dolly|push in|overhead|still|fixed)\b/i.test(cues);
 }
 
@@ -101,13 +103,29 @@ function direction(scene: string, tall: boolean): Direction | undefined {
 
 interface Take {
   camera: string;
-  ending: string;
+  ending?: string;
   scene?: string;
+}
+
+/** Recover only a complete direction that made it into the bounded prompt.
+ * This runs after an explicit choice and never asks the model a second time. */
+export function finishWithCamera(brief: FlowBrief, camera: string) {
+  if (!camera.trim() || specifiesCamera(brief.idea)) return;
+  const text = localDraft(brief, { camera });
+  if (text.includes(camera)) return { text, source: brief, writer: null, camera, recovered: true };
+}
+
+export function guide(brief: FlowBrief) {
+  return { ...compose(brief), source: brief, writer: null };
+}
+
+export function localDraft(brief: FlowBrief, take?: Take): string {
+  return compose(brief, take).text;
 }
 
 /** Always use the original idea to determine camera, timing and exclusions,
  * even if the writer also provides a polished opening. */
-export function localDraft({ idea, aspect, style }: FlowBrief, take?: Take): string {
+function compose({ idea, aspect, style }: FlowBrief, take?: Take): { text: string; camera?: string } {
   const raw = idea.trim().slice(0, PROMPT_LIMIT).replace(/[\uD800-\uDBFF]$/, "");
   const cleaned = sceneText(raw);
   const cues = outsideQuotes(cleaned);
@@ -117,8 +135,8 @@ export function localDraft({ idea, aspect, style }: FlowBrief, take?: Take): str
   // Keep unfamiliar speech intact. A local rule book cannot translate it.
   if (/^(?:un|une|una|uno|el|la|las|los|le|les|der|die|das|ein|eine)\s/i.test(cues) ||
       (!notes && !/^(?:a|an)\s|\b(?:the|of|and|with|under|over|through|from|into|on|my|you|says?|in a|rocket|sunset|robots?|agents?)\b/i.test(cues))) {
-    if (!take) return raw;
-    return append(raw + (/[.!?…。！？][”"’']?$/.test(raw) ? "" : "\n"), [!camera && take.camera, take.ending]);
+    if (!take) return { text: raw };
+    return { text: append(raw + (/[.!?…。！？][”"’']?$/.test(raw) ? "" : "\n"), [!camera && take.camera, take.ending]) };
   }
 
   const text = /\b(?:can|could|would) you /i.test(raw) && cleaned !== raw
@@ -136,16 +154,18 @@ export function localDraft({ idea, aspect, style }: FlowBrief, take?: Take): str
   const timing = duration ? "" : /\b(?:cut|cuts|montage)\b/i.test(cues) ? "Six seconds" : "One continuous six-second shot";
   const format = timing + (ratio ? "" : timing ? " in " + aspect : "Frame for " + aspect);
   const framing = tall ? "Compose in depth, with the action just above center." : "Keep the action off center with room to move.";
+  const shot = !camera && (take?.camera ?? (!exclusion && notes ? notes.framing : framing));
   const extras = [
     format && format + ".",
     exclusion && style !== "auto" ? STYLES[style] + " style." : LOOK[style],
-    !camera && (take?.camera ?? (!exclusion && notes ? notes.framing : framing)),
+    shot,
     take?.ending ?? (!exclusion && (notes?.action ?? "Hold for a beat as the last movement settles and the smallest details come into focus.")),
     !take && !sound && !exclusion && notes?.sound,
   ];
   const start = take?.scene || opening + text;
   const first = start + (/[.!?…][”"’']?$/.test(start) ? "" : ".");
-  return append(first.length <= PROMPT_LIMIT ? first : text, extras);
+  const prompt = append(first.length <= PROMPT_LIMIT ? first : text, extras);
+  return { text: prompt, camera: shot && prompt.includes(shot) && !text.includes(shot) ? shot : undefined };
 }
 
 function append(base: string, extras: Array<string | false | undefined>) {

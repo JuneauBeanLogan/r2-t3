@@ -32,6 +32,17 @@ it("shows the first actual camera note before the completed draft, even across s
   }));
 });
 
+it("leaves explicit framing alone with a workspace writer that still proposes a camera line", async () => {
+  const camera = vi.fn();
+  const idea = "A cat on the right third.  Keep both spaces.";
+  const note = "Hold the cat on the left third.";
+  events({ camera: note }, { prompt: idea + " " + note + " The cat yawns." });
+  expect(await direct({ ...brief, idea }, "qwen", signal, camera)).toBe(idea + " The cat yawns.");
+  expect(camera).not.toHaveBeenCalled();
+  events({ camera: note }, { prompt: note + " The cat yawns." });
+  expect(await direct({ ...brief, idea: note }, "qwen", signal, camera)).toBe(note + " The cat yawns.");
+});
+
 it("keeps browser credentials out of the loopback Claude connection", async () => {
   const request = vi.fn().mockResolvedValue(Response.json({ prompt: "A paper boat." }));
   vi.stubGlobal("fetch", request);

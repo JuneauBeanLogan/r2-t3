@@ -31,6 +31,7 @@ export function useDirector(visible: boolean) {
 
   function update(next: Draft) {
     setError("");
+    setNote("");
     setDraft(next);
   }
 
@@ -61,10 +62,13 @@ export function useDirector(visible: boolean) {
         const clip = await render(result.text.trim(), result.source.aspect, controller.signal);
         if (!controller.signal.aborted) update({ ...draft, result: { ...result, clip, renderUnconfirmed: false } });
       } else {
-        const text = await direct(brief, operation, controller.signal, (camera) => {
-          if (request.current === controller) setNote(camera);
+        let camera: string | undefined;
+        const text = await direct(brief, operation, controller.signal, (direction) => {
+          if (request.current !== controller) return;
+          camera = direction;
+          setNote(direction);
         });
-        if (!controller.signal.aborted) update({ ...draft, reviewing: true, result: { text, source: brief, writer: operation } });
+        if (!controller.signal.aborted) update({ ...draft, reviewing: true, result: { text, source: brief, writer: operation, camera } });
       }
     } catch (error) {
       if (!controller.signal.aborted) setError(describeError(error) + (operation === "render" ? " Check Google billing before retrying." : ""));

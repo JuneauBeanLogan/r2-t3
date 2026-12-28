@@ -1,5 +1,7 @@
 import { FLOW_URL, PROMPT_LIMIT, type Aspect, type FlowBrief, type Writer } from "./brief.ts";
 import { lines } from "./lines.ts";
+import { specifiesCamera } from "./local.ts";
+import { cameraStart } from "./placement.ts";
 
 const messages = {
   denied: "Check the provider key and access on this computer.",
@@ -35,19 +37,29 @@ export function describeError(error: unknown) {
 export async function direct(brief: FlowBrief, writer: Writer, signal: AbortSignal, camera: (text: string) => void): Promise<string> {
   const response = await send("prompt", brief, signal, writer);
   let result: unknown;
+  let extra: string | undefined;
   if (response.headers.get("content-type")?.split(";")[0] === "application/x-ndjson" && response.body) {
     for await (const line of lines(response.body, 32 * 1024)) {
       signal.throwIfAborted();
       const item: unknown = JSON.parse(line);
       if (!item || typeof item !== "object") throw new Error("provider");
       if ("error" in item && typeof item.error === "string") throw new Error(item.error);
-      if ("camera" in item && typeof item.camera === "string") camera(item.camera);
-      else result = item;
+      if ("camera" in item && typeof item.camera === "string") {
+        // An older workspace writer may propose a second shot even when
+        // the author already placed the subject. Keep the author's choice.
+        if (specifiesCamera(brief.idea)) extra = item.camera;
+        else camera(item.camera);
+      } else result = item;
     }
   } else result = await response.json();
   if (!result || typeof result !== "object" || !("prompt" in result) || typeof result.prompt !== "string" ||
       !result.prompt.trim() || result.prompt.length > PROMPT_LIMIT) throw new Error("provider");
-  return result.prompt.trim();
+  const prompt = result.prompt.trim();
+  if (!extra || brief.idea.includes(extra)) return prompt;
+  const start = cameraStart(prompt, extra);
+  if (start < 0) return prompt;
+  const tail = prompt.slice(start + extra.length).trimStart();
+  return (prompt.slice(0, start) + tail).trim() || prompt;
 }
 
 export async function render(prompt: string, aspect: Aspect, signal: AbortSignal) {

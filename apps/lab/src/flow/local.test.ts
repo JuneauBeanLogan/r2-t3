@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROMPT_LIMIT, type Aspect, type Style } from "./brief.ts";
-import { localDraft, specifiesCamera } from "./local.ts";
+import { finishWithCamera, localDraft, specifiesCamera } from "./local.ts";
 
 function draft(idea: string, style: Style = "auto", aspect: Aspect = "9:16") {
   return localDraft({ idea, style, aspect });
@@ -9,6 +9,18 @@ function draft(idea: string, style: Style = "auto", aspect: Aspect = "9:16") {
 const sailing = "um, like, a little orange cat sailing under the northern lights";
 
 describe("on-device Flow guide", () => {
+  it("can use a completed camera note after interruption without replacing an explicit direction", () => {
+    const brief = { idea: sailing, aspect: "16:9", style: "cinematic" } as const;
+    const note = "A close-up of the boat from water level.";
+    const result = finishWithCamera(brief, note);
+    expect(result).toMatchObject({ source: brief, camera: note, writer: null });
+    expect(result?.text).toContain(note);
+    expect(result?.text).toContain("ear flicks");
+    expect(finishWithCamera({ ...brief, idea: sailing + " with a static camera" }, note)).toBeUndefined();
+    expect(finishWithCamera(brief, " ")).toBeUndefined();
+    expect(finishWithCamera(brief, "a".repeat(PROMPT_LIMIT))).toBeUndefined();
+  });
+
   it("turns a spoken idea into one framed action with a visible ending", () => {
     const prompt = draft(sailing);
     expect(prompt).toMatch(/^Open on a little orange cat sailing under the northern lights\./);
@@ -43,6 +55,19 @@ describe("on-device Flow guide", () => {
     expect(draft("I want a pencil to draw a cat.")).toMatch(/^I want a pencil to draw a cat\./);
     expect(draft('I wanna see a fox saying "ok so like, what?"')).toMatch(/^Open on a fox saying "ok so like, what\?"/);
   });
+
+  it.each(["on the right third", "off-centre", "centered", "in the centre", "at the top left corner"])(
+    "keeps a subject %s in the guide, full draft and recovery", placement => {
+      const idea = "A cat " + placement + ".";
+      const brief = { idea, style: "auto", aspect: "16:9" } as const;
+      const camera = "Keep the cat on the left third.";
+      expect(specifiesCamera(idea)).toBe(true);
+      expect(specifiesCamera("A cat says “Meet me " + placement + ".”")).toBe(false);
+      expect(localDraft(brief)).not.toContain("eyes just off center");
+      expect(localDraft(brief, { camera })).not.toContain(camera);
+      expect(finishWithCamera(brief, camera)).toBeUndefined();
+    },
+  );
 
   it("honors camera, audio, duration and exclusions in the idea", () => {
     const idea = "8s locked camera on a boat at night. Only distant bells. No subtitles.";
