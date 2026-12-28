@@ -88,7 +88,9 @@ test("custom prompts can queue, replay without resending, and share a scene with
   await page.goto("/");
   await page.getByRole("combobox").selectOption("write");
   await expect(page.getByRole("textbox")).toBeFocused();
-  await expect(page.getByText(/Other tasks take flight/)).toBeVisible();
+  const hint = page.getByRole("status").filter({ hasText: "Grow a tiny garden" });
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText("Flow");
   await send(page, "Dot, make a birthday card");
   const watch = page.getByRole("button", { name: "Watch in The Office" });
   await expect(watch).toHaveCount(1);
