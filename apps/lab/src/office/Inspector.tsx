@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { placeName, type Bot, type Zone } from "../bots.ts";
+import { DOT_SKINS, DOT_SKIN_IDS, setDotSkin, useDotSkin } from "../dotSkins.ts";
 import { useMedia } from "../useMedia.ts";
 import type { Place } from "./stage.ts";
 
@@ -159,6 +160,13 @@ export function Inspector({
         <div className="now" aria-live="polite">
           <p className="now-task">{headline(bot)}</p>
           {away ? null : <p className="now-place">{where}</p>}
+          {bot.brief.length > 0 && bot.mood !== "idle" && !away ? (
+            <div className="now-brief">
+              {bot.brief.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <form className="nudge" onSubmit={submit}>
@@ -192,7 +200,35 @@ export function Inspector({
             {problem}
           </p>
         ) : null}
+        {bot.id === "dot" ? <SkinPicker /> : null}
       </div>
     </dialog>
+  );
+}
+
+/** Each swatch is Dot wearing that skin. Picking one changes Dot everywhere straight away. */
+function SkinPicker() {
+  const current = useDotSkin();
+  return (
+    <div className="skins">
+      <p>
+        <span id="skins-label">Skin</span>
+        <span>{DOT_SKINS[current].name}</span>
+      </p>
+      <div className="skin-row" role="group" aria-labelledby="skins-label">
+        {DOT_SKIN_IDS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === current}
+            aria-label={DOT_SKINS[id].name}
+            title={DOT_SKINS[id].name}
+            onClick={() => setDotSkin(id)}
+          >
+            <BotFigure bot="dot" skin={id} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

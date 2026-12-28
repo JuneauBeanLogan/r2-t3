@@ -144,7 +144,113 @@
   animation-delay: 0.28s;
 }
 
+/* Bots that were called over stand on the top edge of the message field. */
+.summons {
+  flex: none;
+  display: grid;
+  grid-template: 0fr / minmax(0, 1fr);
+  transition: grid-template-rows 220ms var(--ease);
+}
+
+.summons[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.summons-fold {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.performers {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 74px;
+  max-width: calc(720px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 0 calc(var(--gutter) + 24px);
+}
+
+.performer {
+  flex: 0 1 auto;
+  min-width: 48px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.performer .figure {
+  flex: none;
+  width: 48px;
+  height: 60px;
+}
+
+.performers[data-crowded="true"] {
+  gap: 6px;
+  padding: 0 calc(var(--gutter) + 12px);
+}
+
+.performers[data-crowded="true"] .performer {
+  min-width: 38px;
+}
+
+.performers[data-crowded="true"] .figure {
+  width: 38px;
+  height: 47.5px;
+}
+
+@media (max-width: 359px) {
+  .performers[data-crowded="true"] {
+    padding-inline: var(--gutter);
+  }
+
+  .performers[data-crowded="true"] .cue {
+    padding-inline: 6px;
+    margin-bottom: 6px;
+  }
+}
+
+.performer[data-phase="here"] .eyes-open {
+  animation: blink 4.8s infinite;
+}
+
+.performer[data-phase="here"] {
+  --pace: 230ms;
+  --strides: 3;
+  animation: run-in 700ms cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+
+.performer[data-phase="away"] {
+  --pace: 170ms;
+  animation: run-off 1400ms linear forwards;
+}
+
+.performer[data-phase="away"] .figure {
+  animation: lean 1400ms ease-out forwards;
+  transform-origin: 50% 100%;
+}
+
+.cue {
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 5px 12px 6px;
+  border: 1px solid var(--line);
+  border-radius: 15px 15px 15px 4px;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.performer[data-phase="here"] .cue {
+  animation: arrive 200ms 560ms var(--ease) backwards;
+}
+
+.cue strong {
+  font-weight: 600;
+}
+
 .composer {
+  flex: none;
   width: 100%;
   max-width: calc(720px + 2 * var(--gutter));
   margin: 0 auto;
@@ -171,7 +277,7 @@
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  max-height: 168px;
+  max-height: min(168px, calc(var(--app-height) * 0.23));
   padding: 10px 6px 10px 15px;
   border: 0;
   outline: 0;
@@ -287,6 +393,39 @@
   }
 }
 
+@keyframes run-in {
+  from {
+    transform: translateX(min(-60vw, -320px));
+  }
+}
+
+/* Say it, lean back, go. */
+@keyframes run-off {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translateX(-10px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+  }
+  100% {
+    transform: translateX(110vw);
+  }
+}
+
+@keyframes lean {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: rotate(-5deg);
+  }
+  55%,
+  100% {
+    transform: rotate(9deg);
+  }
+}
+
 @keyframes arrive {
   from {
     opacity: 0;
@@ -308,5 +447,11 @@
 @keyframes level {
   to {
     transform: scaleY(1);
+  }
+}
+
+@media (max-width: 660px) {
+  .talk[data-board="true"] .opener {
+    display: none;
   }
 }

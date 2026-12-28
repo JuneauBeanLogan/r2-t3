@@ -72,7 +72,7 @@ export function useSpeech(onHeard: (text: string) => void): Speech {
     recognition.interimResults = true;
     recognition.onresult = (event) => {
       if (active.current !== recognition) return;
-      heard.current(Array.from(event.results, (result) => result[0]?.transcript ?? "").join("").trim());
+      heard.current(Array.from(event.results, (result) => result[0]?.transcript ?? "").join(" ").trim());
     };
     recognition.onerror = (event) => {
       if (active.current !== recognition) return;

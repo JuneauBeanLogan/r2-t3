@@ -1,6 +1,7 @@
 import type { ApprovalDecision, LabState } from "@r2-t3/shared";
-import { BOT_IDS, PROFILES, describe, type Bot, type BotId } from "../bots.ts";
+import { BOT_IDS, PROFILES, SPOKEN, describe, mentions, type Bot, type BotId } from "../bots.ts";
 import type { BotApproval, Link } from "../useLab.ts";
+import { sections } from "./summons.ts";
 
 /**
  * R2-T3's side of the conversation. The Studio Bus has no chat endpoint, so questions are answered
@@ -18,6 +19,10 @@ export interface Turn {
   steps: Step[];
   /** The bot this turn was about, so "it" works in the next message. */
   topic: BotId | null;
+  /** A bot that was called over without being told anything yet. The next message is for it. */
+  waiting?: BotId;
+  /** Nothing here made sense of the message. */
+  lost?: boolean;
 }
 
 export interface Context {
@@ -31,16 +36,11 @@ export interface Context {
   topic: BotId | null;
 }
 
-const NAME = String.raw`(?:dot|claude|duet|grok(?:[\s-]?bot)?|muse|every(?:one|body)|all four|all of them|the (?:bots|team|others)|them all)`;
+const ONE = BOT_IDS.map((id) => SPOKEN[id]).join("|");
+const NAME = String.raw`(?:${ONE}|every(?:one|body)|all four|all of them|the (?:bots|team|others)|them all)`;
 const NAMES = String.raw`@?${NAME}(?:\s*(?:,\s*and|,|and|&)\s*@?${NAME})*`;
 const PRONOUN = String.raw`(?:it|them|they|this bot|that bot)`;
 
-const MATCHERS: Record<BotId, RegExp> = {
-  dot: /\bdot\b/i,
-  claude: /\b(claude|duet)\b/i,
-  grokbot: /\bgrok([\s-]?bot)?\b/i,
-  muse: /\bmuse\b/i,
-};
 const EVERYONE = /\b(every(one|body)|all four|all of them|them all|the (bots|team|others))\b/i;
 
 const LEAD_IN = /^(?:(?:hey|hi|ok|okay|so|now|please|just|r2(?:-?t3)?|(?:can|could|would|will) you(?: please)?|i(?:'d| would) like you to|i (?:want|need) you to|let'?s)[\s,]+)+/i;
@@ -56,10 +56,10 @@ const FIT: Array<[BotId, RegExp]> = [
 
 function named(text: string): BotId[] {
   if (EVERYONE.test(text)) return [...BOT_IDS];
-  return BOT_IDS.filter((id) => MATCHERS[id].test(text));
+  return mentions(text);
 }
 
-function list(ids: BotId[]): string {
+export function list(ids: BotId[]): string {
   const names = ids.map((id) => PROFILES[id].name);
   if (names.length === BOT_IDS.length) return "all four";
   if (names.length < 2) return names[0] ?? "";
@@ -110,7 +110,7 @@ function togglePause(ids: BotId[], paused: boolean, context: Context): Turn {
   return say(`${sentence(list(due))} ${due.length === 1 ? "is" : "are"} back at work.`, topic, steps);
 }
 
-function sentence(text: string): string {
+export function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -161,13 +161,38 @@ const NEXT_INSTRUCTION = new RegExp(
 );
 
 export function converse(input: string, context: Context): Turn {
-  const turns = input.split(NEXT_INSTRUCTION).map((part) => converseOne(part, context));
+  const turns = input
+    .split(NEXT_INSTRUCTION)
+    .flatMap(sections)
+    .map(({ bots, text }) => (bots.length > 0 ? answerCall(bots, text, context) : converseOne(text, context)));
   if (turns.length === 1) return turns[0]!;
   return {
     text: turns.map((turn) => turn.text).join(" "),
     steps: turns.flatMap((turn) => turn.steps),
     topic: turns.at(-1)!.topic,
+    waiting: turns.at(-1)!.waiting,
+    lost: turns.every((turn) => turn.lost),
   };
+}
+
+const CONTROL = /^(pause|stop|halt|freeze|hold|resume|unpause|unfreeze|restart|continue|wake)\b/i;
+const TELL_ME = /^(tell|show|give) (me|us)\b/i;
+
+/** "Hey Muse, …" with or without the comma, since a transcript has none. */
+function answerCall(ids: BotId[], said: string, context: Context): Turn {
+  const text = said.replace(LEAD_IN, "").trim();
+  const only = ids.length === 1 ? ids[0]! : null;
+  if (!text) {
+    const turn = say(`${sentence(list(ids))} ${only ? "is" : "are"} here. What do you need?`, only);
+    return only ? { ...turn, waiting: only } : turn;
+  }
+  if (CONTROL.test(text) && text.split(/\s+/).length <= 2) return togglePause(ids, /^(pause|stop|halt|freeze|hold)\b/i.test(text), context);
+  const asking = QUESTION.test(text) || TELL_ME.test(text);
+  if (!only) {
+    return asking ? say(ids.map((id) => report(context.bots.find((bot) => bot.id === id)!)).join("\n")) : handOff(ids, text, context);
+  }
+  const order = !asking && !VERB.test(text) && named(text).length === 0 && text.split(/\s+/).length > 2;
+  return order ? handOff(ids, text, context) : converseOne(text, { ...context, about: only });
 }
 
 function converseOne(input: string, context: Context): Turn {
@@ -250,7 +275,7 @@ function converseOne(input: string, context: Context): Turn {
     return say(blockers(context));
   }
 
-  if (/^(who('s| is| are)|what('s| is)) (dot|claude|duet|grok([\s-]?bot)?|muse)\??$/i.test(text)) {
+  if (new RegExp(String.raw`^(?:who(?:'s| is| are)|what(?:'s| is)) (?:${ONE})\??$`, "i").test(text)) {
     const one = bot(mentions[0]!);
     return say(`${one.name} is one of the four in the office. ${roleLine(one.id)}\n${describe(one)}`, one.id);
   }
@@ -290,9 +315,10 @@ function converseOne(input: string, context: Context): Turn {
     return handOff([fit], text, context, reason);
   }
 
-  return say(
-    "I can’t help with that one. I know what the four bots are doing, and I can hand them work, pause them, or start them again.",
-  );
+  return {
+    ...say("I can’t help with that one. I know what the four bots are doing, and I can hand them work, pause them, or start them again."),
+    lost: true,
+  };
 }
 
 function roleLine(id: BotId): string {

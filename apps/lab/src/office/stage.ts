@@ -31,7 +31,8 @@ export interface Place extends Point {
   reach: number;
 }
 
-const FIGURE_HEIGHT = 60;
+/** From the feet to the top of the head, so each bubble sits just above its bot. Clawd is wide and low. */
+const FIGURE_HEIGHT: Record<BotId, number> = { dot: 59, claude: 41, grokbot: 60, muse: 60 };
 const ERRAND_SECONDS = 5;
 
 export class Stage {
@@ -223,7 +224,7 @@ export class Stage {
       const gap = 4;
       const center = actor.x * scale;
       const preferred = Math.min(Math.max(gap, center - size.width / 2), roomWidth - size.width - gap);
-      const rest = (actor.y - FIGURE_HEIGHT * plan.figure) * scale - 5 - size.height;
+      const rest = (actor.y - FIGURE_HEIGHT[actor.id] * plan.figure) * scale - 5 - size.height;
       // Ease back towards the bot, but always test the actual painted position.
       const lift = this.reduced ? 0 : actor.bubbleLift * 0.82;
       let top = Math.max(gap, Math.round(rest - lift));

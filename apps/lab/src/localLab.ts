@@ -89,7 +89,8 @@ const CAST: Member[] = [
 const HUDDLE_FIRST_MS = 26_000;
 const HUDDLE_EVERY_MS = 70_000;
 const HUDDLE_LENGTH_MS = 10_000;
-const NUDGE_LENGTH_MS = 40_000;
+/** Long enough to walk over to The Office and see the order being worked on. */
+const NUDGE_LENGTH_MS = 120_000;
 const REPLY_DELAY_MS = 2_200;
 
 type StateListener = (state: LabState) => void;

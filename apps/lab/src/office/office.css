@@ -80,32 +80,13 @@
   height: var(--figure-height);
 }
 
-.walker .figure * {
-  transform-box: view-box;
-}
-
 .walker[data-mood="paused"] .figure,
 .walker[data-mood="away"] .figure {
   filter: saturate(0.35);
 }
 
 .walker .eyes-open {
-  transform-origin: 24px 26px;
   animation: blink 5.2s infinite var(--offbeat);
-}
-
-.walker[data-walking="true"] .body {
-  transform-origin: 24px 56px;
-  animation: stride 420ms infinite ease-in-out;
-}
-
-.walker[data-walking="true"] .leg {
-  transform-origin: 24px 42px;
-  animation: step 420ms infinite ease-in-out;
-}
-
-.walker[data-walking="true"] .leg-r {
-  animation-delay: -210ms;
 }
 
 .walker[data-facing="left"] .figure {
@@ -285,6 +266,61 @@
   font-size: 15px;
 }
 
+.now-brief {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* Dot's wardrobe */
+.skins {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.skins > p {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.skins > p span:last-child {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.skin-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.skin-row button {
+  display: grid;
+  place-items: center;
+  height: 58px;
+  padding: 0;
+  background: var(--paper);
+  transition: transform 120ms;
+}
+
+.skin-row button:active {
+  transform: scale(0.94);
+}
+
+.skin-row button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.skin-row .figure {
+  width: 34px;
+}
+
 .nudge {
   display: flex;
   gap: 8px;
@@ -379,41 +415,6 @@
   .roster button:not([aria-expanded="true"]):hover {
     border-color: transparent;
     background: var(--board);
-  }
-}
-
-@keyframes blink {
-  0%,
-  94%,
-  100% {
-    transform: scaleY(1);
-  }
-  97% {
-    transform: scaleY(0.1);
-  }
-}
-
-@keyframes stride {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-2.5deg);
-  }
-  25%,
-  75% {
-    transform: translateY(-2.5px);
-  }
-  50% {
-    transform: translateY(0) rotate(2.5deg);
-  }
-}
-
-@keyframes step {
-  0%,
-  100% {
-    transform: rotate(9deg);
-  }
-  50% {
-    transform: rotate(-9deg) translateY(-2px);
   }
 }
 

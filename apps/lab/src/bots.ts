@@ -24,14 +24,32 @@ export const PROFILES: Record<BotId, Profile> = {
   muse: { name: "Muse", role: "Design, color, and words", agentId: "muse", kind: "muse" },
 };
 
+/** What people call each bot, typed or as the microphone hears it. Regex source, for use with a trailing word break. */
+export const SPOKEN: Record<BotId, string> = {
+  dot: "dot",
+  claude: "claude?|clawd|duet",
+  // The half-typed "grokb" counts too, so nobody flickers while a name is being finished.
+  grokbot: String.raw`grok(?:[\s-]?b(?:ot?)?)?|egg[\s-]?bot`,
+  muse: "muse",
+};
+
+const MENTION = BOT_IDS.map((id) => [id, new RegExp(String.raw`\b(?:${SPOKEN[id]})\b`, "i")] as const);
+
+/** The bots a piece of text names, in office order. */
+export function mentions(text: string): BotId[] {
+  return MENTION.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
+}
+
 export interface Bot {
   id: BotId;
   name: string;
   role: string;
   mood: Mood;
   zone: Zone;
-  /** What the bus says this bot is doing, in full. */
+  /** What the bus says this bot is doing. */
   task: string;
+  /** Anything the order said beyond its first line, such as the goal it serves. */
+  brief: string[];
   /** The same thing, short enough for a bubble. */
   label: string;
   speech: string | null;
@@ -73,9 +91,8 @@ const STATION_ZONE: Record<StationId, Zone> = {
 };
 
 /** The task wins over the station, so "Sketching the API" goes to the whiteboard. */
-function zoneFor(id: BotId, agent: Agent): Zone {
+function zoneFor(id: BotId, agent: Agent, task: string): Zone {
   if (agent.status === "idle") return "desk";
-  const task = agent.task;
   if (/\b(huddl\w*|stand-?up|war.?room|meeting|kick-?off)\b/i.test(task)) return "table";
   if (/\b(whiteboard|sketch\w*|storyboard\w*|diagram\w*|brainstorm\w*|mapping|plotting)\b/i.test(task)) return "board";
   if (/\b(coffee|tea|espresso|recharg\w*|servers?|deploy\w*)\b/i.test(task)) return "nook";
@@ -118,31 +135,34 @@ function moodFor(agent: Agent): Mood {
   }
 }
 
-function labelFor(mood: Mood, agent: Agent): string {
+function labelFor(mood: Mood, agent: Agent, task: string): string {
   if (agent.status === "taken-over") return "In your hands";
   if (mood === "idle") return "Standing by";
   if (mood === "waiting") return "Needs your OK";
   if (mood === "blocked") return "Blocked";
   if (mood === "paused") return "Paused";
-  return shorten(agent.task) || "Working";
+  return shorten(task) || "Working";
 }
 
 export function readBot(state: LabState, id: BotId): Bot {
   const { name, role } = PROFILES[id];
   const agent = findAgent(state, id);
   if (!agent) {
-    return { id, name, role, mood: "away", zone: "desk", task: "", label: "Not checked in", speech: null };
+    return { id, name, role, mood: "away", zone: "desk", task: "", brief: [], label: "Not checked in", speech: null };
   }
   const mood = moodFor(agent);
+  const [task = "", ...brief] = agent.task.split("\n").flatMap((line) => line.trim() || []);
   return {
     id,
     name,
     role,
     mood,
-    zone: zoneFor(id, agent),
-    task: agent.task.trim(),
-    label: labelFor(mood, agent),
-    speech: agent.speech,
+    zone: zoneFor(id, agent, task),
+    task,
+    brief,
+    label: labelFor(mood, agent, task),
+    // The bus repeats an order back as speech. That is not the bot talking.
+    speech: agent.speech === agent.task ? task : agent.speech,
   };
 }
 

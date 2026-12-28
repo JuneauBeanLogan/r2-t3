@@ -35,14 +35,15 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/* Dot's colors follow the skin it has on. See dotSkins.ts. */
 [data-bot="dot"] {
-  --bot: #3a57de;
-  --bot-deep: #2740b4;
-  --bot-tint: #e3e7f7;
+  --bot: var(--dot);
+  --bot-deep: var(--dot-deep);
+  --bot-tint: var(--dot-tint);
 }
 [data-bot="claude"] {
-  --bot: #c9663f;
-  --bot-deep: #9c4726;
+  --bot: #d97757;
+  --bot-deep: #c25e3e;
   --bot-tint: #f3e3da;
 }
 [data-bot="grokbot"] {
@@ -384,6 +385,96 @@ main {
 
 .figure[data-asleep="true"] .eyes-shut {
   display: inline;
+}
+
+.figure * {
+  transform-box: view-box;
+}
+
+.figure .eyes-open {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* --pace is one full stride, --strides how many of them. */
+[data-walking="true"] .body {
+  transform-origin: 24px 56px;
+  animation: stride var(--pace, 420ms) var(--strides, infinite) ease-in-out;
+}
+
+[data-walking="true"] .leg {
+  transform-origin: 24px 42px;
+  animation: step var(--pace, 420ms) var(--strides, infinite) ease-in-out;
+}
+
+[data-walking="true"] .leg-r {
+  animation-delay: calc(var(--pace, 420ms) / -2);
+}
+
+/* Clawd is made of pixels, so it moves in whole ones. */
+[data-walking="true"] .figure[data-bot="claude"] .body {
+  animation-name: pixel-bob;
+  animation-timing-function: steps(1);
+}
+
+[data-walking="true"] .figure[data-bot="claude"] .leg {
+  animation-name: pixel-step;
+  animation-timing-function: steps(1);
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes stride {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2.5deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-2.5px);
+  }
+  50% {
+    transform: translateY(0) rotate(2.5deg);
+  }
+}
+
+@keyframes step {
+  0%,
+  100% {
+    transform: rotate(9deg);
+  }
+  50% {
+    transform: rotate(-9deg) translateY(-2px);
+  }
+}
+
+@keyframes pixel-bob {
+  0%,
+  50% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes pixel-step {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

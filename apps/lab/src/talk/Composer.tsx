@@ -1,56 +1,46 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
-import { useSpeech } from "./useSpeech.ts";
+import type { Draft } from "./useDraft.ts";
 
 export function Composer({
+  canSend,
   active,
+  draft,
   about,
   onClearAbout,
   onSend,
 }: {
+  canSend: boolean;
   active: boolean;
+  draft: Draft;
   about: BotId | null;
   onClearAbout: () => void;
-  onSend: (text: string, channel: "text" | "voice") => void;
+  onSend: () => void;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
-  const spoken = useRef(false);
-  const beforeSpeech = useRef("");
-  const speech = useSpeech((heard) => {
-    spoken.current = true;
-    setText([beforeSpeech.current, heard].filter(Boolean).join(" "));
-  });
+  const { text, field, speech } = draft;
 
   useLayoutEffect(() => {
     const element = field.current!;
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-  }, [text, active]);
-
-  useEffect(() => {
-    if (!active) speech.stop();
-  }, [active, speech.stop]);
+  }, [field, text, active]);
 
   useEffect(() => {
     if (active && about) field.current?.focus();
-  }, [active, about]);
+  }, [field, active, about]);
 
   // Hand the words back for a last look before they are sent.
   const wasListening = useRef(false);
   useEffect(() => {
     if (wasListening.current && !speech.listening) field.current?.focus();
     wasListening.current = speech.listening;
-  }, [speech.listening]);
+  }, [field, speech.listening]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!text.trim()) return;
-    speech.stop();
-    onSend(text, spoken.current ? "voice" : "text");
-    spoken.current = false;
-    setText("");
+    if (!canSend || !text.trim()) return;
+    onSend();
     field.current?.focus();
   };
 
@@ -80,10 +70,7 @@ export function Composer({
           ref={field}
           rows={1}
           value={text}
-          onChange={(event) => {
-            spoken.current = false;
-            setText(event.target.value);
-          }}
+          onChange={(event) => draft.type(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           aria-label={about ? `Message R2-T3 about ${PROFILES[about].name}` : "Message R2-T3"}
@@ -93,12 +80,9 @@ export function Composer({
           type="button"
           className="icon-button mic"
           aria-pressed={speech.listening}
-          aria-label="Speak to Liora"
-          title={speech.listening ? "Stop listening" : "Speak to Liora"}
-          onClick={() => {
-            beforeSpeech.current = text.trim();
-            speech.toggle();
-          }}
+          aria-label="Speak to R2-T3"
+          title={speech.listening ? "Stop listening" : "Speak to R2-T3"}
+          onClick={draft.toggleMic}
         >
           {speech.listening ? (
             <span className="levels" aria-hidden="true">
@@ -114,14 +98,14 @@ export function Composer({
             </svg>
           )}
         </button>
-        <button type="submit" className="icon-button send" aria-label="Send" disabled={!text.trim()}>
+        <button type="submit" className="icon-button send" aria-label="Send" disabled={!canSend || !text.trim()}>
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M10 16V4.500M5 9l5-5 5 5" />
           </svg>
         </button>
       </div>
       <p className="voice-note" role="status">
-        {speech.problem ?? (speech.listening ? "Liora is listening. Tap again when you’re done." : "")}
+        {speech.problem ?? (speech.listening ? "R2-T3 is listening. Tap again when you’re done." : "")}
       </p>
     </form>
   );
