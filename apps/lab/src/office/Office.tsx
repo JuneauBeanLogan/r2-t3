@@ -14,6 +14,9 @@ import { Carry } from "./Props.tsx";
 import { Lighting, lightSources } from "./Lodge.tsx";
 import { lead, line } from "./projects.ts";
 import { KeepsakeViewer } from "./KeepsakeViewer.tsx";
+import { equipmentPosition, Toolbox, ToolShelf } from "./Toolbox.tsx";
+import { slotFor } from "./stack.ts";
+import type { PersonalStack } from "./useStack.ts";
 import type { Show } from "./useProject.ts";
 import "./office.css";
 import "./lodge.css";
@@ -32,8 +35,9 @@ interface Position {
   figureHeight: number;
 }
 
-export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, onWrite }: {
+export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalkAbout, onWrite }: {
   lab: Lab;
+  stack: PersonalStack;
   show?: Show;
   active: boolean;
   open: BotId | null;
@@ -50,6 +54,7 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
       <Floor
         bots={lab.bots}
         show={show}
+        stack={stack}
         frozen={!active || show?.frozen || lab.link === "reconnecting"}
         selected={open}
         onOpen={onPick}
@@ -70,14 +75,16 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
         <Roster bots={lab.bots} open={open} onPick={onPick} />
         {show && <RunControls show={show} onWrite={onWrite} onPick={onPick} />}
       </div>
+      {active && stack.slot !== null && <Toolbox stack={stack} show={show} />}
     </div>
   );
 }
 
 // The live scene receives observations only. Its inspection panel has no
 // route to the simulator's controls, project scripts or conversation.
-export function ThreadOffice({ lab, active, follow, onRelease, onThreads, sample }: {
+export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads, sample }: {
   lab: Pick<Lab, "state" | "link">;
+  stack: PersonalStack;
   active: boolean;
   follow: string | null;
   onRelease: () => void;
@@ -100,7 +107,7 @@ export function ThreadOffice({ lab, active, follow, onRelease, onThreads, sample
   const total = lab.state.agents.filter((agent) => agent.kind === "t3-thread").length;
   return (
     <div className="office" data-monitor>
-      <Floor bots={bots} selected={selected?.bot.id ?? null} onOpen={pick} monitor
+      <Floor bots={bots} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} monitor
         following={watching?.bot.id} frozen={stale || !active} />
       <div className="studio-dock">
         {bots.length > 0 && <Roster bots={bots} open={selected?.bot.id ?? null} onPick={pick} cast={cast} />}
@@ -121,6 +128,7 @@ export function ThreadOffice({ lab, active, follow, onRelease, onThreads, sample
         )}
       </div>
       {active && selected && <ThreadDetail key={selected.agent.id} actor={selected} stale={stale} sample={sample} onClose={() => setOpen(null)} />}
+      {active && stack.slot !== null && <Toolbox stack={stack} />}
     </div>
   );
 }
@@ -174,21 +182,24 @@ function Roster({ bots, open, onPick, cast }: {
 
 // Local huddles are one short conversation. No dialogue is synthesized
 // for a T3 thread, including the read-only sample.
-function useHuddle(bots: Bot[], enabled: boolean, still: boolean) {
-  const group = enabled ? bots.filter((bot) => bot.task === "Huddling" && bot.mood === "working") : [];
+function useDialogue(bots: Bot[], enabled: boolean, still: boolean) {
+  const working = enabled ? bots.filter((bot) => bot.mood === "working") : [];
+  const group = working.filter((bot) => bot.task === "Huddling");
   const [turn, setTurn] = useState(0);
   const meeting = group.length > 1;
   useEffect(() => {
-    if (!meeting) setTurn(0);
-    if (!meeting || still) return;
-    const timer = window.setInterval(() => setTurn((n) => n + 1), 2500);
+    setTurn(0);
+    if (!enabled || still) return;
+    const timer = window.setInterval(() => setTurn((n) => n + 1), meeting ? 2500 : 4800);
     return () => window.clearInterval(timer);
-  }, [meeting, still]);
-  return meeting ? group[turn % group.length] : undefined;
+  }, [meeting, still, enabled]);
+  const speakers = meeting ? group : working;
+  return { speaker: speakers.length ? speakers[turn % speakers.length] : undefined, meeting };
 }
 
-function Floor({ bots, selected, onOpen, inspect, show, monitor, following, frozen }: {
+function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, following, frozen }: {
   bots: Bot[];
+  stack: PersonalStack;
   selected: BotId | null;
   onOpen: (id: BotId) => void;
   inspect?: (position: Position) => ReactNode;
@@ -206,9 +217,15 @@ function Floor({ bots, selected, onOpen, inspect, show, monitor, following, froz
   const [viewing, setViewing] = useState(false);
   const run = show?.run;
   const shelf = show?.shelf;
-  const paused = frozen || run?.paused || viewing;
+  const paused = frozen || run?.paused || viewing || stack.slot !== null;
   const ambient = !monitor && !run;
-  const speaker = useHuddle(bots, !!show && ambient, reduced || paused);
+  const { speaker, meeting } = useDialogue(bots, !!show && ambient, reduced || paused);
+  const plan = view?.plan ?? WIDE;
+  const scale = view?.scale ?? 0;
+  const slot = slotFor(stack.pins, run);
+  const lit = run && (run.step === 3 || run.step === 4) ? slot : -1;
+  const equipment = useMemo(() => equipmentPosition(slot, plan, scale), [slot, plan, scale]);
+  const operator = run?.project === "film" && run.step === 3 ? equipment?.operator : undefined;
   useLayoutEffect(() => {
     if (run || frozen) setViewing(false);
   }, [run, frozen]);
@@ -237,21 +254,22 @@ function Floor({ bots, selected, onOpen, inspect, show, monitor, following, froz
   }, []);
 
   useLayoutEffect(() => stage.setReduced(reduced), [stage, reduced]);
-  const errands = ambient && !speaker;
+  const errands = ambient && !meeting;
   useLayoutEffect(() => stage.setAmbient(errands), [stage, errands]);
-  useLayoutEffect(() => stage.setBots(bots), [stage, bots]);
+  useLayoutEffect(() => stage.setBots(bots, operator), [stage, bots, operator]);
   useLayoutEffect(() => stage.hold(selected), [stage, selected]);
-  const owner = run ? lead(run) : speaker?.id;
+  const owner = run ? lead(run) : meeting ? speaker?.id : undefined;
+  const featured = owner ?? speaker?.id;
   const bubbleText = (bot: Bot) => {
     if (owner !== bot.id) return bot.label;
     if (run) return line(run, bot);
     return !reduced && speaker?.speech || "Team huddle";
   };
-  const labels = bots.map((bot) => bot.id + bubbleText(bot)).join("|") + owner;
+  const labels = bots.map((bot) => bot.id + bubbleText(bot)).join("|") + featured;
   useLayoutEffect(() => {
     if (view) stage.layout(view.plan, view.scale);
     stage.measure();
-  }, [stage, view, labels, frozen]);
+  }, [stage, view, labels, frozen, stack.pins]);
 
   useEffect(() => {
     if (reduced || paused) return;
@@ -265,15 +283,14 @@ function Floor({ bots, selected, onOpen, inspect, show, monitor, following, froz
     return () => { current = false; };
   }, [stage]);
 
-  const plan = view?.plan ?? WIDE;
-  const scale = view?.scale ?? 0;
   const room = { width: plan.width * scale, height: plan.height * scale };
   return (
     <div className="floor" ref={host}>
       <div className="room" data-plan={plan.id} data-sun={daylight} data-paused={paused || undefined}
         data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
-        <Room plan={plan} daylight={daylight} run={run ?? null} shelf={shelf} />
+        <Room plan={plan} daylight={daylight} run={run ?? null} shelf={shelf} projector={equipment?.lens} equipped={stack.pins.some(Boolean)} />
         <Lighting id={lightId} />
+        <ToolShelf stack={stack} plan={plan} scale={scale} lit={lit} />
         {show && !run && !!shelf?.length && (
           <button type="button" className="view-shelf" aria-haspopup="dialog" aria-label="View keepsakes"
             onClick={() => setViewing(true)} style={{
@@ -326,7 +343,8 @@ function Floor({ bots, selected, onOpen, inspect, show, monitor, following, froz
         <div className="bubbles" aria-hidden="true">
           {bots.map((bot) => (
             <span key={bot.id} className="bubble" data-bot={bot.id} data-mood={bot.mood} data-following={following === bot.id || undefined}
-              data-featured={owner ? owner === bot.id : undefined} ref={(element) => stage.attach(bot.id, "bubble", element)}>
+              data-featured={featured ? featured === bot.id : undefined} data-aside={!!speaker && !meeting || undefined}
+              ref={(element) => stage.attach(bot.id, "bubble", element)}>
               {bubbleText(bot)}
             </span>
           ))}

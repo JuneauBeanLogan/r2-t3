@@ -1,4 +1,11 @@
 .film-screen { animation: silver-screen .58s ease-out both; }
+.lights-down { animation: dim-studio .72s ease-out both; }
+.kernels { animation: popcorn-jump 2.7s infinite; }
+@keyframes dim-studio { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popcorn-jump {
+  0%, 24%, 100% { transform: none; }
+  11% { transform: translateY(-12px) rotate(60deg); }
+}
 .screening .film-beam { animation: projection-light 1s ease-in-out infinite alternate; }
 .screening .sail-crossing { animation: night-sail 7.2s .52s ease-in-out both; }
 .screening .sail-rock { transform-origin: 75px 60px; animation: sail-rock 1.8s infinite ease-in-out alternate; }

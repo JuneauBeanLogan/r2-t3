@@ -140,6 +140,8 @@
 }
 .bubble[data-featured="false"] { visibility: hidden; }
 .bubble[data-featured="true"] { background: #d3ffea; border-color: #9eeac7; }
+.bubble[data-aside][data-featured="true"] { background: #fff9e9; border-color: #ffddaa; animation: mention .32s ease-out; }
+@keyframes mention { from { opacity: .2; } }
 .bubble[data-mood="waiting"],.bubble[data-mood="blocked"] { background: #4c2535; color: white; border-color: #ffc77c; }
 .room[data-paused] > :not(dialog),
 .room[data-paused] > :not(dialog) *,

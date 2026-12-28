@@ -70,7 +70,7 @@ export const WIDE: Plan = {
   spots: {
     table: { claude: { x: 546, y: 416 }, grokbot: { x: 690, y: 416 }, dot: { x: 410, y: 496 }, muse: { x: 826, y: 496 } },
     board: { dot: { x: 126, y: 234 }, claude: { x: 224, y: 224 }, muse: { x: 314, y: 249 }, grokbot: { x: 426, y: 257 } },
-    nook: { muse: { x: 868, y: 260 }, claude: { x: 954, y: 268 }, dot: { x: 1040, y: 260 }, grokbot: { x: 1136, y: 266 } },
+    nook: { muse: { x: 850, y: 298 }, claude: { x: 948, y: 294 }, dot: { x: 1040, y: 296 }, grokbot: { x: 1130, y: 300 } },
   },
 };
 
@@ -110,6 +110,7 @@ export function portraitPlan(height: number): Plan {
   const y = Math.round(h * .45 + 18);
   const front = h - 26;
   const table = { x: 195, y: Math.round(h * .704), width: 157, depth: 59 * f };
+  const counterFront = wall + 31 + 57 * (f + .12);
   return {
     ...TALL, height: h, wall, furniture: .88 * f + .075, figure: f + .12, speed: h / 5.25,
     desks: { muse: { x: 76, y }, grokbot: { x: 314, y }, claude: { x: 76, y: front }, dot: { x: 314, y: front } },
@@ -121,7 +122,7 @@ export function portraitPlan(height: number): Plan {
     table,
     spots: {
       board: { dot: { x: 70, y: wall + 40 }, muse: { x: 116, y: wall + 53 }, claude: { x: 166, y: wall + 43 }, grokbot: { x: 214, y: wall + 52 } },
-      nook: { muse: { x: 187, y: wall + 56 }, claude: { x: 235, y: wall + 49 }, dot: { x: 281, y: wall + 47 }, grokbot: { x: 337, y: wall + 58 } },
+      nook: { muse: { x: 177, y: counterFront }, claude: { x: 231, y: counterFront }, dot: { x: 284, y: counterFront }, grokbot: { x: 341, y: counterFront } },
       table: {
         claude: { x: 151, y: table.y - table.depth - 9 },
         grokbot: { x: 239, y: table.y - table.depth - 9 },

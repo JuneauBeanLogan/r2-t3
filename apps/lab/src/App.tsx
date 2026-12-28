@@ -4,6 +4,7 @@ import { Activity, Threads } from "./office/Live.tsx";
 import { Office, ThreadOffice } from "./office/Office.tsx";
 import { sampleMonitor } from "./office/sample.ts";
 import { useProject } from "./office/useProject.ts";
+import { useStack } from "./office/useStack.ts";
 import { Talk } from "./talk/Talk.tsx";
 import { useConversation } from "./talk/useConversation.ts";
 import { useLab, type Lab } from "./useLab.ts";
@@ -66,13 +67,14 @@ function useFollow(select: (tab: Tab) => void) {
 
 function Monitor({ lab }: { lab: Lab }) {
   const nav = useTabs(MONITOR, "activity");
+  const stack = useStack(nav.tab === "office", false);
   const { follow, watch, clear } = useFollow(nav.select);
   // Keep both monitor panels mounted so search, expanded rows and
   // scroll position survive a trip to the office.
   return (
     <Shell lab={lab} {...nav}>
       {{
-        office: <ThreadOffice lab={lab} active={nav.tab === "office"} follow={follow} onRelease={clear} onThreads={() => nav.select("threads")} />,
+        office: <ThreadOffice lab={lab} stack={stack} active={nav.tab === "office"} follow={follow} onRelease={clear} onThreads={() => nav.select("threads")} />,
         activity: <Activity lab={lab} onFollow={watch} />,
         threads: <Threads lab={lab} onFollow={watch} />,
       }}
@@ -86,7 +88,8 @@ function Simulator({ lab }: { lab: Lab }) {
   const { follow, watch, clear } = useFollow(nav.select);
   const [inspect, setInspect] = useState<BotId | null>(null);
   const [writing, setWriting] = useState(false);
-  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect && !follow);
+  const stack = useStack(nav.tab === "office", !!sample);
+  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect && !follow && stack.slot === null);
   const conversation = useConversation(studio, show?.start);
   const heard = conversation.entries.filter((entry) => entry.from !== "you").length;
   const [read, setRead] = useState(0);
@@ -107,6 +110,7 @@ function Simulator({ lab }: { lab: Lab }) {
             <div className="studio-space" hidden={!!follow} inert={!!follow}>
               <Office
                 lab={studio}
+                stack={stack}
                 show={show}
                 active={!follow && nav.tab === "office"}
                 open={inspect}
@@ -124,7 +128,7 @@ function Simulator({ lab }: { lab: Lab }) {
               />
             </div>
             {sample && follow && (
-              <ThreadOffice lab={sample} active={nav.tab === "office"} follow={follow}
+              <ThreadOffice lab={sample} stack={stack} active={nav.tab === "office"} follow={follow}
                 onRelease={clear} onThreads={() => nav.select("threads")} sample />
             )}
           </>

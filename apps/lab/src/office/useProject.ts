@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Lab } from "../useLab.ts";
 import {
   advance, available, begin, castProject, STEP_MS, without,
@@ -40,7 +40,9 @@ export function useProject(lab: Lab, watching: boolean) {
     return { run: ready, waitingFor: null };
   }, [first, lab.bots]);
   const cast = useMemo(() => run ? castProject(lab.bots, run) : lab.bots, [lab.bots, run]);
-  const clocks = useRef(new WeakMap<Assignment[], number>());
+  const [clocks] = useState(() => new WeakMap<Assignment[], number>());
+  const [elapsed, setElapsed] = useState(0);
+  const duration = !first ? 0 : first.project === "film" && first.step === 4 ? 8200 : STEP_MS[first.step];
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", update);
@@ -48,22 +50,23 @@ export function useProject(lab: Lab, watching: boolean) {
   }, []);
 
   useLayoutEffect(() => {
+    const offset = first ? clocks.get(first.orders) ?? 0 : 0;
+    setElapsed(offset);
     if (!watching || !visible || !first || first.paused || waitingFor) return;
-    const elapsed = clocks.current.get(first.orders) ?? 0;
     const started = performance.now();
     let finished = false;
     const timer = window.setTimeout(() => {
       finished = true;
-      clocks.current.delete(first.orders);
+      clocks.delete(first.orders);
       const next = advance(first);
       if (!next) setShelf((items) => [...items.filter((item) => item !== first.project), first.project]);
       setQueue((all) => all[0] !== first ? all : next ? [next, ...all.slice(1)] : all.slice(1));
-    }, (first.project === "film" && first.step === 4 ? 8200 : STEP_MS[first.step]) - elapsed);
+    }, duration - offset);
     return () => {
-      if (!finished) clocks.current.set(first.orders, elapsed + performance.now() - started);
+      if (!finished) clocks.set(first.orders, offset + performance.now() - started);
       window.clearTimeout(timer);
     };
-  }, [watching, visible, first, waitingFor]);
+  }, [watching, visible, first, waitingFor, clocks, duration]);
 
   useEffect(() => {
     if (lab.link !== "local" || !shelf.length) return;
@@ -76,8 +79,9 @@ export function useProject(lab: Lab, watching: boolean) {
 
   if (lab.link !== "local") return { studio: lab, show: undefined };
   const studio: Lab = { ...lab, bots: cast };
-  function enqueue(request: Project | Assignment[]) {
+  function enqueue(request: Project | Assignment[], slot?: number) {
     const next = begin(lab.bots, request);
+    if (next && slot !== undefined) next.slot = slot;
     if (next) setQueue((all) => [...all, next]);
   }
   // Conversation receipts keep the original batch reference. Watching one
@@ -90,12 +94,14 @@ export function useProject(lab: Lab, watching: boolean) {
     }
     const replay = begin(lab.bots, orders);
     if (!replay) return orders[0]?.bot ?? null;
-    clocks.current.delete(orders);
+    clocks.delete(orders);
     setQueue((all) => [replay, ...all]);
     return null;
   }
   const show = {
     run,
+    elapsed,
+    duration,
     waitingFor,
     shelf,
     frozen: !watching || !visible,

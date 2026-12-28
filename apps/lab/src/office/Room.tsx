@@ -256,7 +256,7 @@ function Plant() {
   );
 }
 
-function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model?: Model }) {
+function Shell({ plan, daylight, model, equipped }: { plan: Plan; daylight: boolean; model?: Model; equipped: boolean }) {
   const { furniture: f, table } = plan;
   return (
     <>
@@ -284,8 +284,8 @@ function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model
         <Shadow key={bot} point={plan.desks[bot]} scale={f} {...DESK} />
       ))}
       <Shadow point={plan.table} scale={1} width={table.width * 0.9} depth={table.depth * 0.8} height={28 * f} />
-      <Shadow point={plan.counter} scale={1} width={plan.counter.width} depth={COUNTER_DEPTH * f} height={40 * f} />
-      <Shadow point={plan.rack} scale={plan.id === "tall" ? .64 : f} width={RACK.width} depth={RACK.depth} height={60} />
+      {!equipped && <Shadow point={plan.counter} scale={1} width={plan.counter.width} depth={COUNTER_DEPTH * f} height={40 * f} />}
+      {!equipped && <Shadow point={plan.rack} scale={plan.id === "tall" ? .64 : f} width={RACK.width} depth={RACK.depth} height={60} />}
       {plan.plants.map((plant) => (
         <Shadow key={plant.x} point={plant} scale={f} width={20} depth={8} height={40} />
       ))}
@@ -293,24 +293,24 @@ function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model
   );
 }
 
-const Furnishings = memo(function Furnishings({ plan, daylight, model }: {
-  plan: Plan; daylight: boolean; model?: Model;
+const Furnishings = memo(function Furnishings({ plan, daylight, model, equipped }: {
+  plan: Plan; daylight: boolean; model?: Model; equipped: boolean;
 }) {
   const f = plan.furniture;
   return (
     <>
       <Layer plan={plan} z={0}>
-        <Shell plan={plan} daylight={daylight} model={model} />
+        <Shell plan={plan} daylight={daylight} model={model} equipped={equipped} />
       </Layer>
       <StudioCat plan={plan} />
-      <Layer plan={plan} z={plan.counter.y}>
+      {!equipped && <Layer plan={plan} z={plan.counter.y}>
         <At point={plan.counter} scale={f}>
           <Counter width={plan.counter.width / f} />
         </At>
         <At point={plan.rack} scale={plan.id === "tall" ? .64 : f}>
           <Rack />
         </At>
-      </Layer>
+      </Layer>}
       {plan.plants.map((plant) => (
         <Layer key={plant.x} plan={plan} z={plant.y}>
           <At point={plant} scale={f}>
@@ -340,14 +340,14 @@ const Furnishings = memo(function Furnishings({ plan, daylight, model }: {
   );
 });
 
-export const Room = memo(function Room({ plan, daylight, run, shelf, projector }: {
-  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[]; projector?: Point;
+export const Room = memo(function Room({ plan, daylight, run, shelf, projector, equipped }: {
+  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[]; projector?: Point; equipped: boolean;
 }) {
   return (
     <>
-      <Furnishings plan={plan} daylight={daylight} model={run?.project} />
+      <Furnishings plan={plan} daylight={daylight} model={run?.project} equipped={equipped} />
       {run?.project === "film" && run.step === 4 && (
-        <Layer plan={plan} z={plan.table.y - 1}>
+        <Layer plan={plan} z={plan.height + 1}>
           <Screening plan={plan} source={projector} />
         </Layer>
       )}

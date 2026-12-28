@@ -62,17 +62,49 @@ export function FilmStill({ step = 4 }: { step?: Step }) {
   );
 }
 
+export function Popcorn() {
+  return (
+    <g className="popcorn">
+      <ellipse cy="1" rx="33" ry="6" fill="#693b49" opacity=".28" />
+      <path d="M-25-19q-2-18 14-7 2-10 10-7 6-7 10 3 13-5 10 6 12 2 5 11z"
+        fill="#ffe284" stroke="#ad6135" strokeWidth="2" />
+      <path d="M-20-21q2-11 9-4t8-3 10 3 9-2 6 8" fill="#fffacd" />
+      <path d="M-25-19h50Q20 1 0 1T-25-19" fill="#ed6045" stroke="#862e3e" strokeWidth="2" />
+      <path d="M-19-12Q0-7 19-12M-12-5Q0-2 12-5" stroke="#fff3c6" strokeWidth="3" fill="none" />
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`translate(${side * 33} -5)`}>
+          <path className="kernels" d="M-4 0q-4-6 3-6 3-7 5 1 6 5-3 6z" fill="#fff1b6"
+            stroke="#bd6735" style={{ animationDelay: side > 0 ? "2s" : ".75s" }} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /** This is a local drawing. No prompt or frame is sent to a video service. */
 export function Screening({ plan, source }: { plan: Plan; source?: Point }) {
+  const spotlight = useId();
   const wide = plan.id === "wide";
-  const scale = wide ? 1.76 : .78;
+  const scale = wide ? 1.89 : Math.min(.98, .84 + (plan.height - 480) / 720);
   const x = plan.table.x - 80 * scale;
-  const y = plan.wall + (wide ? 16 : 33 + (plan.height - 480) * .15);
+  const y = plan.wall + (wide ? -22 : 37 + (plan.height - 480) * .15);
   const lens = source ?? { x: plan.table.x, y: plan.table.y - 45 * plan.furniture };
   return (
     <g className="screening">
-      <path className="film-beam" d={`M${lens.x} ${lens.y}L${x} ${y + 86 * scale}V${y}h${160 * scale}v${86 * scale}Z`}
-        fill="#fff3ba" fillOpacity=".21" />
+      <defs>
+        <radialGradient id={spotlight} gradientUnits="userSpaceOnUse" cx={plan.table.x}
+          cy={plan.table.y - plan.table.depth} r={plan.table.width}>
+          <stop stopColor="#080b28" stopOpacity=".03" />
+          <stop offset=".63" stopColor="#080b28" stopOpacity=".19" />
+          <stop offset="1" stopColor="#090b28" stopOpacity=".58" />
+        </radialGradient>
+      </defs>
+      <rect className="lights-down" width={plan.width} height={plan.height} fill={`url(#${spotlight})`} />
+      <g className="film-beam">
+        <path d={`M${lens.x} ${lens.y}L${x} ${y}h${160 * scale}v${86 * scale}Z`} fill="#ffefb0" fillOpacity=".3" />
+        <path d={`M${lens.x} ${lens.y}L${x} ${y}l${160 * scale} ${86 * scale}Z`} fill="#fff9de" fillOpacity=".22" />
+        <circle cx={lens.x} cy={lens.y} r={34 * scale} fill="var(--r2-glow)" />
+      </g>
       <g transform={`translate(${x} ${y}) scale(${scale})`}>
         <g className="film-screen">
           <rect x="-5" y="-5" width="170" height="96" rx="5" fill="#2e233a" stroke="#ffdc99" strokeWidth="2" />

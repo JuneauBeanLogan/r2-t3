@@ -14,6 +14,8 @@ export interface Assignment { bot: BotId; text: string }
 
 export interface Run {
   project: Model;
+  /** A tap on a physical slot selects that prop for this local scene. */
+  slot?: number;
   step: Step;
   crew: BotId[];
   orders: Assignment[];

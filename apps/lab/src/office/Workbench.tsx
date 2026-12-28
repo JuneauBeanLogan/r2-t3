@@ -3,7 +3,7 @@ import type { Show } from "./useProject.ts";
 import type { Plan } from "./plan.ts";
 import { BotFigure } from "../BotFigure.tsx";
 import { Blueprint, ToolInUse } from "./Props.tsx";
-import { FilmStill } from "./Film.tsx";
+import { FilmStill, Popcorn } from "./Film.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
 import { useState, type CSSProperties } from "react";
 import "./workbench.css";
@@ -147,7 +147,7 @@ export function Workbench({ plan, run }: { plan: Plan; run: Run }) {
         {run.step === 4 && <FlightEffects model={run.project} x={windowX} y={windowY} />}
         {run.step === 0 && run.project !== "note" ? <Blueprint model={run.project} /> :
           run.project === "rocket" ? <Rocket step={run.step} /> : run.project === "garden" ? <Garden step={run.step} />
-          : run.project === "film" ? <FilmStill step={run.step} />
+          : run.project === "film" ? run.step === 4 ? <Popcorn /> : <FilmStill step={run.step} />
           : run.project === "print" ? <Postcard step={run.step} /> : <Note step={run.step} />}
         <ToolInUse run={run} />
         {run.step === 4 && run.project !== "film" && Array.from({length:14}, (_,i) => (
@@ -200,11 +200,13 @@ export function RunControls({ show, onWrite, onPick }: {
         <>
           <BotFigure bot={actor} />
           <div className="run-caption" role="status">
-            <strong>{run.paused ? "Paused" : run.step === 4 ? "Finale" : PROFILES[actor].name} · {run.step + 1} / 5{show.pending ? " · " + show.pending + " queued" : ""}</strong>
-            <span>{resume ?? action(run)}</span>
-            <span className="step-strip" aria-hidden="true">
-              {[0,1,2,3,4].map((i) => <i key={i} data-lit={i <= run.step} />)}
-            </span>
+            <strong>
+              {run.paused ? "Paused" : run.step === 4 ? "Finale" : PROFILES[actor].name}
+              <small className={show.pending ? "secondary-step" : undefined}> · {run.step + 1} / 5</small>
+              {show.pending ? " · " + show.pending + " queued" : ""}
+            </strong>
+            <span className="run-title">{resume ?? action(run)}</span>
+            <StepStrip run={run} show={show} />
           </div>
           <button className="icon-button" aria-label={resume ? resume + " in details" : run.paused ? "Resume scene" : "Pause scene"}
             onClick={waiting ? () => onPick(waiting) : show.toggle} type="button">
@@ -225,6 +227,7 @@ export function RunControls({ show, onWrite, onPick }: {
               {Object.entries(PROJECTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               <option value="write">Write my own…</option>
             </select>
+            <b className="compact-prompt" aria-hidden="true">{shortTitles[project]}</b>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.7" /></svg>
           </label>
           <button className="start-scene" disabled={!show.available} onClick={() => show.start(project)} type="button">
@@ -234,5 +237,31 @@ export function RunControls({ show, onWrite, onPick }: {
         </>
       )}
     </div>
+  );
+}
+
+const shortTitles: Record<Project, string> = {
+  rocket: "Tiny rocket",
+  garden: "Tiny garden",
+  print: "Northern lights",
+  film: "Short film",
+};
+
+function StepStrip({ run, show }: { run: Run; show: Show }) {
+  // Two prompts can play the same step back to back. Restart the fill for
+  // a new set of orders without resetting it when the next prompt is queued.
+  const [scene, setScene] = useState({ orders: run.orders, index: 0 });
+  if (scene.orders !== run.orders) setScene({ orders: run.orders, index: scene.index + 1 });
+  return (
+    <span className="step-strip" aria-hidden="true" key={`${scene.index}-${run.step}-${show.elapsed}`}
+      style={{
+        "--step-duration": show.duration + "ms",
+        "--step-offset": -show.elapsed + "ms",
+        "--step-state": show.frozen || run.paused ? "paused" : "running",
+      } as CSSProperties}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <i key={i} data-lit={i <= run.step} data-filling={i === run.step || undefined} />
+      ))}
+    </span>
   );
 }
