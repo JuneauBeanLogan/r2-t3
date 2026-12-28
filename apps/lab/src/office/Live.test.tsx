@@ -52,6 +52,36 @@ const state: LabState = {
 };
 
 describe("T3 observer", () => {
+  it("shows a pending card's context before expanding just its own history", () => {
+    const other = { ...event, id: "another", threadId: "unrelated", title: "Other thread" };
+    const lab = { link: "live" as const, state: { ...state, milestones: [other, event] } };
+    const html = renderToStaticMarkup(<Activity lab={lab} />);
+    const card = html.match(/<details>(.*?)<\/details>/)?.[1];
+    expect(card).toMatch(/<summary>.*Awaiting approval.*Command.*<\/summary>.*Input requested/);
+    expect(card).not.toMatch(/Other thread|private command|<button|<textarea/);
+    expect(html).toContain("Other thread");
+  });
+
+  it("labels sample data on both panels without claiming a live session or a connection failure", () => {
+    const lab = { link: "local" as const, state };
+    for (const panel of [<Activity lab={lab} sample />, <Threads lab={lab} sample />]) {
+      const html = renderToStaticMarkup(panel);
+      expect(html).toContain("Sample data · Read only");
+      expect(html).toContain(agent.name);
+      expect(html).not.toMatch(/Respond in T3 Code|Updates interrupted|private command/);
+    }
+    const empty = { ...state, agents: [], milestones: [], approvals: [] };
+    const html = renderToStaticMarkup(<Activity lab={{ ...lab, state: empty }} sample />);
+    expect(html).toContain("No sample activity");
+    expect(html).not.toMatch(/Connected to T3 Code|Waiting for T3 Code/);
+  });
+
+  it("offers a read-only snapshot when a blocked thread has no retained events", () => {
+    const snapshot = { ...state, agents: [{ ...agent, status: "blocked" as const, task: "Thread turn failed" }], approvals: [], milestones: [] };
+    const html = renderToStaticMarkup(<Activity lab={{ link: "live", state: snapshot }} />);
+    expect(html).toMatch(/<summary>.*Thread turn failed.*<\/summary>.*No recent events for this thread/);
+  });
+
   it("keeps pending requests visible and read-only without promoting an Anthropic thread to Claude", () => {
     const lab = {
       link: "live" as const,

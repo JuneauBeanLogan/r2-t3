@@ -3,7 +3,7 @@ import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
 import "./live.css";
 
-type LiveProps = { lab: { state: LabState; link: Link } };
+type LiveProps = { lab: { state: LabState; link: Link }; sample?: boolean };
 
 interface Thread {
   agent: Agent;
@@ -76,18 +76,18 @@ function Time({ at }: { at: string }) {
   return <time dateTime={at} title={date.toLocaleString()}>{clock.format(date)}</time>;
 }
 
-function Notice({ lab, threads }: LiveProps & { threads: Thread[] }) {
-  const stale = lab.link !== "live" || lab.state.mode === "t3-degraded";
+function Notice({ lab, threads, sample }: LiveProps & { threads: Thread[] }) {
+  const stale = !sample && (lab.link !== "live" || lab.state.mode === "t3-degraded");
   const working = threads.filter((thread) => !needsAttention(thread) && thread.agent.status === "working").length;
   return (
     <p className="live-notice" data-stale={stale} role="status">
       {stale ? "Updates interrupted. This view may be out of date." : (
         <>
           {threads.length > 0 && <span>{working} working · {threads.length} total</span>}
-          <span>Respond in T3 Code.</span>
+          <span>{sample ? "Sample data · Read only" : "Respond in T3 Code."}</span>
         </>
       )}
-      {lab.state.historyGapAt ? (
+      {!sample && lab.state.historyGapAt ? (
         <span className="history-gap">
           T3 couldn’t replay every event on <Time at={lab.state.historyGapAt} />. Verify older requests in T3 Code.
         </span>
@@ -96,7 +96,15 @@ function Notice({ lab, threads }: LiveProps & { threads: Thread[] }) {
   );
 }
 
-function EmptyActivity({ lab }: LiveProps) {
+function EmptyActivity({ lab, sample }: LiveProps) {
+  if (sample) {
+    return (
+      <div className="live-empty">
+        <h2>No sample activity</h2>
+        <p>This preview uses sample data. No T3 account is connected.</p>
+      </div>
+    );
+  }
   const connected = lab.link === "live" && lab.state.mode === "t3-live";
   return (
     <div className="live-empty">
@@ -153,41 +161,56 @@ function ThreadLabel({ thread }: { thread: Thread }) {
 }
 
 function ThreadContext({ thread }: { thread: Thread }) {
-  return thread.pending.length ? (
-    <p dir="auto">
+  const first = thread.pending[0];
+  return (
+    <span className="thread-context" dir="auto">
       {thread.pending.length > 1 && <span>{thread.pending.length} requests. </span>}
-      {thread.pending[0]!.detail || thread.pending[0]!.title}
-    </p>
-  ) : (
-    <p dir="auto">{thread.agent.task}</p>
+      {first ? first.detail || first.title : thread.agent.task}
+    </span>
   );
 }
 
-export function Activity({ lab }: LiveProps) {
-  const { threads, activity } = readThreads(lab.state);
+function ThreadRow({ thread, showContext = false }: { thread: Thread; showContext?: boolean }) {
+  return (
+    <li>
+      <details>
+        <summary>
+          <ThreadLabel thread={thread} />
+          {showContext && <ThreadContext thread={thread} />}
+        </summary>
+        {!showContext && <ThreadContext thread={thread} />}
+        {thread.events.length ? (
+          <ol className="live-events" aria-label="Recent events">
+            {thread.events.map((event) => <EventLine key={event.id} event={event} />)}
+          </ol>
+        ) : showContext ? (
+          <p>No recent events for this {thread.agent.threadId ? "thread" : "workflow"}.</p>
+        ) : null}
+      </details>
+    </li>
+  );
+}
+
+export function Activity({ lab, sample }: LiveProps) {
+  const { threads, activity } = useMemo(() => readThreads(lab.state), [lab.state]);
   const attention = threads.filter(needsAttention);
   // A new connection starts at the current cursor. Show the snapshot until the first event arrives.
   const recent = activity.length ? [] : threads.slice(attention.length, attention.length + 5);
   if (!activity.length && !threads.length && !lab.state.historyGapAt) {
     return (
       <div className="live-view" role="region" aria-label="T3 activity" tabIndex={0}>
-        <EmptyActivity lab={lab} />
+        <EmptyActivity lab={lab} sample={sample} />
       </div>
     );
   }
   return (
     <div className="live-view" role="region" aria-label="T3 activity" tabIndex={0}>
       <div className="live-content">
-        <Notice lab={lab} threads={threads} />
+        <Notice lab={lab} threads={threads} sample={sample} />
         <h2>Needs attention <span>{attention.length}</span></h2>
         {attention.length ? (
           <ol className="live-list needs-attention">
-            {attention.map((thread) => (
-              <li key={thread.agent.id}>
-                <ThreadLabel thread={thread} />
-                <ThreadContext thread={thread} />
-              </li>
-            ))}
+            {attention.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} showContext />)}
           </ol>
         ) : (
           <p>No requests or blockers in the current snapshot.</p>
@@ -196,7 +219,7 @@ export function Activity({ lab }: LiveProps) {
         {activity.length || recent.length ? (
           <ol className="live-list">
             {activity.map(({ event, label }) => <EventLine key={event.id} event={event} label={label} />)}
-            {recent.map((thread) => <li key={thread.agent.id}><ThreadLabel thread={thread} /></li>)}
+            {recent.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} />)}
           </ol>
         ) : (
           <p>New thread and workflow events will appear here.</p>
@@ -208,13 +231,14 @@ export function Activity({ lab }: LiveProps) {
 
 const PAGE_SIZE = 30;
 
-export function Threads({ lab }: LiveProps) {
+export function Threads({ lab, sample }: LiveProps) {
   const { threads } = useMemo(() => readThreads(lab.state), [lab.state]);
   const [search, setSearch] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   const query = search.trim().toLowerCase();
+  const filtered = !!query || attentionOnly;
   const results = threads.filter((thread) => {
     if (attentionOnly && !needsAttention(thread)) return false;
     const { agent } = thread;
@@ -225,8 +249,13 @@ export function Threads({ lab }: LiveProps) {
   return (
     <div className="live-view" role="region" aria-label="T3 threads" tabIndex={0}>
       <div className="live-content">
-        <Notice lab={lab} threads={threads} />
-        <h2>Threads and workflows <span>{threads.length}</span></h2>
+        <Notice lab={lab} threads={threads} sample={sample} />
+        <h2>
+          Threads and workflows{" "}
+          <span aria-live="polite" aria-atomic="true">
+            {filtered ? `${results.length} of ${threads.length}` : threads.length}
+          </span>
+        </h2>
         {threads.length ? (
           <div className="live-filters">
             <input
@@ -234,6 +263,9 @@ export function Threads({ lab }: LiveProps) {
               aria-label="Search threads and workflows"
               placeholder="Name, provider or status"
               value={search}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+              }}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setLimit(PAGE_SIZE);
@@ -250,26 +282,26 @@ export function Threads({ lab }: LiveProps) {
               />
               Needs attention only
             </label>
+            {filtered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setAttentionOnly(false);
+                  setLimit(PAGE_SIZE);
+                }}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         ) : null}
         {results.length ? (
           <ol className="live-list">
-            {results.slice(0, limit).map((thread) => (
-              <li key={thread.agent.id}>
-                <details>
-                  <summary><ThreadLabel thread={thread} /></summary>
-                  <ThreadContext thread={thread} />
-                  {thread.events.length ? (
-                    <ol className="live-events" aria-label="Recent events">
-                      {thread.events.map((event) => <EventLine key={event.id} event={event} />)}
-                    </ol>
-                  ) : null}
-                </details>
-              </li>
-            ))}
+            {results.slice(0, limit).map((thread) => <ThreadRow key={thread.agent.id} thread={thread} />)}
           </ol>
         ) : (
-          <p role="status">{threads.length ? "No matching threads or workflows." : "No threads received yet."}</p>
+          <p role="status">{threads.length ? "No matching threads or workflows." : sample ? "No sample threads." : "No threads received yet."}</p>
         )}
         {results.length > limit ? (
           <button type="button" onClick={() => setLimit(limit + PAGE_SIZE)}>

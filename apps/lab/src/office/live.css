@@ -68,6 +68,7 @@
   color: var(--soft);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 .live-list {
@@ -116,8 +117,13 @@
 }
 
 .live-meta,
+.thread-context,
 .live-list p {
   margin-top: 5px;
+}
+
+.thread-context {
+  display: block;
 }
 
 .live-status {
@@ -144,13 +150,15 @@
 }
 
 .live-filters {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
 }
 
 .live-filters [type="search"] {
   flex: 1 1 280px;
   min-width: 0;
   min-height: 44px;
+  font-size: 16px;
   padding: 8px 12px;
   border: 1px solid #888a8d;
   border-radius: 12px;
@@ -176,6 +184,16 @@
   accent-color: var(--ink);
 }
 
+.live-filters button {
+  margin-left: auto;
+  padding: 0 6px;
+  color: var(--ink);
+  border: none;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .live-list summary {
   position: relative;
   margin: -14px -16px;
@@ -183,6 +201,12 @@
   min-height: 44px;
   list-style: none;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.live-list summary:active {
+  background: color-mix(in srgb, var(--board) 52%, transparent);
 }
 
 .live-list summary::-webkit-details-marker {
@@ -219,7 +243,7 @@
   padding: 8px 0;
 }
 
-.live-content button {
+.live-content > button {
   width: 100%;
   margin-top: 12px;
   color: var(--ink);
