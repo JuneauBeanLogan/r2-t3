@@ -13,7 +13,7 @@ function targetFor(agent: Agent, state: LabState): { x: number; y: number } {
   const row = Math.floor(index / 5);
   return {
     x: 12 + col * 19,
-    y: 74 + row * 14,
+    y: 72 + row * 16,
   };
 }
 

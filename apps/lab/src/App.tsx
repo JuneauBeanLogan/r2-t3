@@ -427,7 +427,7 @@ function Floor({
 
   return (
     <div className="floor">
-      <div className="floor-grain" />
+      <div className="floor-grid" />
       {handoff ? (
         <svg className="handoff-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path
@@ -507,8 +507,8 @@ function Roster({
             <span className="roster-copy">
               <strong>{agent.name}</strong>
               <span>{agent.role}</span>
-              <span>
-                {FAMILY_BADGE[agent.modelFamily]} · {agent.status} · {station?.name ?? agent.stationId}
+              <span className="telemetry">
+                {FAMILY_BADGE[agent.modelFamily]} · {agent.status} · {station?.short ?? agent.stationId}
               </span>
               {agent.speech ? <em>{agent.speech}</em> : null}
             </span>
@@ -551,7 +551,7 @@ function AgentSheet({
           </button>
         </header>
         <p className="task">{agent.task || "No active task"}</p>
-        <p className="status-line">
+        <p className="status-line telemetry">
           {agent.status} · {state.stations.find((station) => station.id === agent.stationId)?.name ?? agent.stationId}
         </p>
         {agent.computerStationId ? (
