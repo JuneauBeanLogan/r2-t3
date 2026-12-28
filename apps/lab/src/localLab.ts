@@ -36,7 +36,7 @@ const CAST: Member[] = [
       { stationId: "code-bench", task: "Writing the spec", speech: "Keeping it to one page.", seconds: 14 },
       { stationId: "review-desk", task: "Mapping the handoffs", speech: "Every arrow needs an owner.", seconds: 10 },
     ],
-    huddle: "Two minutes, standing up.",
+    huddle: "Who’s on snacks?",
     replies: ["Got it. That goes to the top of my list.", "Logged. I’ll line it up next."],
   },
   {
@@ -51,7 +51,7 @@ const CAST: Member[] = [
       { stationId: "slack-radio", task: "Tea break", speech: "Back in five with fresh eyes.", seconds: 7 },
       { stationId: "code-bench", task: "Writing tests", speech: "Starting with the case that scared me.", seconds: 12 },
     ],
-    huddle: "I brought notes. Short ones.",
+    huddle: "I brought the list.",
     replies: ["Happy to. I’ll read it through before I touch anything.", "On it. I’ll start with the part that looks easiest to get wrong."],
   },
   {
@@ -66,7 +66,7 @@ const CAST: Member[] = [
       { stationId: "computer-rig", task: "Fixing the build", speech: "It was a missing comma. It’s always a missing comma.", seconds: 13 },
       { stationId: "slack-radio", task: "Coffee run", speech: "Refueling.", seconds: 7 },
     ],
-    huddle: "Can we do this at launch speed?",
+    huddle: "I ate the snacks.",
     replies: ["Copy that. Spinning up.", "Roger. Strapping in."],
   },
   {
@@ -81,7 +81,7 @@ const CAST: Member[] = [
       { stationId: "code-bench", task: "Choosing colors", speech: "It’s between two whites. This may take a while.", seconds: 13 },
       { stationId: "code-bench", task: "Rewriting the headline", speech: "Shorter. Shorter. There.", seconds: 11 },
     ],
-    huddle: "I drew us as sandwiches. You’ll see.",
+    huddle: "I drew some more.",
     replies: ["Ooh, yes. Clearing my desk.", "Love it. I already have two ideas and one of them is good."],
   },
 ];

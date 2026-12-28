@@ -12,7 +12,8 @@ import { Stage, type Place } from "./stage.ts";
 import { RunControls } from "./Workbench.tsx";
 import { Carry } from "./Props.tsx";
 import { Lighting, lightSources } from "./Lodge.tsx";
-import { lead, line, type Model, type Run } from "./projects.ts";
+import { lead, line } from "./projects.ts";
+import { KeepsakeViewer } from "./KeepsakeViewer.tsx";
 import type { Show } from "./useProject.ts";
 import "./office.css";
 import "./lodge.css";
@@ -48,8 +49,7 @@ export function Office({ lab, show, active, open, onPick, onNudge, onTalkAbout, 
     <div className="office">
       <Floor
         bots={lab.bots}
-        run={show?.run}
-        shelf={show?.shelf}
+        show={show}
         frozen={!active || show?.frozen || lab.link === "reconnecting"}
         selected={open}
         onOpen={onPick}
@@ -172,13 +172,27 @@ function Roster({ bots, open, onPick, cast }: {
   );
 }
 
-function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following, frozen }: {
+// Local huddles are one short conversation. No dialogue is synthesized
+// for a T3 thread, including the read-only sample.
+function useHuddle(bots: Bot[], enabled: boolean, still: boolean) {
+  const group = enabled ? bots.filter((bot) => bot.task === "Huddling" && bot.mood === "working") : [];
+  const [turn, setTurn] = useState(0);
+  const meeting = group.length > 1;
+  useEffect(() => {
+    if (!meeting) setTurn(0);
+    if (!meeting || still) return;
+    const timer = window.setInterval(() => setTurn((n) => n + 1), 2500);
+    return () => window.clearInterval(timer);
+  }, [meeting, still]);
+  return meeting ? group[turn % group.length] : undefined;
+}
+
+function Floor({ bots, selected, onOpen, inspect, show, monitor, following, frozen }: {
   bots: Bot[];
   selected: BotId | null;
   onOpen: (id: BotId) => void;
   inspect?: (position: Position) => ReactNode;
-  run?: Run | null;
-  shelf?: Model[];
+  show?: Show;
   monitor?: boolean;
   following?: BotId;
   frozen?: boolean;
@@ -189,8 +203,15 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
   const [stage] = useState(() => new Stage(WIDE));
   const [daylight, setDaylight] = useState(false);
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
-  const paused = frozen || run?.paused;
+  const [viewing, setViewing] = useState(false);
+  const run = show?.run;
+  const shelf = show?.shelf;
+  const paused = frozen || run?.paused || viewing;
   const ambient = !monitor && !run;
+  const speaker = useHuddle(bots, !!show && ambient, reduced || paused);
+  useLayoutEffect(() => {
+    if (run || frozen) setViewing(false);
+  }, [run, frozen]);
 
   useLayoutEffect(() => {
     const element = host.current!;
@@ -216,11 +237,16 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
   }, []);
 
   useLayoutEffect(() => stage.setReduced(reduced), [stage, reduced]);
-  useLayoutEffect(() => stage.setAmbient(ambient), [stage, ambient]);
+  const errands = ambient && !speaker;
+  useLayoutEffect(() => stage.setAmbient(errands), [stage, errands]);
   useLayoutEffect(() => stage.setBots(bots), [stage, bots]);
   useLayoutEffect(() => stage.hold(selected), [stage, selected]);
-  const owner = run && lead(run);
-  const bubbleText = (bot: Bot) => run && owner === bot.id ? line(run, bot) : bot.label;
+  const owner = run ? lead(run) : speaker?.id;
+  const bubbleText = (bot: Bot) => {
+    if (owner !== bot.id) return bot.label;
+    if (run) return line(run, bot);
+    return !reduced && speaker?.speech || "Team huddle";
+  };
   const labels = bots.map((bot) => bot.id + bubbleText(bot)).join("|") + owner;
   useLayoutEffect(() => {
     if (view) stage.layout(view.plan, view.scale);
@@ -248,6 +274,21 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
         data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
         <Room plan={plan} daylight={daylight} run={run ?? null} shelf={shelf} />
         <Lighting id={lightId} />
+        {show && !run && !!shelf?.length && (
+          <button type="button" className="view-shelf" aria-haspopup="dialog" aria-label="View keepsakes"
+            onClick={() => setViewing(true)} style={{
+              top: (plan.table.y - plan.table.depth * .57 - 27 * plan.furniture) * scale,
+              left: plan.table.x * scale,
+              width: plan.table.width * scale * .74,
+              height: plan.table.depth * scale,
+              zIndex: Math.round(plan.table.y) + 1,
+            }}>
+            <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="9" fill="#64333a" stroke="#ffda85" />
+              <path d="M10 3 12 8 17 10 12 12 10 17 8 12 3 10 8 8Z" fill="#ffda85" />
+            </svg>
+          </button>
+        )}
         <button className="sky-toggle" type="button" aria-label={daylight ? "Switch to northern lights" : "Switch to daylight"}
           onClick={() => setDaylight((day) => !day)}>
           <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true">
@@ -292,6 +333,10 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, following
         </div>
         {selected && view && inspect?.({ place: stage.whereIs(selected), room, figureHeight: 60 * plan.figure * scale })}
       </div>
+      {show && !run && viewing && !!shelf?.length && (
+        <KeepsakeViewer items={shelf} daylight={daylight} available={show.available}
+          onClose={() => setViewing(false)} onReplay={(model) => { setViewing(false); show.replay(model); }} />
+      )}
     </div>
   );
 }

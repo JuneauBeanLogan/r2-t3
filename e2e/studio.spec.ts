@@ -73,6 +73,11 @@ test("the clock stops offstage and resumes the same step, even in reduced motion
   await expect(page.locator('[data-keepsake="garden"]')).toBeVisible();
   await page.reload();
   await expect(page.locator('[data-keepsake="garden"]')).toBeVisible();
+  await button(page, "View keepsakes").tap();
+  await expect(page.getByRole("dialog", { name: "Workshop keepsakes" })).toBeVisible();
+  await button(page, "Watch again").tap();
+  await expect(room).toHaveAttribute("data-project", "garden");
+  await expect(room).toHaveAttribute("data-step", "0");
 });
 
 test("custom prompts can queue, replay without resending, and share a scene with the menu", async ({ page }) => {

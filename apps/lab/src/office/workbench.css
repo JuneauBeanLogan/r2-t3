@@ -1,3 +1,15 @@
+.room .view-shelf {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 14px;
+}
+.view-shelf svg { position: absolute; bottom: -12px; left: calc(50% - 9px); }
+.view-shelf:is(:hover,:focus-visible) svg { transform: scale(1.18); }
 .run-controls {
   display: flex;
   align-items: center;

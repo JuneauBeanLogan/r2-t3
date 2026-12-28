@@ -3,6 +3,7 @@ import type { Show } from "./useProject.ts";
 import type { Plan } from "./plan.ts";
 import { BotFigure } from "../BotFigure.tsx";
 import { Blueprint, ToolInUse } from "./Props.tsx";
+import { FilmStill } from "./Film.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
 import { useState, type CSSProperties } from "react";
 import "./workbench.css";
@@ -146,9 +147,10 @@ export function Workbench({ plan, run }: { plan: Plan; run: Run }) {
         {run.step === 4 && <FlightEffects model={run.project} x={windowX} y={windowY} />}
         {run.step === 0 && run.project !== "note" ? <Blueprint model={run.project} /> :
           run.project === "rocket" ? <Rocket step={run.step} /> : run.project === "garden" ? <Garden step={run.step} />
+          : run.project === "film" ? <FilmStill step={run.step} />
           : run.project === "print" ? <Postcard step={run.step} /> : <Note step={run.step} />}
         <ToolInUse run={run} />
-        {run.step === 4 && Array.from({length:14}, (_,i) => (
+        {run.step === 4 && run.project !== "film" && Array.from({length:14}, (_,i) => (
           <g key={i} transform={`rotate(${i*360/14} 0 -16)`}>
             <path d="M0-29l2 4-2 5-2-5z" className="spark" fill={["#ffdd79","#fffdf7","#91ffe3","#ffa275"][i%4]} style={{ animationDelay: `${.1 + i%4 * .09}s` }} />
           </g>
@@ -156,6 +158,16 @@ export function Workbench({ plan, run }: { plan: Plan; run: Run }) {
       </g>
     </g>
   );
+}
+
+export function FinishedModel({ model }: { model: Model }) {
+  switch (model) {
+    case "rocket": return <Rocket step={3} />;
+    case "garden": return <Garden step={4} />;
+    case "print": return <Postcard step={4} />;
+    case "note": return <Note step={3} />;
+    case "film": return <FilmStill />;
+  }
 }
 
 export function Keepsakes({ plan, items }: { plan: Plan; items: Model[] }) {
@@ -167,8 +179,7 @@ export function Keepsakes({ plan, items }: { plan: Plan; items: Model[] }) {
       {items.map((item, index) => (
         <g key={item} data-keepsake={item} transform={`translate(${(index - (items.length - 1) / 2) * spacing}) scale(${scale})`}>
           <ellipse rx="29" ry="6" fill="#713742" opacity=".32" />
-          {item === "rocket" ? <Rocket step={3} /> : item === "garden" ? <Garden step={4} />
-            : item === "print" ? <Postcard step={4} /> : <Note step={3} />}
+          <FinishedModel model={item} />
         </g>
       ))}
     </g>

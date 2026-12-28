@@ -5,6 +5,7 @@ const DRAWING: Record<Model, string> = {
   rocket: "M-6 10Q-10-5 0-16Q10-5 6 10Z M-7 0L-13 12-6 8M7 0L13 12 6 8M-3-3a3 3 0 1 0 6 0 3 3 0 1 0-6 0M-2 13v3m4-3v3",
   garden: "M-14 3h28l-3 10h-22z M0 3v-11q6-11 13-7Q12-5 0-8Q-6-18-13-15q1 11 13 7",
   print: "M-19-12h38v24h-38z M-18 7l8-10 5 6 7-9L17 9 M12-6v4m-2-2h4",
+  film: "M-17 3h34l-6 9h-20z M-2 3V-15l14 13H-2 M-6-10l-7 10h7z M-18 15q5-3 9 0t9 0 9 0 9 0",
   note: "M-19-2L19-14 0 15-7 2Z M19-14L-7 2 M0 15l4-10 7 3 8-22",
 };
 
@@ -83,6 +84,7 @@ const KITS = {
   rocket: ["pencil", "brush", "glass", "power"],
   garden: ["pencil", "seed", "glass", "can"],
   print: ["pencil", "brush", "brush", "star"],
+  film: ["pencil", "brush", "star", "power"],
   note: ["pencil", "pencil", "glass", null],
 };
 

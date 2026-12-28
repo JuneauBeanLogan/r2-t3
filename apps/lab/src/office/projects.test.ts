@@ -17,6 +17,8 @@ describe("office projects", () => {
     ["Grow a pocket forest, then launch a rocket", "garden"],
     ["Make an aurora and a garden", "print"],
     ["Sketch the AURORA BOREALIS over a lake", "print"],
+    ["Make a short film with Google Flow", "film"],
+    ["Review our film project", "note"],
     ["Dot, plan the next release", "note"],
     ["Review the rocket launch checklist", "note"],
     ["Build a treehouse for the kids", "note"],
@@ -47,6 +49,15 @@ describe("office projects", () => {
       expect(advance(run)).toBeNull();
       expect(first.step).toBe(0);
     }
+  });
+
+  it("visits the projector to load the film before the screening", () => {
+    const cast = [bot("dot"), bot("muse"), bot("claude"), bot("grokbot")];
+    const first = begin(cast, "film")!;
+    expect(illustration(PROJECTS.film)).toBe("film");
+    const load = { ...first, step: 3 as const };
+    expect(castProject(cast, load)[3]).toMatchObject({ zone: "nook", label: "Loading the projector" });
+    expect(castProject(cast, advance(load)!).every((member) => member.zone === "table")).toBe(true);
   });
 
   it("keeps unrelated orders separate even if a verb and a project name straddle the two", () => {

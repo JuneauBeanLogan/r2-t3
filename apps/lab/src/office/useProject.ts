@@ -6,12 +6,12 @@ import {
 } from "./projects.ts";
 
 const SHELF = "r2-t3:keepsakes";
-const MODELS: Model[] = ["rocket", "garden", "print", "note"];
+const MODELS: Model[] = ["rocket", "garden", "print", "film", "note"];
 
 function readShelf(): Model[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(SHELF) ?? "[]");
-    return Array.isArray(stored) ? MODELS.filter((item) => stored.includes(item)) : [];
+    return Array.isArray(stored) ? Array.from(new Set<Model>(stored.filter((item) => MODELS.includes(item)))) : [];
   } catch {
     return [];
   }
@@ -56,9 +56,9 @@ export function useProject(lab: Lab, watching: boolean) {
       finished = true;
       clocks.current.delete(first.orders);
       const next = advance(first);
-      if (!next) setShelf((items) => items.includes(first.project) ? items : [...items, first.project]);
+      if (!next) setShelf((items) => [...items.filter((item) => item !== first.project), first.project]);
       setQueue((all) => all[0] !== first ? all : next ? [next, ...all.slice(1)] : all.slice(1));
-    }, STEP_MS[first.step] - elapsed);
+    }, (first.project === "film" && first.step === 4 ? 8200 : STEP_MS[first.step]) - elapsed);
     return () => {
       if (!finished) clocks.current.set(first.orders, elapsed + performance.now() - started);
       window.clearTimeout(timer);
@@ -102,6 +102,10 @@ export function useProject(lab: Lab, watching: boolean) {
     pending: Math.max(queue.length - 1, 0),
     available: available(lab.bots).length > 0,
     start: enqueue,
+    replay: (model: Model) => {
+      const bot = available(lab.bots)[0];
+      if (bot) enqueue(model === "note" ? [{ bot, text: "Fold a paper plane" }] : model);
+    },
     watch,
     toggle: () => setQueue(([current, ...rest]) => current ? [{ ...current, paused: !current.paused }, ...rest] : []),
     stop: () => setQueue((all) => all.slice(1)),

@@ -88,7 +88,16 @@
 .cat-head { transform-origin: 43px 38px; animation: cat-nap 3.1s infinite ease-in-out; }
 .resident[data-awake="true"] .cat-head { animation: none; transform: translateY(-5px) rotate(7deg); }
 .cat-heart { animation: cat-heart 1.6s ease-out 2; transform-origin: 43px 6px; }
-.resident[data-awake="true"] .cat-tail { animation-duration: 1.2s; }
+.curious-cat { display: none; }
+.room[data-step="4"] .cat-head { animation: peek-up 1.9s ease-in-out both; transform: translateY(-4px); }
+:is(.resident[data-awake="true"], .room[data-step="4"]) .cat-tail { animation-duration: 1.2s; }
+:is(.resident[data-awake="true"], .room[data-step="4"]) .sleeping-cat { display: none; }
+:is(.resident[data-awake="true"], .room[data-step="4"]) .curious-cat { display: block; }
+@keyframes peek-up {
+  from { transform: none; }
+  34% { transform: translate(-1px,-6px) rotate(-11deg); }
+  to { transform: translateY(-5px) rotate(6deg); }
+}
 .whiteboard-ink { animation: sketch-lines 10s ease-in-out infinite; }
 .writing-desk .led { animation-duration: 1.6s; }
 .walker::before { opacity: .35; background: #311632; }

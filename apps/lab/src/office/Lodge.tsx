@@ -178,7 +178,10 @@ export function StudioCat({ plan }: { plan: Plan }) {
         <g className="cat-head">
           <path d="M31 27l1-12 8 6h6l8-6 1 13q2 12-12 12T31 27" fill="#ffb264" />
           <path d="M31 30q8 2 12-3 4 5 12 3 1 10-12 10T31 30" fill="#ffedcd" />
-          <path d={awake ? "M37 27v3m12-3v3" : "M35 28q2 3 4 0m8 0q2 3 4 0"} stroke="#432135" strokeWidth="1.9" strokeLinecap="round" />
+          <g stroke="#432135" strokeWidth="2" strokeLinecap="round">
+            <path className="sleeping-cat" d="M35 28q2 3 4 0m8 0q2 3 4 0" />
+            <path className="curious-cat" d="M37 26v3m12-3v3" />
+          </g>
           <path d="M41 32h4l-2 2z" fill="#aa533c" />
           {awake && <path className="cat-heart" d="M43 11q-10-7-5-10 3-1 5 2 2-3 5-2 5 3-5 10" fill="#ff6a83" stroke="#fff4da" />}
         </g>

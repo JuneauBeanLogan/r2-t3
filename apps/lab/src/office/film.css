@@ -1,0 +1,23 @@
+.film-screen { animation: silver-screen .58s ease-out both; }
+.screening .film-beam { animation: projection-light 1s ease-in-out infinite alternate; }
+.screening .sail-crossing { animation: night-sail 7.2s .52s ease-in-out both; }
+.screening .sail-rock { transform-origin: 75px 60px; animation: sail-rock 1.8s infinite ease-in-out alternate; }
+.screening .sail-tide { animation: sail-tide 3s infinite linear; }
+.screening .sail-comet { animation: falling-star 1s 3.8s ease-out; }
+@keyframes silver-screen {
+  from { transform: scaleY(.02); opacity: .6; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+@keyframes projection-light { from { opacity: .5; } to { opacity: 1; } }
+@keyframes night-sail {
+  0% { transform: translateX(-94px); }
+  49% { transform: translateX(-7px); }
+  100% { transform: translateX(49px); }
+}
+@keyframes sail-rock { from { transform: rotate(-5deg) translateY(1px); } to { transform: rotate(6deg) translateY(-2px); } }
+@keyframes sail-tide { to { transform: translateX(-40px); } }
+@keyframes falling-star {
+  from { transform: translate(35px,-12px); opacity: 0; }
+  42% { opacity: 1; }
+  to { transform: translate(-36px,23px); opacity: 0; }
+}

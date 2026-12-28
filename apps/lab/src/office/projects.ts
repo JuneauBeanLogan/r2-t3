@@ -4,6 +4,7 @@ export const PROJECTS = {
   rocket: "Launch a tiny rocket",
   garden: "Grow a tiny garden",
   print: "Paint the northern lights",
+  film: "Make a short film",
 };
 
 export type Project = keyof typeof PROJECTS;
@@ -23,6 +24,7 @@ const ACTIONS = {
   rocket: ["Drawing the flight plan", "Painting the fins", "Checking the payload", "Starting the engines", "Liftoff!"],
   garden: ["Sketching the garden", "Planting the seeds", "Checking the roots", "Making it rain", "First bloom!"],
   print: ["Framing the view", "Painting the peaks", "Mixing the sky colors", "Adding the stars", "The sky lights up!"],
+  film: ["Sketching the storyboard", "Painting the sea", "Casting the studio cat", "Loading the projector", "Moonlight voyage"],
   note: ["Drafting a plan", "Writing the details", "Reviewing the draft", "Folding the paper", "Off it goes!"],
 };
 
@@ -31,6 +33,7 @@ const LINES = {
   rocket: ["Aim for the moon?", "Red fins. Faster.", "Snacks packed.", "3… 2… 1…", "There it goes!"],
   garden: ["Right in the sun.", "Three tiny seeds.", "I see roots!", "Rain, on cue.", "Oh, it’s pink!"],
   print: ["Hold that view!", "A little snow…", "One more blue.", "A star goes here.", "Look up!"],
+  film: ["What if cats sailed?", "A sea of stars.", "We have a captain!", "Lights down…", "Bon voyage!"],
 };
 
 export const STEP_MS = [4400, 4300, 4300, 4300, 4800] as const;
@@ -43,6 +46,7 @@ export function illustration(text: string): Model {
     ["rocket", /\b(?:launch|build|make|fly|design|send)\b.{0,48}?\b(rocket|spaceship)s?\b/i],
     ["garden", /\b(?:grow|build|plant|make|design|start)\b.{0,48}?\b(forest|garden|flowers?|trees?)\b/i],
     ["print", /\b(?:paint|draw|make|capture|sketch|illustrate)\b.{0,48}?\b(northern lights|aurora(?: borealis)?)\b/i],
+    ["film", /\b(?:make|direct|shoot|produce|animate|create|screen|show)\b.{0,48}?\b(?:film|movie|video|animation)s?\b/i],
   ];
   let result: Model = "note";
   let first = Infinity;
@@ -105,6 +109,7 @@ export function castProject(bots: Bot[], run: Run): Bot[] {
     // the table for their part and stays to see the finished piece.
     const joined = run.crew.slice(1, run.step + 1).includes(bot.id);
     const zone: Zone = run.step === 0 && active ? "board"
+      : run.project === "film" && run.step === 3 && active ? "nook"
       : active || joined || run.step >= 3 ? "table" : "desk";
     const text = run.orders.filter((order) => order.bot === bot.id).map((order) => order.text).join("\n");
     if (text) return { ...bot, zone, ...taskDetails(text), speech: null };

@@ -3,6 +3,7 @@ import { BOT_IDS, type BotId } from "../bots.ts";
 import { Skyline, Floorboards, Rug, Lamp, StudioCat } from "./Lodge.tsx";
 import { Keepsakes, Workbench } from "./Workbench.tsx";
 import { Sketch } from "./Props.tsx";
+import { Screening } from "./Film.tsx";
 import type { Model, Run } from "./projects.ts";
 import { COUNTER_DEPTH, DESK, RACK, SEAT, type Plan, type Point } from "./plan.ts";
 
@@ -339,12 +340,17 @@ const Furnishings = memo(function Furnishings({ plan, daylight, model }: {
   );
 });
 
-export const Room = memo(function Room({ plan, daylight, run, shelf }: {
-  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[];
+export const Room = memo(function Room({ plan, daylight, run, shelf, projector }: {
+  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[]; projector?: Point;
 }) {
   return (
     <>
       <Furnishings plan={plan} daylight={daylight} model={run?.project} />
+      {run?.project === "film" && run.step === 4 && (
+        <Layer plan={plan} z={plan.table.y - 1}>
+          <Screening plan={plan} source={projector} />
+        </Layer>
+      )}
       <Layer plan={plan} z={plan.table.y}>
         <WarTable plan={plan} clear={!!run || !!shelf?.length} />
         {run ? <Workbench plan={plan} run={run} /> : !!shelf?.length && <Keepsakes plan={plan} items={shelf} />}
