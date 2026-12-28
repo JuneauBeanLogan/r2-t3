@@ -4,7 +4,7 @@ R2-T3 is a standalone studio layer. T3 Code remains the control plane for coding
 
 R2-T3 does not fork or patch T3 Code.
 
-The modeled efficiency case and 7-rung ladder live in [EFFICIENCY_CASE.md](./EFFICIENCY_CASE.md).
+The modeled efficiency case and 7-rung ladder live in [EFFICIENCY_CASE.md](./EFFICIENCY_CASE.md). The wire contract lives in [STUDIO_BUS_PROTOCOL.md](./STUDIO_BUS_PROTOCOL.md).
 
 ## System map
 

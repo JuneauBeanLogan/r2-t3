@@ -10,6 +10,7 @@ export class StudioBus {
   readonly store = new LabStore();
   private listeners = new Set<BusListener>();
   private seen = new Set<string>();
+  private recent: StudioEvent[] = [];
   private logPath: string | null;
 
   constructor(options: { logPath?: string | null } = {}) {
@@ -29,6 +30,7 @@ export class StudioBus {
     }
     this.store.apply(event);
     this.seen.add(event.id);
+    this.remember(event);
     this.append(event);
     const state = this.store.snapshot();
     for (const listener of this.listeners) listener(event, state);
@@ -39,6 +41,13 @@ export class StudioBus {
     return this.store.snapshot();
   }
 
+  eventsAfter(lastEventId: string | null): StudioEvent[] {
+    if (!lastEventId) return [];
+    const index = this.recent.findIndex((event) => event.id === lastEventId);
+    if (index < 0) return [...this.recent];
+    return this.recent.slice(index + 1);
+  }
+
   private replay(): void {
     if (!this.logPath || !existsSync(this.logPath)) return;
     const lines = readFileSync(this.logPath, "utf8").split("\n").filter(Boolean);
@@ -47,7 +56,13 @@ export class StudioBus {
       if (this.seen.has(event.id)) continue;
       this.store.apply(event);
       this.seen.add(event.id);
+      this.remember(event);
     }
+  }
+
+  private remember(event: StudioEvent): void {
+    this.recent.push(event);
+    if (this.recent.length > 500) this.recent.shift();
   }
 
   private append(event: StudioEvent): void {

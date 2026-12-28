@@ -16,6 +16,8 @@ Living Lab is a labeled simulator, not a live bot fleet.
 - Project: [https://r2-t3.apps.grok.bot](https://r2-t3.apps.grok.bot)
 - Efficiency case: [docs/EFFICIENCY_CASE.md](./docs/EFFICIENCY_CASE.md)
 - Architecture: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- Studio Bus protocol: [docs/STUDIO_BUS_PROTOCOL.md](./docs/STUDIO_BUS_PROTOCOL.md)
+- Custom agent example: [examples/custom-agent-adapter.ts](./examples/custom-agent-adapter.ts)
 - Security: [SECURITY.md](./SECURITY.md)
 - Contributing: [CONTRIBUTING.md](./CONTRIBUTING.md)
 - License: [LICENSE](./LICENSE)

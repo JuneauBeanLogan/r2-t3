@@ -20,6 +20,10 @@ export interface ServerOptions {
   demoBurst?: () => { ok: true; durationMs: number };
 }
 
+function studioFrame(event: StudioEvent, state: LabState): string {
+  return `id: ${event.id}\nevent: studio\ndata: ${JSON.stringify({ event: redactEvent(event), state: redactState(state) })}\n\n`;
+}
+
 function corsOrigin(req: IncomingMessage, origins: string[]): string | null {
   const origin = req.headers.origin;
   if (!origin) return null;
@@ -111,7 +115,7 @@ export function startServer(options: ServerOptions) {
   const clients = new Set<ServerResponse>();
 
   bus.subscribe((event, state) => {
-    const payload = `event: studio\ndata: ${JSON.stringify({ event: redactEvent(event), state: redactState(state) })}\n\n`;
+    const payload = studioFrame(event, state);
     for (const client of clients) client.write(payload);
   });
 
@@ -128,7 +132,7 @@ export function startServer(options: ServerOptions) {
         res.writeHead(204, {
           "access-control-allow-origin": origin,
           "access-control-allow-methods": "GET,POST,OPTIONS",
-          "access-control-allow-headers": "content-type,authorization,webhook-id,webhook-timestamp,webhook-signature,x-mcp-subscription-id",
+          "access-control-allow-headers": "content-type,authorization,last-event-id,webhook-id,webhook-timestamp,webhook-signature,x-mcp-subscription-id",
         });
         res.end();
         return;
@@ -173,6 +177,10 @@ export function startServer(options: ServerOptions) {
         if (origin) sseHeaders["access-control-allow-origin"] = origin;
         res.writeHead(200, sseHeaders);
         res.write(`event: snapshot\ndata: ${JSON.stringify(redactState(bus.snapshot()))}\n\n`);
+        const lastEventId = typeof req.headers["last-event-id"] === "string" ? req.headers["last-event-id"] : null;
+        for (const missed of bus.eventsAfter(lastEventId)) {
+          res.write(studioFrame(missed, bus.snapshot()));
+        }
         clients.add(res);
         req.on("close", () => clients.delete(res));
         return;

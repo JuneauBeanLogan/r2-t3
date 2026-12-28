@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@r2-t3/shared": ["../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["./custom-agent-adapter.ts"]
+}
