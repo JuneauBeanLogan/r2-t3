@@ -209,7 +209,7 @@ test("a personal stack survives reload and follows a sample without connecting t
   const rail = page.getByRole("group", { name: "Office equipment" });
   const dialog = page.getByRole("dialog", { name: "My stack" });
   await rail.getByRole("button", { name: "Google Flow" }).tap();
-  await page.getByRole("dialog", { name: "Google Flow" }).getByRole("button", { name: "My stack" }).tap();
+  await page.getByRole("dialog", { name: "Office projector" }).getByRole("button", { name: "My stack" }).tap();
   const link = dialog.getByRole("link", { name: /Open Google Flow/ });
   await expect(link).toHaveAttribute("href", "https://flow.google.com/");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");

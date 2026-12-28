@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { goToView } from "./views.ts";
 
@@ -144,12 +145,159 @@ test("a render requires the reviewed text and an explicit payment gesture, even 
   expect(renders).toEqual([]);
   await render.tap();
   await pay.tap();
-  await expect(page.getByText("Gemini is filming your scene…")).toBeVisible();
-  await expect(button(page, "Minimize Flow")).toHaveCount(0);
+  const cinema = page.getByRole("dialog", { name: "Office cinema" });
+  await expect(cinema.getByText("Gemini is filming your scene…")).toBeVisible();
+  await expect(cinema).toContainText(prompt);
   await expect.poll(() => renders).toEqual([{ prompt, aspect: "9:16", approve: "paid-google-video" }]);
+  await button(page, "Stop waiting").tap();
+  await expect(cinema.getByRole("alert")).toContainText("charge");
+  await button(page, "Return to draft").tap();
+  await expect(draft).toHaveValue(prompt);
   await button(page, "Close Flow").tap();
   await button(page, "Google Flow").tap();
   await expect(page.getByRole("alert")).toContainText(/billing/);
   await expect(draft).toHaveValue(prompt);
   expect(renders).toHaveLength(1);
+});
+
+test("one approved idea reaches the office as a playable, downloadable film without copying or paying twice", async ({ page }) => {
+  const idea = "like a paper cat at sea, moon coming up";
+  const prompt = "A paper cat sails across a fjord. The moon rises.";
+  const calls: unknown[] = [];
+  page.on("request", req => {
+    if (req.url().endsWith("/r2-flow/prompt")) calls.push([req.headers()["x-r2-writer"], req.postDataJSON()]);
+    if (req.url().endsWith("/r2-flow/render")) calls.push(["render", req.postDataJSON()]);
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async () => { document.body.dataset.copied = "yes"; },
+    } });
+    window.open = () => { document.body.dataset.popup = "yes"; return null; };
+  });
+  // Hold only the transport. The approved body still goes to the real lab
+  // middleware and both provider calls terminate in fixture-providers.mjs.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/r2-flow/render", async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto("/#flow");
+  await page.getByRole("textbox", { name: "What’s the scene?" }).fill(idea);
+  await page.getByRole("button", { name: /Render here with Gemini/ }).tap();
+  const confirm = page.getByRole("group", { name: "Confirm video generation" });
+  await expect(confirm).toContainText("Claude Sonnet");
+  await expect(confirm).toContainText("Gemini API");
+  expect(calls).toEqual([]);
+  await button(page, "Pay & render").tap();
+  const cinema = page.getByRole("dialog", { name: "Office cinema" });
+  await expect(cinema).toContainText(prompt);
+  await expect(page).toHaveURL(/#office$/);
+  await button(page, "Minimize screening").tap();
+  await button(page, "Watch the projector").tap();
+  await expect(cinema).toContainText(prompt);
+  await button(page, "Minimize screening").tap();
+  await goToView(page, "Threads");
+  release();
+  await expect(button(page, "Your film is ready")).toBeVisible();
+  await expect(cinema).toHaveCount(0);
+  await button(page, "Your film is ready").tap();
+
+  const video = cinema.locator("video");
+  await expect(video).toBeInViewport({ ratio: .98 });
+  await expect(video).toHaveJSProperty("playsInline", true);
+  await expect(video).toHaveJSProperty("muted", true);
+  await button(page, "Play film").tap();
+  await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.currentTime)).toBeGreaterThan(0);
+  await expect(button(page, "Replay film")).toBeVisible({ timeout: 12_000 });
+  await button(page, "Replay film").tap();
+  await expect(button(page, "Pause film")).toBeVisible();
+  const saving = page.waitForEvent("download");
+  await cinema.getByRole("link", { name: "Save video" }).tap();
+  const download = await saving;
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
+  expect(await readFile(await download.path())).toEqual(await readFile(new URL("./fixtures/projector.mp4", import.meta.url)));
+  await button(page, "Back to office").tap();
+  await button(page, "Google Flow").tap();
+  await button(page, "Replay in office").tap();
+  await expect(video).toBeVisible();
+  await button(page, "Edit idea").tap();
+  await button(page, "Use the free guide").tap();
+  await page.getByRole("textbox", { name: "What’s the scene?" }).fill("A fox on a hill");
+  await button(page, "Shape my prompt").tap();
+  const previous = page.getByRole("link", { name: /Save last Gemini film/ });
+  await expect(previous).toBeVisible();
+  const secondSave = page.waitForEvent("download");
+  await previous.tap();
+  expect(await readFile(await (await secondSave).path())).toEqual(await readFile(await download.path()));
+  await button(page, "Close Flow").tap();
+  await goToView(page, "Talk to R2-T3");
+  await page.getByRole("textbox", { name: "Message R2-T3" }).fill("Flow, a robot on wheels");
+  await expect(button(page, "Open Gemini projector…")).toBeVisible();
+  await expect(button(page, "Make film")).toHaveCount(0);
+  expect(calls).toEqual([
+    ["sonnet", { idea, aspect: "9:16", style: "auto" }],
+    ["render", { prompt, aspect: "9:16", approve: "paid-google-video" }],
+  ]);
+  await expect(page.locator("body")).not.toHaveAttribute("data-copied");
+  await expect(page.locator("body")).not.toHaveAttribute("data-popup");
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href]))).not.toMatch(/paper cat|fjord/);
+});
+
+test("a lost video response leaves the approved draft and billing warning recoverable", async ({ page }) => {
+  await page.clock.install();
+  let calls = 0;
+  // Simulate a lost connection on the phone before the request reaches the lab.
+  await page.route("**/r2-flow/render", () => { calls++; });
+  await page.goto("/#flow");
+  await button(page, "Try an idea").tap();
+  await button(page, "Use the free guide").tap();
+  await page.getByRole("button", { name: /Render here with Gemini/ }).tap();
+  await button(page, "Pay & render").tap();
+  await expect.poll(() => calls).toBe(1);
+  await button(page, "Minimize screening").tap();
+  await page.clock.fastForward(196_000);
+  await button(page, "Check your Flow draft").tap();
+  await expect(page.getByRole("alert")).toContainText("billing");
+  await button(page, "Return to draft").tap();
+  await expect(page.getByRole("textbox", { name: "Your Flow prompt" })).toHaveValue(/little orange cat/);
+  expect(calls).toBe(1);
+});
+
+test("Talk stays on device with paid services enabled and the same script can be offered to Gemini", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", req => { if (req.method() === "POST") posts.push(req.url()); });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "VideoEncoder", { value: undefined });
+  });
+  await page.goto("/#talk");
+  const message = page.getByRole("textbox", { name: "Message R2-T3" });
+  const make = button(page, "Make film");
+  await message.fill("Flow, a tiny rocket lifts off at dawn");
+  await make.tap();
+  await expect(page.getByRole("dialog", { name: "Office cinema" }).locator("canvas")).toBeVisible();
+  await button(page, "Back to office").tap();
+  await button(page, "Google Flow").tap();
+  const draft = page.getByRole("textbox", { name: "Your Flow prompt" });
+  await expect(draft).toHaveValue(/tiny rocket lifts off/);
+  const script = await draft.inputValue();
+  await expect(button(page, "Replay on device")).toBeVisible();
+  await page.getByRole("button", { name: /Render here with Gemini/ }).tap();
+  const confirm = page.getByRole("group", { name: "Confirm video generation" });
+  await expect(confirm).toContainText("Gemini API");
+  await expect(confirm).not.toContainText(/Sonnet|Anthropic/);
+  await button(page, "Cancel").tap();
+  await expect(draft).toHaveValue(script);
+
+  const edit = "A red rocket lifts off at dawn.";
+  await draft.fill(edit);
+  await button(page, "Close Flow").tap();
+  await goToView(page, "Talk to R2-T3");
+  await message.fill("Flow, a boat in the mist");
+  await expect(make).toHaveCount(0);
+  await button(page, "Open Gemini projector…").tap();
+  await expect(page.getByRole("textbox", { name: "What’s the scene?" })).toHaveValue("a boat in the mist");
+  await button(page, "Return to my prompt").tap();
+  await expect(draft).toHaveValue(edit);
+  expect(posts).toEqual([]);
 });

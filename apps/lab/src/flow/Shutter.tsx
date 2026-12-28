@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { FLOW_URL } from "./brief.ts";
 
-type Action = "shape" | "working" | "transfer" | "open";
+type Action = "film" | "working" | "transfer" | "open";
 
 // The ring stays still on the camera body. Only the iris moves.
 function Iris({ action }: { action: Action }) {
@@ -24,7 +24,7 @@ function Iris({ action }: { action: Action }) {
           <circle className="exposure" r="37" pathLength="100" strokeWidth="3.6" strokeDasharray="18 32" />
           <path strokeWidth="4.2" strokeLinecap="round" d="M-12 0h.01 M0 0h.01 M12 0h.01" />
         </>
-      ) : action === "shape" ? (
+      ) : action === "film" ? (
         <g className="aperture" stroke="#103445" strokeWidth="2" strokeLinejoin="round">
           <circle r="17" />
           {[0,1,2,3,4,5].map((i) => <path key={i} d="M-7 -15.49V4" transform={`rotate(${i * 60})`} />)}
@@ -57,7 +57,7 @@ export function Shutter({ action, label, caption, left, right, disabled, onClick
       ) : action === "open" ? (
         <a className="shutter-main" href={FLOW_URL} aria-describedby={description} target="_blank" rel="noopener noreferrer">{content}</a>
       ) : (
-        <button className="shutter-main" type={action === "shape" ? "submit" : "button"}
+        <button className="shutter-main" type="button"
           onClick={onClick} disabled={disabled} aria-describedby={description}>{content}</button>
       )}
       {right && <div className="shutter-right">{right}</div>}

@@ -4,6 +4,7 @@ import { BotFigure } from "../BotFigure.tsx";
 import { Equipment } from "../office/Equipment.tsx";
 import { Sky } from "../office/Sky.tsx";
 import { Sketch } from "./Sketch.tsx";
+import { Proof } from "../cinema/Proof.tsx";
 import { STYLES, type FlowBrief, type Style, type Writer } from "./brief.ts";
 import "./workshop.css";
 
@@ -120,7 +121,8 @@ function ScreeningRoom({ brief, glow }: { brief: FlowBrief; glow: string }) {
       <rect x="17" y="20" width="94" height="60" fill="#211e34" />
       <svg key={brief.aspect} x={tall ? 47 : 17} y={tall ? 20 : 23.5} width={tall ? 34 : 94}
         height={tall ? 60 : 53} viewBox="0 0 72 46" preserveAspectRatio="xMidYMid slice" className="wall-sketch">
-        {brief.idea.trim() ? <Sketch look={brief.style} idea={brief.idea} /> : <Artwork look={brief.style} />}
+        {!brief.idea.trim() ? <Artwork look={brief.style} />
+          : __R2_FLOW__.render ? <Sketch look={brief.style} idea={brief.idea} /> : <Proof brief={brief} />}
       </svg>
       <path className="shot-finder" d={tall
         ? "M43 28V21h-7m49 7V21h7M43 72v7h-7m49-7v7h7"

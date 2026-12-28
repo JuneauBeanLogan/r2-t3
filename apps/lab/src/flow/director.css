@@ -197,6 +197,11 @@
   min-height: calc(var(--copy) * 3.93 + 1px);
 }
 .flow-input { margin-right: 29px; }
+.flow-options { display: flex; align-items: center; gap: 6px; padding-right: 34px; }
+.flow-options .flow-link { font-size: 13px; }
+.flow-options small { color: var(--gold); font-size: 11px; }
+.flow-idea .flow-input { min-height: calc(var(--copy) * 2.64 + 1px); }
+.flow-idea .flow-input .icon-button { bottom: -44px; }
 .flow-input .icon-button {
   position: absolute;
   right: -44px;
@@ -233,20 +238,27 @@
   text-wrap: pretty;
 }
 .flow-error { padding: 7px var(--page); }
+.flow .keep-film {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  font-size: 13px;
+  color: var(--cream);
+}
+.flow .keep-film a { display: inline-flex; align-items: center; color: var(--mint); font-weight: 600; }
 .flow .use-note { margin-inline: var(--page); text-align: left; }
 .flow-confirm {
   padding: 8px 0 0;
   font-size: 14px;
   color: var(--gold);
 }
-.flow-review .flow-confirm { padding: var(--gap) var(--page); }
+.flow-idea > .flow-confirm, .flow-review .flow-confirm { padding: var(--gap) var(--page); }
 .flow-confirm a { text-decoration: underline; }
 .flow-format { display: flex; justify-content: space-between; gap: 10px; }
 .flow-format button { color: var(--mint); }
 .flow-review > .flow-link { justify-content: center; }
-.flow-clip { padding-inline: var(--page); font-size: 14px; }
-.flow-clip a { display: inline-flex; align-items: center; color: var(--mint); }
-.flow-clip video { display: block; width: 100%; max-height: 38dvh; }
 .director-note {
   flex: 1;
   padding-inline: var(--page);

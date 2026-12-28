@@ -30,6 +30,13 @@ export const PROMPT_LIMIT = 2400;
 // The workspace writer adds to an intact idea. Leave room for its two
 // sentences plus the timing, frame and look. A longer idea can use the guide.
 export const WORKSPACE_IDEA_LIMIT = PROMPT_LIMIT - 600;
+
+// The quick action in Talk can use the selected local workspace model.
+// It never starts billable work. The caption and the director share this rule.
+export function quickWriter(selected: Writer | null, idea: string) {
+  return selected === "qwen" && idea.length <= WORKSPACE_IDEA_LIMIT ? "qwen" : null;
+}
+
 export const FLOW_URL = "https://flow.google.com/";
 
 export function isAspect(aspect: unknown): aspect is Aspect {

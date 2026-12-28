@@ -12,7 +12,14 @@ describe("the projector in Talk", () => {
     const idea = "Muse, make a short film about Mars";
     expect(filmDraft(idea)).toEqual({ idea, addressed: false });
     expect(filmDraft("Check the data flow")).toBeNull();
+    expect(filmDraft("Review the video encoder")).toBeNull();
   });
+
+  it.each(["Animate a dog chasing a ball", "generate a clip of a whale in space", "a movie about a fox"])(
+    "offers the projector without taking over a regular message for %s", (idea) => {
+      expect(filmDraft(idea)).toEqual({ idea, addressed: false });
+      expect(filmDraft(idea, false)).toBeNull();
+    });
 
   it("never turns an addressed scene into a simulator command when the projector is unavailable", () => {
     const scene = "Dot, launch the rocket";

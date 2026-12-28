@@ -289,6 +289,12 @@
   color: var(--soft);
   text-wrap: pretty;
 }
+.film-choices { display: flex; justify-content: center; align-items: center; gap: 14px; margin-inline: var(--gutter); }
+.film-choices .offer-flow { margin-inline: 0; text-wrap: balance; }
+.film-choices .offer-flow:first-child { text-align: left; flex-shrink: 0; max-width: 60%; }
+.film-choices .offer-flow:only-child { max-width: none; text-align: center; }
+.film-choices .offer-flow:first-child::after { display: none; }
+.film-choices .offer-flow small { display: block; color: var(--soft); font-size: 11px; font-weight: 450; }
 .offer-flow {
   display: flex;
   align-items: center;
@@ -410,9 +416,10 @@
 /* A landscape iPhone can leave less than two rows of room above the keyboard. */
 @container talk (height < 120px) {
   .board-slot, .prompt-hint { display: none; }
-  .offer-flow { flex: none; position: absolute; bottom: 0; left: var(--gutter); width: 150px; gap: 5px; line-height: 1.2; }
-  .offer-flow::after { display: none; }
-  .offer-flow + .composer { padding-left: calc(var(--gutter) + 154px); }
+  .film-choices { position: absolute; bottom: 0; left: 0; max-width: 40%; gap: 8px; }
+  .film-choices .offer-flow { font-size: 12px; gap: 4px; line-height: 1.15; }
+  .offer-flow::after, .offer-flow .equipment { display: none; }
+  .film-choices + .composer { padding-left: calc(41% + var(--gutter)); }
 }
 
 @keyframes run-in { from { transform: translateX(min(-60vw, -320px)); } }

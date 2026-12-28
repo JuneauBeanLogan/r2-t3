@@ -5,6 +5,8 @@ import "./ticket.css";
 const labels: Record<Ticket, [string, string]> = {
   writing: ["Writing", "Writing your Flow prompt"],
   framing: ["Finishing", "Finishing your Flow prompt. Camera note ready."],
+  filming: ["Filming", "Watch the projector"],
+  premiere: ["Play", "Your film is ready"],
   ready: ["Ready", "Flow prompt ready"],
   attention: ["Check", "Check your Flow draft"],
 };
@@ -19,7 +21,7 @@ export function FlowTicket({ state, onOpen }: { state: Ticket | null; onOpen: ()
         <button type="button" className="flow-ticket" data-ticket={state} onClick={onOpen}
           aria-label={labels[state][1]} aria-haspopup="dialog">
           <Equipment machine="projector" />
-          <span><small>Google Flow</small>{labels[state][0]}</span>
+          <span><small>Projector</small>{labels[state][0]}</span>
         </button>
       )}
     </>

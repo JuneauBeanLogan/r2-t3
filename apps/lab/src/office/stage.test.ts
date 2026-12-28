@@ -67,6 +67,50 @@ afterEach(() => {
 });
 
 describe("Office walkers", () => {
+  it("keeps the projectionist beside the storyboard when the phone rotates", () => {
+    const portrait = portraitPlan(672);
+    const { stage } = setup(portrait);
+    stage.setReduced(true);
+    stage.setBots([bot("muse", "table")], undefined, "muse");
+    for (const plan of [portrait, WIDE, portrait]) {
+      stage.layout(plan, 1);
+      expect(stage.whereIs("muse").x).toBeGreaterThan(plan.table.x + plan.table.width / 2);
+    }
+  });
+
+  it("starts a screening once, only after the projectionist actually reaches the shelf", () => {
+    const { stage, run } = setup();
+    const arrived = vi.fn();
+    stage.setBots([bot("muse", "desk"), bot("dot", "nook")]);
+    stage.start();
+    stage.onArrival("muse", "nook", arrived);
+    stage.setBots([bot("muse", "nook"), bot("dot", "desk")], { x: 340, y: 220 });
+    expect(arrived).not.toHaveBeenCalled();
+    run(340);
+    stage.stop();
+    run(5000);
+    expect(arrived).not.toHaveBeenCalled();
+    stage.layout(WIDE, .6);
+    stage.start();
+    run(6000);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    stage.measure();
+    stage.setReduced(true);
+    expect(arrived).toHaveBeenCalledTimes(1);
+  });
+
+  it("honors an abandoned walk and an immediate reduced-motion arrival", () => {
+    const { stage } = setup();
+    const arrived = vi.fn();
+    stage.setBots([bot("muse", "nook")]);
+    const stop = stage.onArrival("muse", "nook", arrived);
+    stop();
+    stage.setReduced(true);
+    expect(arrived).not.toHaveBeenCalled();
+    stage.onArrival("muse", "nook", arrived);
+    expect(arrived).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an inactive cast out of motion and stops updating settled positions", () => {
     const { stage, run, mutations, nodes, pending } = setup();
     stage.setBots([bot("dot", "board")]);

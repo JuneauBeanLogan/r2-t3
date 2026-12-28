@@ -66,6 +66,27 @@ export class Stage {
   private readonly positions = new WeakMap<HTMLElement, Point>();
   private controls: Bounds[] = [];
   private operator?: Point;
+  private reviewing?: BotId;
+  private delivery?: { id: BotId; zone: Zone; onArrival: () => void };
+
+  /** Fires on actual arrival, including a reduced-motion cut or a resize.
+   * Simulated detours and pauses must never start the projector. */
+  onArrival(id: BotId, zone: Zone, onArrival: () => void) {
+    const delivery = { id, zone, onArrival };
+    this.delivery = delivery;
+    this.checkArrival();
+    return () => { if (this.delivery === delivery) this.delivery = undefined; };
+  }
+
+  private checkArrival() {
+    if (!this.delivery) return;
+    const { id, zone, onArrival } = this.delivery;
+    const actor = this.actors[id];
+    if (this.active.includes(actor) && actor.zone === zone && !actor.path.length) {
+      this.delivery = undefined;
+      onArrival();
+    }
+  }
 
   constructor(plan: Plan) {
     this.plan = plan;
@@ -194,9 +215,11 @@ export class Stage {
     this.wake();
   }
 
-  setBots(bots: Bot[], operator?: Point): void {
+  setBots(bots: Bot[], operator?: Point, reviewing?: BotId): void {
     const moved = this.operator !== operator;
     this.operator = operator;
+    const lastReviewer = this.reviewing;
+    this.reviewing = reviewing;
     const previous = this.active;
     const departures: Actor[] = [];
     this.active = BOT_IDS.filter((id) => bots.some((bot) => bot.id === id)).map((id) => this.actors[id]);
@@ -215,7 +238,8 @@ export class Stage {
       actor.still = bot.mood === "paused" || bot.mood === "away";
       actor.working = bot.mood === "working";
       if (actor.still) actor.speed = 0;
-      if (actor.home !== bot.zone || (!actor.working && actor.zone !== bot.zone) || (moved && bot.zone === "nook")) {
+      const switchSide = bot.zone === "table" && (actor.id === lastReviewer) !== (actor.id === reviewing);
+      if (actor.home !== bot.zone || (!actor.working && actor.zone !== bot.zone) || (moved && bot.zone === "nook") || switchSide) {
         actor.home = bot.zone;
         this.assign(actor, bot.zone);
         departures.push(actor);
@@ -261,6 +285,11 @@ export class Stage {
     const used = this.active.filter((other) => other !== actor).map((other) =>
       this.canMove(other) ? other.target : other);
     if (zone === "nook" && this.operator) return standingRoom(this.plan, this.operator, used);
+    if (zone === "table" && actor.id === this.reviewing) {
+      // The prints cover the back edge of the table. Leave the face clear.
+      const side = Object.values(this.plan.spots.table).reduce((a, b) => a.x > b.x ? a : b);
+      return standingRoom(this.plan, side, used);
+    }
     const spots = Object.values(this.plan.spots[zone]).sort((a, b) => distance(from, a) - distance(from, b));
     const available = spots.find((point) => used.every((other) => distance(point, other) >= 44 * this.plan.figure));
     return available ?? standingRoom(this.plan, spotFor(this.plan, actor.id, zone), used);
@@ -435,6 +464,7 @@ export class Stage {
       }
     }
 
+    this.checkArrival();
     // Reserve all faces before placing any labels. Stable cast order avoids
     // two labels trading places every time their characters cross paths.
     for (const actor of this.active) {

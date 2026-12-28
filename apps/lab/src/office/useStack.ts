@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { place, readStack, type Pin } from "./stack.ts";
+import type { Studio } from "../cinema/film.ts";
 import { useDirector } from "../flow/useDirector.ts";
 
 const STORAGE = "r2-t3:my-stack";
@@ -21,13 +22,37 @@ export function useStack(active: boolean, demo: boolean) {
   const [directing, setDirecting] = useState(false);
   const director = useDirector(active && slot !== null && directing);
 
-  function resume() {
+  function edit() {
+    if (director.screen) {
+      const { draft, screen } = director;
+      if (screen.film && screen.film.take === draft.result && !draft.result?.edited && !draft.result?.originalCamera) {
+        director.update({ ...draft, reviewing: false });
+      }
+      director.leave();
+    }
     setSlot(Math.max(0, pins.indexOf("flow")));
     setDirecting(true);
   }
 
+  function resume() {
+    if (!director.screen) return edit();
+    open(null);
+    director.rejoin();
+  }
+
+  function project(kind: Studio, talk?: string) {
+    void director.run({ kind, talk });
+    open(null);
+  }
+
+  function replay() {
+    director.replay();
+    open(null);
+  }
+
   useLayoutEffect(() => {
     if (!active) {
+      if (director.watching) director.leave();
       setSlot(null);
       return;
     }
@@ -42,9 +67,10 @@ export function useStack(active: boolean, demo: boolean) {
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [active, pins]);
+  }, [active, pins, !!director.screen]);
 
   function open(index: number | null, direct = false) {
+    if (direct && index !== null && pins[index] === "flow" && director.screen) return resume();
     if (!direct && location.hash === "#flow") history.replaceState(null, "", "#office");
     setSlot(index);
     setDirecting(direct && index !== null && pins[index] === "flow");
@@ -55,6 +81,10 @@ export function useStack(active: boolean, demo: boolean) {
   const { draft, pending, ticket } = director;
   const { brief, result } = draft;
   const source = result?.source;
+  // Opening a new idea is reversible. Starting a one-tap film replaces the
+  // previous take, so guard unsaved edits and paid video separately.
+  const protectTake = !!result?.edited || !!result?.originalCamera || !!result?.renderUnconfirmed ||
+    !!result?.clip || director.last?.kind === "gemini";
   const resumeFlow = !!pending || !!ticket || (!!brief.idea.trim() &&
     (!source || brief.idea !== source.idea || brief.aspect !== source.aspect || brief.style !== source.style));
 
@@ -76,7 +106,7 @@ export function useStack(active: boolean, demo: boolean) {
       setTemporary(true);
     }
   }
-  return { pins, slot, open, close: () => open(null), equip, temporary, directing, director, develop, resume, resumeFlow };
+  return { pins, slot, open, close: () => open(null), equip, temporary, directing, director, develop, resume, resumeFlow, protectTake, project, edit, replay };
 }
 
 export type PersonalStack = ReturnType<typeof useStack>;

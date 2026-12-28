@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
 import type { BotApproval, Lab } from "../useLab.ts";
@@ -6,6 +6,8 @@ import type { Assignment } from "../office/projects.ts";
 import { Equipment } from "../office/Equipment.tsx";
 import { Composer } from "./Composer.tsx";
 import { Observatory } from "./Observatory.tsx";
+import { describe, storyboard } from "../cinema/story.ts";
+import { quickWriter, type Writer } from "../flow/brief.ts";
 import { filmDraft } from "./projector.ts";
 import { SummonStage, usePerformers, type Performer } from "./SummonStage.tsx";
 import { approvalLine, type Conversation, type Entry } from "./useConversation.ts";
@@ -39,15 +41,19 @@ function welcomeLine(called: BotId[], about: BotId | null, forFlow = false): str
   if (about) return "About " + PROFILES[about].name;
 }
 
-export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop, resumeFlow }: {
+export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop, onFilm, resumeFlow, filmWriter }: {
   active: boolean; lab: Lab; conversation: Conversation; onVisit: Visit; writing: boolean; onSent: () => void;
   onDevelop?: (idea: string) => void;
+  onFilm?: (idea: string) => void;
   resumeFlow?: boolean;
+  filmWriter: Writer | null;
 }) {
   const { about, setAbout, send } = conversation;
+  const format = useId();
   const draft = useDraft(active);
   const { text, type, field } = draft;
   const film = filmDraft(text, !!onDevelop);
+  const withQwen = film && quickWriter(filmWriter, film.idea);
   useLayoutEffect(() => {
     if (active && writing) field.current?.focus();
   }, [active, field, writing]);
@@ -161,10 +167,20 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
         <p className="prompt-hint" role="status">Try “Grow a tiny garden” or “Launch a rocket”. For a video prompt, start with “Flow,” and describe a scene.</p>
       )}
       {film?.hint && <p className="prompt-hint" role="status">{film.hint}</p>}
-      {onDevelop && film && !film.hint && !draft.speech.listening && <button type="button" className="offer-flow" aria-haspopup="dialog"
-        aria-description={resumeFlow ? "Your new idea stays in Talk." : undefined} onClick={visitProjector}>
-        <Equipment machine="projector" />{resumeFlow ? "Return to current Flow draft" : "Shape a video prompt in Flow"}
-      </button>}
+      {onDevelop && film && !film.hint && !draft.speech.listening && <div className="film-choices">
+        {onFilm && !resumeFlow && <button type="button" className="offer-flow" aria-label="Make film" aria-describedby={format} onClick={() => {
+          field.current?.blur();
+          onFilm(film.idea);
+        }}>
+          <Equipment machine="projector" /><span>Make film<small id={format}>{describe(storyboard({
+            source: { idea: film.idea, style: "auto", aspect: "9:16" }, text: film.idea, writer: null,
+          }))} · {withQwen ? "Workspace Qwen" : "On device"}</small></span>
+        </button>}
+        <button type="button" className="offer-flow" aria-haspopup="dialog"
+          aria-description={resumeFlow ? "Your new idea stays in Talk." : undefined} onClick={visitProjector}>
+          {resumeFlow ? "Return to current Flow draft" : __R2_FLOW__.render ? "Open Gemini projector…" : "Shape a video prompt in Flow"}
+        </button>
+      </div>}
       <Composer canSend={canSend} toFlow={film?.addressed} active={active} draft={draft} about={about}
         onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>

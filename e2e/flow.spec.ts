@@ -14,7 +14,7 @@ test("a rough idea becomes an editable private prompt and follows you back to th
     if (new URL(req.url()).origin !== baseURL || req.method() !== "GET") outbound.push(req.url());
   });
   await page.goto("/#flow");
-  await expect(page.getByRole("dialog", { name: "Google Flow" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Office projector" })).toBeVisible();
   await expect(button(page, "Shape my prompt")).toBeDisabled();
   await expect(page.locator(".flow")).toContainText("Built-in guide");
   await button(page, "Try an idea").tap();
@@ -22,7 +22,7 @@ test("a rough idea becomes an editable private prompt and follows you back to th
   await button(page, "Paper cutout").tap();
   await button(page, "Wide 16:9").tap();
   await button(page, "Shape my prompt").tap();
-  await expect(page.getByRole("heading", { name: "Google Flow" })).toHaveAccessibleDescription("Your prompt is ready.");
+  await expect(page.getByRole("heading", { name: "Office projector" })).toHaveAccessibleDescription("Your prompt is ready.");
   await expect(prompt(page)).toHaveValue(/little orange cat.*16:9.*hand-cut paper.*reflection/);
   const revised = "A private draft with a blue paper boat.";
   await prompt(page).fill(revised);
@@ -79,6 +79,8 @@ test("only a tap copies the final edit and opens the fixed Flow URL without a pr
   await idea(page).fill("Um, can you make a video of a silver robot in a workshop?");
   await button(page, "Shape my prompt").tap();
   await expect(page.locator("body")).not.toHaveAttribute("data-copied");
+  await expect(button(page, "Copy only")).toHaveCount(0);
+  await button(page, "Export prompt").tap();
   await button(page, "Copy only").tap();
   await expect(page.locator("body")).toHaveAttribute("data-copied", await prompt(page).inputValue());
   await expect(page.getByRole("link", { name: "Open Flow" })).toBeVisible();
@@ -108,6 +110,7 @@ test("clipboard or popup denial leaves a one-tap link and recoverable text", asy
   await page.goto("/#flow");
   await button(page, "Try an idea").tap();
   await button(page, "Shape my prompt").tap();
+  await button(page, "Export prompt").tap();
   await button(page, "Copy & open Flow").tap();
   await expect(page.getByText(/Copy the selected text/)).toBeVisible();
   expect(await prompt(page).evaluate((area: HTMLTextAreaElement) => area.selectionEnd - area.selectionStart))
@@ -138,6 +141,8 @@ test("the director fits a small iPhone and remains reachable through rotation", 
   }
   await button(page, "Shape my prompt").tap();
   await page.setViewportSize({ width: 320, height: 568 });
+  await expect(button(page, "Make film")).toBeInViewport({ ratio: .98 });
+  await button(page, "Export prompt").tap();
   await expect(button(page, "Copy & open Flow")).toBeInViewport({ ratio: .98 });
   await expect(prompt(page)).toBeEditable();
 });

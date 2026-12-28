@@ -96,7 +96,7 @@ function Simulator({ lab }: { lab: Lab }) {
   const [inspect, setInspect] = useState<BotId | null>(null);
   const [writing, setWriting] = useState(false);
   const stack = useStack(nav.tab === "office", !!sample);
-  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect && !follow && stack.slot === null);
+  const { studio, show } = useProject(lab, nav.tab === "office" && !inspect && !follow && stack.slot === null && !stack.director.watching);
   const conversation = useConversation(studio, show?.start);
   const heard = conversation.entries.filter((entry) => entry.from !== "you").length;
   const [read, setRead] = useState(0);
@@ -106,12 +106,14 @@ function Simulator({ lab }: { lab: Lab }) {
       clear();
     }
     else setWriting(false);
-    if (nav.tab !== "office") setInspect(null);
-  }, [nav.tab, heard, clear]);
+    // A desktop inspector holds its actor in place. A keyboard visit to the
+    // shelf must release that actor just as an outside pointer press does.
+    if (nav.tab !== "office" || stack.slot !== null || stack.director.watching) setInspect(null);
+  }, [nav.tab, heard, clear, stack.slot, stack.director.watching]);
 
   return (
     <Shell lab={studio} {...nav} ticket={stack.director.ticket} resume={stack.resume}
-      sample={sample?.state} player={nav.tab === "office" && !follow && show?.run &&
+      sample={sample?.state} player={nav.tab === "office" && !stack.director.watching && !follow && show?.run &&
         <Playback show={show} run={show.run} onPick={setInspect} />}
       previewing={!!follow} unread={nav.tab !== "talk" && heard > read}>
       {{
@@ -150,6 +152,11 @@ function Simulator({ lab }: { lab: Lab }) {
             writing={writing}
             onSent={() => setWriting(false)}
             resumeFlow={stack.resumeFlow}
+            filmWriter={stack.director.draft.writer}
+            onFilm={sample && !stack.protectTake ? (idea) => {
+              stack.project("studio", idea);
+              nav.select("office");
+            } : undefined}
             onDevelop={sample ? (idea) => {
               stack.develop(idea);
               nav.select("office");

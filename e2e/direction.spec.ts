@@ -49,6 +49,86 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await close?.(); });
 
+test("starts a local print on a camera note and discards it if the final direction changes", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Report one frame without involving a hardware codec, then offer live playback.
+    window.Worker = class extends Worker {
+      override postMessage() {
+        const body = document.body;
+        body.dataset.prints = String(Number(body.dataset.prints || 0) + 1);
+        queueMicrotask(() => {
+          this.dispatchEvent(new MessageEvent("message", { data: { frames: 1 } }));
+          this.dispatchEvent(new MessageEvent("message", { data: null }));
+        });
+      }
+    };
+  });
+  for (const same of [true, false]) {
+    replies.length = 0;
+    await page.goto(url);
+    await page.getByRole("textbox", { name: "What’s the scene?" }).fill(idea);
+    await button(page, /^Make film$/).tap();
+    await expect.poll(() => replies.length).toBe(1);
+    const reply = replies[0]!;
+    reply.write(record({ camera }));
+    await expect(page.getByRole("progressbar")).toHaveJSProperty("value", 1);
+    await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+    reply.end(record({ prompt: idea + ". " + (same ? camera : "Zoom out.") }));
+    await expect(page.locator(".picture canvas")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-prints", same ? "1" : "2");
+    expect(replies).toHaveLength(1);
+    await page.goto("about:blank");
+  }
+});
+
+for (const early of [false, true]) {
+  test(early ? "finish a slow Qwen shot here using its camera note" : "one Qwen request goes from a rough idea to an office screening", async ({ page, context }) => {
+    replies.length = 0;
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "VideoEncoder", { value: undefined });
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async () => { document.body.dataset.copied = "yes"; },
+      } });
+    });
+    const rough = "um like a small orange kitten sailing at night";
+    const shot = "Track the sailboat on the left third.";
+    if (early) {
+      await page.goto(url.replace("#flow", "#talk"));
+      await page.getByRole("textbox", { name: "Message R2-T3" }).fill("Flow, " + rough);
+      await expect(button(page, /^Make film$/)).toContainText("Workspace Qwen");
+    } else {
+      await page.goto(url);
+      await page.getByRole("textbox", { name: "What’s the scene?" }).fill(rough);
+      await expect(page.locator(".wall-sketch .film-proof")).toBeVisible();
+    }
+    expect(replies).toHaveLength(0);
+    await button(page, /^Make film$/).tap();
+    await expect.poll(() => replies.length).toBe(1);
+    const reply = replies[0]!;
+    const cinema = page.getByRole("dialog", { name: "Office cinema" });
+    await expect(cinema.getByRole("status")).toHaveText("Writing with Qwen");
+    reply.write(record({ camera: shot }));
+    await expect(cinema.getByText(shot)).toBeVisible();
+    if (early) {
+      await button(page, /^Finish on device$/).tap({ timeout: 12_000 });
+      await expect.poll(() => reply.destroyed).toBe(true);
+    } else {
+      await button(page, /Minimize screening/).tap();
+      await expect(page.locator(".room")).not.toContainText(shot);
+      reply.end(record({ prompt: "Sailing by moonlight. " + shot }));
+      await button(page, /Your film is ready/).tap();
+    }
+    await expect(cinema.locator(".picture canvas")).toBeVisible();
+    await button(page, /^Edit idea$/).tap();
+    await button(page, /Return to my prompt/).tap();
+    const prompt = page.getByRole("textbox", { name: "Your Flow prompt" });
+    expect(await prompt.inputValue()).toContain(shot);
+    await expect(page.locator("body")).not.toHaveAttribute("data-copied");
+    expect(context.pages()).toHaveLength(1);
+    expect(replies).toHaveLength(1);
+  });
+}
+
 async function start(page: Page) {
   replies.length = 0;
   await page.goto(url);

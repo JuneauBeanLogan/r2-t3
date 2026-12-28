@@ -31,7 +31,7 @@ pnpm test:e2e
 pnpm test:e2e --browser=webkit
 ```
 
-The [bus tests](./e2e/lab.spec.ts) run the real proxy and Studio Bus on loopback ports 4193 and 38973. The [workshop tests](./e2e/studio.spec.ts) and [Flow handoff tests](./e2e/flow.spec.ts) use a separate browser-only build on port 4194. The [connected director tests](./e2e/connected.spec.ts) run the actual HTTP handler on port 4195 with a [test-only provider stub](./e2e/fixture-providers.mjs). No T3 or provider account is needed. CI checks the shared contract and runs mobile Chromium and WebKit on Node 24.
+The [bus tests](./e2e/lab.spec.ts) run the real proxy and Studio Bus on loopback ports 4193 and 38973. The [workshop tests](./e2e/studio.spec.ts) and [Flow handoff tests](./e2e/flow.spec.ts) use a separate browser-only build on port 4194. The [cinema checks](./e2e/cinema.spec.ts) exercise real browser MP4 encoding, playback, scrubbing, cancellation and live canvas fallback. The [connected director tests](./e2e/connected.spec.ts) run the actual HTTP handler on port 4195 with a [test-only provider stub](./e2e/fixture-providers.mjs). No T3 or provider account is needed. CI checks the shared contract and runs mobile Chromium and WebKit on Node 24.
 
 ## Changing an integration
 

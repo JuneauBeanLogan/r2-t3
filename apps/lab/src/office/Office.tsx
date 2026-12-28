@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Cinema, Reel } from "../cinema/Cinema.tsx";
 import { OfficeFigure } from "./OfficeFigure.tsx";
 import type { Bot, BotId } from "../bots.ts";
 import type { Lab } from "../useLab.ts";
@@ -55,7 +56,7 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
   const selected = lab.bots.find((bot) => bot.id === open);
   const close = useCallback(() => onPick(null), [onPick]);
   const [project, choose] = useState<Project>("rocket");
-  const launch = show && !show.run && !stack.director.ticket && (
+  const launch = show && !show.run && !stack.director.watching && !stack.director.ticket && (
     <Launch show={show} project={project} choose={choose} onWrite={onWrite} />
   );
 
@@ -119,7 +120,7 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
   const alerts = attention + (attention === 1 ? " alert" : " alerts");
   return (
     <div className="office" data-monitor>
-      <Floor bots={bots} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} cast={cast}
+      <Floor bots={bots} active={active} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} cast={cast}
         following={watching?.bot.id} frozen={stale || !active} />
       <div className="studio-dock">
         {watching ? (
@@ -253,17 +254,39 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
   const [daylight, setDaylight] = useState(false);
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const [viewing, setViewing] = useState(false);
-  const run = show?.run;
+  const { director } = stack;
+  const screening = active && director.watching ? director.screen : null;
+  const run = screening ? undefined : show?.run;
   const shelf = show?.shelf;
-  const paused = frozen || run?.paused || viewing || stack.slot !== null;
-  // Only the browser demo can cast a helper. A project keeps the table,
-  // and a real T3 agent's identity, task and location are never repurposed.
-  const ticket = show && !run && !viewing ? stack.director.ticket : null;
-  const writer = ticket && stack.director.pending !== "render" ? stack.director.pending : null;
-  const helper = writer ? writer === "qwen" ? "muse" : "claude" : null;
-  const staged = useMemo(() => !helper ? bots : bots.map((bot): Bot =>
-    bot.id === helper && bot.mood === "working" ? { ...bot, zone: "table" } : bot), [bots, helper]);
-  const ambient = !cast && !run && !ticket;
+  const paused = screening ? !!cast && !!frozen : frozen || run?.paused || viewing || stack.slot !== null;
+  // Only the local simulator can cast an existing bot as a projectionist.
+  const ticket = show && !run && !viewing ? director.ticket : null;
+  const writer = director.pending && director.pending !== "render" && director.pending !== "draw" ? director.pending : null;
+  const drawing = !!screening && writer && !director.note;
+  const desired = screening?.writer ?? writer;
+  const preferred = !desired || desired === "qwen" ? "muse" : "claude";
+  const operatorId = show && screening ? bots.find(bot => bot.id === preferred && bot.mood === "working")?.id ??
+    bots.find(bot => bot.mood === "working")?.id : undefined;
+  const [studying, inspectFrames] = useState(false);
+  const sketching = drawing && screening?.kind === "studio" && !reduced;
+  useEffect(() => {
+    if (!operatorId || !sketching) return inspectFrames(false);
+    // Only use spare writing time. The camera note takes precedence over
+    // the trip to the table, even if it arrives halfway through the walk.
+    let timer: number | undefined;
+    const cancel = stage.onArrival(operatorId, "board", () => {
+      timer = window.setTimeout(() => inspectFrames(true), 1800);
+    });
+    return () => { window.clearTimeout(timer); cancel(); };
+  }, [operatorId, sketching, stage]);
+  const atTable = !!(studying && sketching);
+  const helper = operatorId ?? (ticket && writer && !director.screen ? preferred : null);
+  const staged = useMemo(() => !helper ? bots : bots.map((bot): Bot => {
+    if (bot.mood !== "working") return bot;
+    if (bot.id === helper) return { ...bot, zone: !operatorId || atTable ? "table" : drawing ? "board" : "nook" };
+    return operatorId ? { ...bot, zone: "desk" } : bot;
+  }), [bots, helper, operatorId, drawing, atTable]);
+  const ambient = !cast && !run && !ticket && !screening;
   const { speaker, meeting } = useDialogue(bots, !!show && ambient, reduced || paused);
   const plan = view?.plan ?? WIDE;
   const scale = view?.scale ?? 0;
@@ -273,10 +296,11 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
   const scenery = useMemo(() => hasRadio ? {
     ...plan, plants: inRoom ? [] : plan.plants.filter((_, i) => i !== (plan.id === "tall" ? 0 : 1)),
   } : plan, [plan, hasRadio, inRoom]);
-  const slot = ticket ? stack.pins.indexOf("flow") : slotFor(stack.pins, run);
-  const lit = run && (run.step === 3 || run.step === 4) ? slot : -1;
+  const flow = stack.pins.indexOf("flow");
+  const slot = screening ? flow < 0 ? 2 : flow : ticket ? flow : slotFor(stack.pins, run);
+  const lit = screening ? (drawing ? -1 : slot) : run && (run.step === 3 || run.step === 4) ? slot : -1;
   const equipment = useMemo(() => equipmentPosition(slot, plan, scale), [slot, plan, scale]);
-  const operator = run?.project === "film" && run.step === 3 ? equipment?.operator : undefined;
+  const operator = operatorId || (run?.project === "film" && run.step === 3) ? equipment?.operator : undefined;
   useLayoutEffect(() => {
     if (run || frozen) setViewing(false);
   }, [run, frozen]);
@@ -332,13 +356,15 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
   useLayoutEffect(() => stage.setReduced(reduced), [stage, reduced]);
   const errands = ambient && !meeting;
   useLayoutEffect(() => stage.setAmbient(errands), [stage, errands]);
-  useLayoutEffect(() => stage.setBots(staged, operator), [stage, staged, operator]);
+  useLayoutEffect(() => stage.setBots(staged, operator, atTable ? operatorId : undefined),
+    [stage, staged, operator, atTable, operatorId]);
   useLayoutEffect(() => stage.hold(selected), [stage, selected]);
   const owner = run ? lead(run) : meeting ? speaker?.id : undefined;
   const featured = helper ?? owner ?? speaker?.id;
   // Keep the table clear when a draft arrives, including when there is no host.
   const quiet = !!ticket || !!featured;
   const bubbleText = (bot: Bot) => {
+    if (bot.id === operatorId) return atTable ? "Checking the frames" : drawing && writer ? "Writing with " + WRITERS[writer] : "To the projector!";
     if (writer && bot.id === helper && bot.mood === "working") {
       return ticket === "framing" ? "Framing the shot" : "Writing with " + WRITERS[writer];
     }
@@ -368,7 +394,7 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
   return (
     <div className="floor" ref={host}>
       <div className="room" data-plan={plan.id} data-sun={daylight} data-paused={paused || undefined}
-        data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
+        data-screening={screening ? "true" : undefined} data-project={run?.project} data-step={run?.step} style={{ ...room, ...lightSources(lightId) }}>
         <Room plan={scenery} daylight={daylight} clear={!!launch} run={run ?? null} projector={equipment?.lens} equipped={stack.pins.some(Boolean)} />
         <Lighting id={lightId} />
         {view && ticket && <Projection {...view} source={equipment?.lens} state={ticket} resume={stack.resume} />}
@@ -385,8 +411,8 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
         }} />}
         {view && onTalk && <Radio {...view} call={onTalk} />}
         {view && bots.length > 0 && <Roster {...view} bots={bots} open={selected} onPick={onOpen} cast={cast} />}
-        <ToolShelf stack={stack} plan={plan} scale={scale} lit={lit} />
-        {show && !run && !!shelf?.length && (
+        <ToolShelf stack={screening && flow < 0 ? { ...stack, pins: [stack.pins[0], stack.pins[1], "flow"] } : stack} plan={plan} scale={scale} lit={lit} />
+        {show && !screening && !run && !!shelf?.length && (
           <Keepsakes items={shelf} plan={plan} scale={scale} open={() => setViewing(true)} />
         )}
         <button className="sky-toggle" type="button" aria-label={daylight ? "Switch to northern lights" : "Switch to daylight"}
@@ -406,6 +432,7 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
             data-pick={bot.id}
             data-mood={bot.mood}
             data-model={bot.threadLook}
+            data-projectionist={operatorId === bot.id || undefined}
             data-lead={helper === bot.id && bot.mood === "working" || owner === bot.id || following === bot.id || undefined}
             data-following={following === bot.id || undefined}
             data-crew={run?.crew.includes(bot.id) || undefined}
@@ -420,6 +447,7 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
             } as React.CSSProperties}
           >
             <OfficeFigure id={bot.id} look={bot.threadLook} asleep={bot.mood === "paused" || bot.mood === "away" || bot.mood === "idle"} />
+            {operatorId === bot.id && !drawing && <Reel />}
             {run && owner === bot.id && <Carry run={run} />}
             <span className="gesture" aria-hidden="true" />
           </button>
@@ -433,6 +461,10 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
             </span>
           ))}
         </div>
+        {screening && view && equipment && (
+          <Cinema stack={stack} stage={stage} screen={screening} operator={operatorId}
+            writing={!!drawing} atTable={atTable} equipment={equipment} table={plan.table} scale={scale} reduced={reduced} />
+        )}
         {selected && view && inspect?.({ place: stage.whereIs(selected), room, figureHeight: 60 * plan.figure * scale })}
       </div>
       {show && !run && viewing && !!shelf?.length && (

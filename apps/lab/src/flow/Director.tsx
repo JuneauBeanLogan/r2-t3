@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { isBrief, WRITERS, type Style } from "./brief.ts";
+import type { Studio } from "../cinema/film.ts";
+import { useFilmUrl } from "../cinema/Player.tsx";
 import type { DirectorState } from "./useDirector.ts";
 import { AtWork } from "./Frames.tsx";
 import { Idea } from "./Idea.tsx";
@@ -14,6 +16,8 @@ import "./landscape.css";
 
 interface Props {
   director: DirectorState;
+  project: (kind: Studio) => void;
+  replay: () => void;
   close: () => void;
   settings: () => void;
   play?: () => void;
@@ -46,12 +50,14 @@ function enter(dialog: HTMLDialogElement) {
   };
 }
 
-export function FlowDirector({ director, close, settings, play, queued }: Props) {
+export function FlowDirector({ director, project, replay, close, settings, play, queued }: Props) {
   const title = useId();
   const modal = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { draft, pending, note, error, update, run, stop } = director;
+  const { draft, note, error, update, run, stop, last } = director;
+  const pending = director.pending === "draw" ? null : director.pending;
   const { result, brief, reviewing } = draft;
+  const previous = useFilmUrl(last?.kind === "gemini" ? last : undefined);
   const [look, preview] = useState<Style>();
   const [framing, reveal] = useState(false);
   const current = reviewing && result ? result.source : brief;
@@ -82,7 +88,7 @@ export function FlowDirector({ director, close, settings, play, queued }: Props)
             </button>
           )}
           <h2 id={title} ref={heading} tabIndex={-1} aria-describedby={reviewing && !pending ? title + "-ready" : undefined}>
-            Google Flow
+            Office projector
           </h2>
           {reviewing && !pending && <span className="visually-hidden" id={title + "-ready"}>
             {result?.clip ? "Your clip is ready." : "Your prompt is ready."}
@@ -93,9 +99,11 @@ export function FlowDirector({ director, close, settings, play, queued }: Props)
           <AtWork task={pending ?? (reviewing ? result?.writer ?? null : draft.writer)}
             brief={look ? { ...current, style: look } : current} working={!!pending} ready={pending ? !!note : reviewing} />
           {showing && result && <Reframe result={result} change={(next) => update({ ...draft, result: next })} />}
-          {!pending && !reviewing && play && (
+          {!pending && !reviewing && last ? (
+            <button type="button" className="stage-command" onClick={replay}><span>Last film</span></button>
+          ) : !pending && !reviewing && !brief.idea && play && (
             <button type="button" className="stage-command" aria-label={(queued ? "Queue" : "Watch") + " the office short · Moonlight Sail · Local demo"} onClick={play}>
-              <span>{queued ? "Queue" : "Play"} demo</span>
+              <span>{queued ? "Queue demo" : "Sample film"}</span>
             </button>
           )}
           {!pending && hasCamera && (
@@ -105,6 +113,12 @@ export function FlowDirector({ director, close, settings, play, queued }: Props)
           )}
         </div>
         <div className="projection">
+          {previous && !pending && !(reviewing && result?.clip) && (
+            <p className="keep-film">
+              <a href={previous} download="R2-T3.mp4">Save last Gemini film ↓</a>
+              A new film or reload replaces it.
+            </p>
+          )}
           {error && <p className="flow-error" role="alert">{error}</p>}
           {recovery && (
             <button type="button" className="flow-link use-note"
@@ -131,16 +145,16 @@ export function FlowDirector({ director, close, settings, play, queued }: Props)
                 right={writing && <button type="button" className="flow-link" aria-label="Minimize Flow" onClick={close}>Minimize</button>} />
             </div>
           ) : reviewing && result ? (
-            <Review key={result.camera} framing={showing} result={result} change={(text) => update({ ...draft, result: { ...result, text } })}
+            <Review key={result.camera} framing={showing} result={result} change={(text) => update({ ...draft, result: { ...result, text, edited: true } })}
               back={() => update({ ...draft, reviewing: false })}
-              render={() => run("render")} />
+              project={project} replay={last?.take === result ? replay : undefined} />
           ) : (
-            <Idea brief={brief} update={(next) => update({ ...draft, brief: next })} look={look} preview={preview}
+            <Idea project={project} brief={brief} update={(next) => update({ ...draft, brief: next })} look={look} preview={preview}
               writer={draft.writer} select={(writer) => update({ ...draft, writer })}
               restore={result ? () => update({ ...draft, reviewing: true }) : undefined}
               shape={(writer) => {
                 if (!isBrief(brief)) return;
-                if (writer) void run(writer);
+                if (writer) void run({ kind: "prompt", writer });
                 else update({ ...draft, reviewing: true, result: guide(brief) });
               }} />
           )}

@@ -1,13 +1,14 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
 import { Equipment } from "./Equipment.tsx";
 import { StackShelf, type CustomTool } from "./StackShelf.tsx";
-import { FlowDirector } from "../flow/Director.tsx";
 import { LABEL_LIMIT, MACHINES, TOOLS, toolFor, toolLabel, type Machine, type Pin, type Stack, type ToolId } from "./stack.ts";
 import { PROJECTS, type Project } from "./projects.ts";
 import type { PersonalStack } from "./useStack.ts";
 import type { Show } from "./useProject.ts";
 import type { Plan } from "./plan.ts";
 import "./toolbox.css";
+
+const FlowDirector = lazy(() => import("../flow/Director.tsx").then(module => ({ default: module.FlowDirector })));
 
 export function shelfLayout(plan: Plan, scale: number) {
   const wide = plan.id === "wide";
@@ -129,12 +130,14 @@ function Library({ pin, pins, choose, customize, cancel }: {
 export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) {
   if (!stack.directing) return <StackSettings stack={stack} show={show} />;
   const slot = stack.slot!;
-  return <FlowDirector director={stack.director}
-    close={stack.close} settings={() => stack.open(slot)}
-    play={show?.available ? () => {
-      show.start("film", stack.pins[slot] === "flow" ? slot : undefined);
-      stack.close();
-    } : undefined} queued={!!show?.run} />;
+  return <Suspense fallback={<span className="visually-hidden" role="status">Opening the projector</span>}>
+    <FlowDirector director={stack.director} project={stack.project} replay={stack.replay}
+      close={stack.close} settings={() => stack.open(slot)}
+      play={show?.available ? () => {
+        show.start("film", stack.pins[slot] === "flow" ? slot : undefined);
+        stack.close();
+      } : undefined} queued={!!show?.run} />
+  </Suspense>;
 }
 
 type Step = "detail" | "library" | "custom";

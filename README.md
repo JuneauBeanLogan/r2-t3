@@ -15,8 +15,8 @@ pnpm studio
 ```
 
 1. Open [The Office](http://127.0.0.1:5173/#office). Choose a scene by tapping the title on the rug. Tap the glowing model to **Run** it. Watch the crew turn the sketch into a miniature, then find it on the windowsill. Tap a teammate or their desk to inspect their work.
-2. Tap the **Talk** radio. Try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. For a video idea, type “Flow, a candle lights a tiny bookstore” and press Return to take that unsent draft to the projector.
-3. Tap the **Flow** projector on the shelf. Try a few words and slide across the film to preview a style. Tap the shutter to **Shape my prompt**. **Play demo** runs a separate, hand-illustrated short starring the studio cat.
+2. Tap the **Talk** radio. Try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Type “Flow, a yellow robot skateboards through a rainy city” and tap **Make film**. Pressing Return opens your idea at the projector for adjustments.
+3. Tap the **Flow** projector on the shelf. Describe the scene, or tap **Try an idea**. Pick a style and portrait or wide framing. Tap **Make film** and follow the reel across the room. **Sample film** runs a separate scripted scene.
 4. Open **My stack**, tap a slot and choose **Change tool**. Pick from the catalog or **Name my own** and choose a drawing. Picking an existing tool swaps its position. **Remove** clears a slot.
 5. Tap the star labeled **Views** and choose [Threads](http://127.0.0.1:5173/#threads). You can also slide from the star to preview a view, then release to visit. Search for “Gemini”, expand the sample and choose **Watch in The Office**. **Back to studio** returns to the simulator.
 
@@ -26,15 +26,19 @@ The workshop runs scripted scenes in your browser without connecting to T3 or th
 
 The shelf holds three personal shortcuts. Placing equipment or playing a local scene never signs in, invokes an API or checks a subscription. The demo starts with GitHub, Figma and Google Flow. A fresh T3 monitor starts with an empty shelf.
 
-### Turn a rough idea into a Flow prompt
+### Screen a film in the office
 
-Open [the projector](http://127.0.0.1:5173/#flow). Think of it as a director with a little instruction card. You give it an idea, a look and a frame. It suggests what the camera sees first, how the scene moves and where the shot ends.
+Open [the projector](http://127.0.0.1:5173/#flow) and try “um, a white fox jumps through snowy pines at sunset.” Tap **Make film**. The agent takes a reel to the projector, the lights dim, and your six-second film plays on the pull-down screen. There's no clipboard or second app in this path.
 
-The **built-in guide** runs in your browser. It uses English scene rules and leaves unfamiliar input alone. You can edit the prompt, go back to your idea and return to the previous draft. Closing the panel keeps your draft in memory until reload.
+- **Watch the work.** While the writer thinks, you can see your idea and then its camera direction. The on-device illustrator shows frames as it draws them. **Minimize** lets you keep working in this tab. Tap the small projector to return.
+- **Watch your film.** Tap the picture to pause. Drag across it to scrub, or focus it and step with the left and right arrow keys. **Edit idea** takes you back to your words. **Last film** reopens the take without rendering again. Reduced motion and browsers that block autoplay wait for a tap.
+- **Save a copy.** With H.264 WebCodecs and a worker canvas, your browser makes a silent 720p MP4 at 24 frames per second. Other browsers can draw the same animation live and show **Live** instead of a download. Save an MP4 before a new take or reload. The app only holds the current work and last film in memory.
 
-**Copy & open Flow** copies the edited text and opens [Google Flow](https://flow.google.com/). Choose a project, switch to video, paste, check the format and tap **Generate**. [Flow controls the generation](https://support.google.com/flow/answer/16353334?hl=en) and may use credits. R2-T3 has no verified way to prefill or submit a consumer Flow project.
+The on-device illustrator uses original artwork and English cues. It can combine an actor, a setting, weather, color and motion. Try a dog chasing a blue ball at the beach, a train crossing the mountains, or a whale leaping through space. A sailboat, rocket, bookshop, laundromat or garden gets its own scene. The shutter names the subject it recognized. Unfamiliar ideas get an explicit **Animate title** option. It can't draw every detail or invent arbitrary footage.
 
-For a model-written draft, make an Anthropic API key available to the local server as `ANTHROPIC_API_KEY` and run `pnpm studio:flow`. Use `pnpm dev:t3:flow` to put the same projector beside the read-only monitor. Each **Shape with Haiku** tap sends one new request to Anthropic and may incur API charges. Set `R2_FLOW_MODEL=sonnet` to choose Sonnet. The model receives only the scene and choices, with no T3 data, past messages or tools.
+### Direct the shot
+
+The **built-in guide** writes in the browser. Tap **Shape my prompt** to read or change the direction before filming. For supported camera sentences, **See framing** lets you slide the subject between thirds. **Reset** restores the sentence. Editing and reframing never request another draft.
 
 For a writer on your own machine, bring a trusted Qwen3.5 GGUF model and a recent `llama-server` with Unix socket support. We tested [llama.cpp b13759](https://github.com/ggml-org/llama.cpp/releases/tag/b13759) with [Qwen3.5-4B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/e87f176479d0855a907a41277aca2f8ee7a09523) on Linux. The repository includes neither download.
 
@@ -42,13 +46,31 @@ For a writer on your own machine, bring a trusted Qwen3.5 GGUF model and a recen
 pnpm studio:ai --model /path/to/Qwen3.5-4B-Q4_K_M.gguf --runner /path/to/llama-server
 ```
 
-**Shape with Qwen** can tidy a rambling opening and add camera direction and a last frame. The viewfinder draws the camera note as it arrives. Review the result before copying. Small models can invent details. The model runs on the computer serving the studio, so a phone sends your brief to that computer. Choose **Instant guide** to write on the device instead. No paid API or T3 credentials are used in this mode.
+In this mode, **Make film** uses the selected workspace writer in both Talk and the projector. The phone sends the scene, look and aspect to the computer running Qwen. Its camera direction can arrive before the ending. **Finish on device** cancels a slow request and keeps a usable camera note. **Instant guide** keeps an idea on the phone. To read the direction first, choose **Shape with Qwen**. Check small-model suggestions for invented details.
 
-Tap **Minimize** while Qwen or Claude writes. In the local simulator the table shows a page, a camera note if one arrives, then an envelope. The projector beside the title lets you return from any view, even after rearranging the shelf. **Stop** cancels the request. If Qwen delivers a complete camera note and the rest fails, you can finish with that note on your device.
+### Use Google's video model
 
-When the draft contains a recognized camera direction, **See framing** reopens the diagram. For supported shots, tap or slide to place the subject left, center or right. The matching sentence changes immediately. **Reset** restores the original direction. Changing the framing is local and never requests another draft.
+For an original video generated by [Gemini Omni](https://aistudio.google.com/docs/omni), make a billing-enabled `GEMINI_API_KEY` available to the launcher on a trusted computer. Keep secrets out of the browser and the repository. Read the [security notes](./SECURITY.md#flow-director) before connecting providers.
 
-Optional **Render here with Gemini** creates a separate MP4 using [Google’s Omni API](https://aistudio.google.com/docs/omni). It requires `R2_FLOW_RENDER=1` and `GEMINI_API_KEY` in a Flow mode, plus approval for each clip. [Gemini API billing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) is separate from your Flow account. Save your clip before refreshing. Read the [security notes](./SECURITY.md#flow-director) before connecting paid services.
+```sh
+R2_FLOW_RENDER=1 pnpm studio:flow
+```
+
+Open [the projector](http://127.0.0.1:5173/#flow), enter an idea, choose **Render here with Gemini…** and check the quote. **Pay & render** approves one six-second 720p video with sound. The returned MP4 plays in the office. Tap **Sound on** to listen. Keep the tab open. Stopping can still incur a charge. A replay or download uses the same bytes. There are no automatic paid retries.
+
+The guide works with just the Google key. An optional `ANTHROPIC_API_KEY` enables Haiku. Set `R2_FLOW_MODEL=sonnet` to switch writers. The confirmation identifies both providers when you go directly from an idea through Claude to Gemini. **Shape with Haiku** or **Shape with Sonnet** sends one separately billed writing request if you prefer to read and edit the prompt first. Use `pnpm dev:t3:flow` for the same projector beside a read-only T3 monitor. No T3 history goes to either provider.
+
+[Gemini API billing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) is separate from Flow. R2-T3 doesn't control consumer Flow projects. If you want a prompt for [Flow](https://flow.google.com/) itself, choose **Export prompt** from the draft. Only that optional path uses the clipboard and opens another tab.
+
+#### Private iPhone setup for Google video
+
+If you already use [Tailscale Serve](https://tailscale.com/kb/1312/serve#identity-headers), you can keep the API key on your computer and watch on your phone. Use a trusted single-user machine, HTTPS and MagicDNS. Sign in on the phone with the same Tailscale login on an untagged device. Reserve a dedicated Serve origin for this app. Replace the example hostname and login below with your own.
+
+```sh
+R2_FLOW_RENDER=1 pnpm studio:phone --host studio.example.ts.net --owner you@example.com
+```
+
+In a second terminal, run `tailscale serve 5173` and open the printed HTTPS URL with `#flow` on the phone. Keep both terminals open. Stop Serve first with Ctrl+C, then stop the studio. If you change the port, pass the same number to `--port` and Serve. This mode serves a private static workshop on loopback with no bus or T3 connection. Never use Funnel or a public proxy.
 
 ## Connect to T3 Code
 

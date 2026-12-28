@@ -118,7 +118,7 @@ test("scrubbing the film previews a look, commits on release and cancels off the
   await page.mouse.down();
   await page.mouse.move(...await point(style("Paper cutout")));
   await expect(sketch).toHaveAttribute("data-look", "paper");
-  await page.mouse.move(...await point(page.getByRole("heading", { name: "Google Flow" })));
+  await page.mouse.move(...await point(page.getByRole("heading", { name: "Office projector" })));
   await page.mouse.up();
   await expect(sketch).toHaveAttribute("data-look", "miniature");
   await expect(miniature).toHaveAttribute("aria-pressed", "true");

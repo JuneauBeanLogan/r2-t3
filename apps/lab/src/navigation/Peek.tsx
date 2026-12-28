@@ -17,6 +17,7 @@ interface Props {
 }
 
 const projector = {
+  filming: "Making your film", premiere: "Your film is ready",
   writing: "Writing your Flow prompt", framing: "Camera note ready",
   ready: "Flow draft ready", attention: "Check the projector",
 };

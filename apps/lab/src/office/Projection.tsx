@@ -4,6 +4,7 @@ import type { Plan, Point } from "./plan.ts";
 import "./projection.css";
 
 const labels = {
+  filming: "Watch", premiere: "Play film",
   writing: "Watch", framing: "Watch", ready: "Open draft", attention: "Check draft",
 } satisfies Record<Ticket, string>;
 
