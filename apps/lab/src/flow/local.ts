@@ -10,7 +10,7 @@ const LOOK: Record<Style, string> = {
 
 // Only peel off introductions. Everything from the first scene word onward,
 // including lettering, hesitations in dialogue and exclusions, is the user's.
-function sceneText(input: string) {
+export function sceneText(input: string) {
   let text = input;
   for (;;) {
     const next = text

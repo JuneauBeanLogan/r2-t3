@@ -157,6 +157,18 @@ export function Sketch({ idea, look }: { idea: string; look: Style }) {
         {subject === "boat" && <Boat cat={cat} />}
         {subject === "washer" && <Laundry stars={stars} />}
         {subject === "rocket" && <Rocket />}
+        {subject === "bookshop" && (
+          <g stroke={ink} strokeWidth="1" strokeLinejoin="round">
+            <path fill={ink} d="M0 0h72v46H0Z" />
+            <path d="M0 22h72M0 5h72" stroke={gold} strokeWidth="2" />
+            {[6,13,22,31,47,55,63].map((x, i) =>
+              <rect key={x} x={x} y={i % 3 + 7} width="6" height={14 - i % 3} fill={[sea, flare, gold][i % 3]} />)}
+            <path fill={cream} d="M15 30q9-4 21 1 10-6 20-4l5 10q-11-2-24 4-12-5-25-1z" />
+            <path fill={gold} d="M32 32V19h8v13q-3 3-8 0Z" />
+            <path fill={flare} d="M37 9q-9 9-1 10 6 0 1-10Z" />
+            <path d="M36 15v2" stroke={cream} strokeWidth="2" />
+          </g>
+        )}
         {subject === "garden" && <>
           <g transform="translate(12 27) scale(.72)"><Bloom /></g>
           <g transform="translate(58 23) scale(.85)"><Bloom /></g>

@@ -69,6 +69,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
     appType: phone ? "mpa" : "spa",
     plugins: [react(), director.plugin, socket && isPreview
       ? workspacePlugin(labPort, socket, process.env.CODEX_PREVIEW_HOST) : undefined],
+    // Prebundle the worker-only codec during development. Discovering it
+    // midway through the first screening would force a page reload.
+    optimizeDeps: { include: ["mediabunny"] },
     envPrefix: studio || mode === "t3-flow" ? [] : undefined,
     define: {
       __R2_USE_BUS__: JSON.stringify(useBus),

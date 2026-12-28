@@ -16,6 +16,7 @@ export interface Treatment {
   camera?: string;
   originalCamera?: string;
   recovered?: boolean;
+  edited?: boolean;
   clip?: Blob;
   renderUnconfirmed?: boolean;
 }
