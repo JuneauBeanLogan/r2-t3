@@ -5,14 +5,18 @@ export type WhisperAction =
   | { kind: "takeover"; text: string }
   | { kind: "agent"; agentId: string; text: string }
   | { kind: "burst"; text: string }
-  | { kind: "ledger"; text: string };
+  | { kind: "ledger"; text: string }
+  | { kind: "stuck"; agentId: string; text: string };
 
-export function missionWhisper(state: LabState, unreviewed = 0): WhisperAction {
+export function missionWhisper(state: LabState, unreviewed = 0, stuckName?: string, stuckId?: string): WhisperAction {
   const pending = state.approvals.filter((item) => item.status === "pending");
   const approval =
     pending.find((item) => item.title.includes("4-stage chain converged")) ?? pending.at(-1);
   if (approval?.title.includes("4-stage chain converged")) {
     return { kind: "approval", text: "4-stage chain converged — tap to ship" };
+  }
+  if (stuckName && stuckId) {
+    return { kind: "stuck", agentId: stuckId, text: `${stuckName} looks stuck — why?` };
   }
   if (unreviewed > 0) {
     return {

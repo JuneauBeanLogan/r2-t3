@@ -26,6 +26,8 @@ import { isOfflineLab } from "./api.ts";
 import { FleetSheet, FleetStrip } from "./FleetStrip.tsx";
 import { decisionsFromHistory, type LedgerItem } from "./ledger.ts";
 import { LedgerRail } from "./LedgerRail.tsx";
+import { diagnoseStuck, stuckAgents } from "./stuck.ts";
+import type { LabCitation } from "./askLab.ts";
 import { chirp, isAudioOn, setAudioOn } from "./audio.ts";
 import type { FleetNode } from "@r2-t3/shared";
 
@@ -34,6 +36,7 @@ type Sheet =
   | { kind: "computer" }
   | { kind: "command" }
   | { kind: "fleet"; nodeId: string }
+  | { kind: "stuck"; agentId: string }
   | null;
 
 function pendingApprovals(state: LabState): Approval[] {
@@ -148,7 +151,9 @@ export function App() {
     reverted: Boolean(ledgerFlags[item.id]?.reverted),
   }));
   const unreviewed = ledger.filter((item) => !item.reviewed && !item.reverted).length;
-  const whisper = missionWhisper(liveState ?? state, unreviewed);
+  const stuck = stuckAgents(liveState ?? state, history);
+  const topStuck = stuck[0];
+  const whisper = missionWhisper(liveState ?? state, unreviewed, topStuck?.name, topStuck?.id);
 
   async function runPair(ids: string[]) {
     if (!liveState || ids.length < 2) return;
@@ -328,7 +333,8 @@ export function App() {
         type="button"
         className="whisper"
         onClick={() => {
-          if (whisper.kind === "ledger") setLedgerOpen(true);
+          if (whisper.kind === "stuck") setSheet({ kind: "stuck", agentId: whisper.agentId });
+          else if (whisper.kind === "ledger") setLedgerOpen(true);
           else if (whisper.kind === "approval" || whisper.kind === "takeover") setSheet({ kind: "computer" });
           else if (whisper.kind === "agent") setSheet({ kind: "agent", agentId: whisper.agentId });
           else {
@@ -474,7 +480,9 @@ export function App() {
         <Roster
           state={state}
           synthetic={link !== "live"}
+          stuckIds={stuck.map((agent) => agent.id)}
           picked={pairPick}
+          onStuck={(agentId) => setSheet({ kind: "stuck", agentId })}
           onAgent={(agent) => {
             if (pairPick.length > 0 || pairing) {
               setPairPick((prev) => {
@@ -599,8 +607,40 @@ export function App() {
         />
       ) : null}
 
+      {sheet?.kind === "stuck" ? (
+        <StuckSheet
+          agent={state.agents.find((agent) => agent.id === sheet.agentId) ?? state.agents[0]!}
+          state={state}
+          onClose={() => setSheet(null)}
+          onApprove={() => {
+            const approval = state.approvals.find((item) => item.status === "pending");
+            if (approval) void resolveApproval(approval.id, "approve");
+            setSheet(null);
+          }}
+          onNudge={(agentId) => {
+            void nudgeAgent(agentId, "Unblock and continue.", "text");
+            setSheet(null);
+          }}
+          onHandoff={(agentId) => {
+            const agent = state.agents.find((item) => item.id === agentId);
+            if (agent) void publishDebateTurn(agent, "Handed to review for a second family.");
+            setSheet(null);
+          }}
+        />
+      ) : null}
+
       {sheet?.kind === "command" ? (
         <CommandSheet
+          state={liveState ?? state}
+          ledger={ledger}
+          history={history}
+          onCitation={(citation: LabCitation) => {
+            const index = history.findIndex((frame) => frame.id === citation.historyId || frame.id === citation.id);
+            setReplayOpen(true);
+            setReplaying(false);
+            setReplayIndex(index >= 0 ? index : Math.max(0, history.length - 1));
+            setSheet(null);
+          }}
           onClose={() => setSheet(null)}
           onPreset={(id: MissionPresetId) => {
             const label =
@@ -762,13 +802,17 @@ function Floor({
 function Roster({
   state,
   synthetic,
+  stuckIds,
   picked,
   onAgent,
+  onStuck,
 }: {
   state: LabState;
   synthetic: boolean;
+  stuckIds: string[];
   picked: string[];
   onAgent: (agent: Agent) => void;
+  onStuck: (agentId: string) => void;
 }) {
   return (
     <section className="roster" aria-label="Agent roster">
@@ -797,10 +841,68 @@ function Roster({
               </span>
               {agent.speech ? <em>{agent.speech}</em> : null}
             </span>
+            {stuckIds.includes(agent.id) ? (
+              <span
+                className="stuck-pip"
+                role="button"
+                tabIndex={0}
+                aria-label={`Why is ${agent.name} stuck?`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onStuck(agent.id);
+                }}
+              />
+            ) : null}
           </button>
         );
       })}
     </section>
+  );
+}
+
+function StuckSheet({
+  agent,
+  state,
+  onClose,
+  onApprove,
+  onNudge,
+  onHandoff,
+}: {
+  agent: Agent;
+  state: LabState;
+  onClose: () => void;
+  onApprove: () => void;
+  onNudge: (agentId: string) => void;
+  onHandoff: (agentId: string) => void;
+}) {
+  const diagnosis = diagnoseStuck(agent, state);
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <aside className="sheet" role="dialog" aria-labelledby="stuck-sheet-title" onClick={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2 id="stuck-sheet-title">Why is this stuck?</h2>
+            <span className="synth-badge">SYNTHETIC</span>
+          </div>
+          <button type="button" className="ghost" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        <p>Last action: {diagnosis.lastAction}</p>
+        <p>Waiting on: {diagnosis.waitingOn}</p>
+        <button
+          type="button"
+          className="wide amber"
+          onClick={() => {
+            if (diagnosis.unblock === "approve") onApprove();
+            else if (diagnosis.unblock === "nudge") onNudge(agent.id);
+            else onHandoff(agent.id);
+          }}
+        >
+          {diagnosis.unblockLabel}
+        </button>
+      </aside>
+    </div>
   );
 }
 

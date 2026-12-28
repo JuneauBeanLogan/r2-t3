@@ -120,6 +120,10 @@ export class LocalLab {
 
   private tick(): void {
     const agent = this.state.agents[this.step % this.state.agents.length]!;
+    if (agent.status === "waiting" || agent.status === "blocked") {
+      this.step += 1;
+      return;
+    }
     const stations: StationId[] = ["code-bench", "review-desk", "build-bay", "computer-rig", "slack-radio"];
     const stationId = agent.computerStationId ? "computer-rig" : stations[this.step % stations.length]!;
     const speech = `${agent.name} checking in from the floor.`;
