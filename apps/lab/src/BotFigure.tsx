@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { BotId } from "./bots.ts";
 import { DOT_SKINS, useDotSkin, type DotSkinId } from "./dotSkins.ts";
 
@@ -211,10 +211,10 @@ function Muse() {
 }
 
 /** `skin` previews one of Dot's skins without putting it on. The other three ignore it. */
-export function BotFigure({ bot, asleep = false, skin }: { bot: BotId; asleep?: boolean; skin?: DotSkinId }) {
+export const BotFigure = memo(function BotFigure({ bot, asleep = false, skin }: { bot: BotId; asleep?: boolean; skin?: DotSkinId }) {
   return (
     <svg className="figure" viewBox="0 0 48 60" data-bot={bot} data-asleep={asleep} aria-hidden="true" focusable="false">
       {bot === "dot" ? <Dot wearing={skin} /> : bot === "claude" ? <Clawd /> : bot === "grokbot" ? <Grokbot /> : <Muse />}
     </svg>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
 import "./live.css";
@@ -191,7 +191,7 @@ function ThreadRow({ thread, showContext = false }: { thread: Thread; showContex
   );
 }
 
-export function Activity({ lab, sample }: LiveProps) {
+export const Activity = memo(function Activity({ lab, sample }: LiveProps) {
   const { threads, activity } = useMemo(() => readThreads(lab.state), [lab.state]);
   const attention = threads.filter(needsAttention);
   // A new connection starts at the current cursor. Show the snapshot until the first event arrives.
@@ -227,11 +227,11 @@ export function Activity({ lab, sample }: LiveProps) {
       </div>
     </div>
   );
-}
+});
 
 const PAGE_SIZE = 30;
 
-export function Threads({ lab, sample }: LiveProps) {
+export const Threads = memo(function Threads({ lab, sample }: LiveProps) {
   const { threads } = useMemo(() => readThreads(lab.state), [lab.state]);
   const [search, setSearch] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
@@ -311,4 +311,4 @@ export function Threads({ lab, sample }: LiveProps) {
       </div>
     </div>
   );
-}
+});

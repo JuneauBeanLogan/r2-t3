@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lab } from "../useLab.ts";
 import {
   advance, available, begin, castProject, STEP_MS, without,
@@ -24,6 +24,7 @@ export function useProject(lab: Lab, watching: boolean) {
   const [shelf, setShelf] = useState(() => lab.link === "local" ? readShelf() : []);
   const [visible, setVisible] = useState(!document.hidden);
   const run = queue[0] ?? null;
+  const cast = useMemo(() => run ? castProject(lab.bots, run) : lab.bots, [lab.bots, run]);
   const clock = useRef({ step: -1, orders: [] as Assignment[], elapsed: 0 });
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -64,7 +65,7 @@ export function useProject(lab: Lab, watching: boolean) {
   if (lab.link !== "local") return { studio: lab, show: undefined };
   const studio: Lab = {
     ...lab,
-    bots: run ? castProject(lab.bots, run) : lab.bots,
+    bots: cast,
     async setPaused(bot, paused) {
       await lab.setPaused(bot, paused);
       if (paused) setQueue((all) => all.flatMap((item) => without(item, bot) ?? []));

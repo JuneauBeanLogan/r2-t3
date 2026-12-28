@@ -293,14 +293,14 @@ function Shell({ plan, daylight, model }: { plan: Plan; daylight: boolean; model
   );
 }
 
-export const Room = memo(function Room({ plan, daylight, run, shelf }: {
-  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[];
+const Furnishings = memo(function Furnishings({ plan, daylight, model }: {
+  plan: Plan; daylight: boolean; model?: Model;
 }) {
   const f = plan.furniture;
   return (
     <>
       <Layer plan={plan} z={0}>
-        <Shell plan={plan} daylight={daylight} model={run?.project} />
+        <Shell plan={plan} daylight={daylight} model={model} />
       </Layer>
       <StudioCat plan={plan} />
       <Layer plan={plan} z={plan.counter.y}>
@@ -336,6 +336,16 @@ export const Room = memo(function Room({ plan, daylight, run, shelf }: {
           </At>
         </Layer>
       ))}
+    </>
+  );
+});
+
+export const Room = memo(function Room({ plan, daylight, run, shelf }: {
+  plan: Plan; daylight: boolean; run: Run | null; shelf?: Model[];
+}) {
+  return (
+    <>
+      <Furnishings plan={plan} daylight={daylight} model={run?.project} />
       <Layer plan={plan} z={plan.table.y}>
         <WarTable plan={plan} clear={!!run || !!shelf?.length} />
         {run ? <Workbench plan={plan} run={run} /> : !!shelf?.length && <Keepsakes plan={plan} items={shelf} />}

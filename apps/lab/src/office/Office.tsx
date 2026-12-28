@@ -161,11 +161,16 @@ function Floor({ bots, selected, onOpen, inspect, run, shelf, monitor, frozen }:
 
   useLayoutEffect(() => {
     const element = host.current!;
+    let lastWidth = 0;
+    let lastHeight = 0;
     const update = () => {
       const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(element);
       const width = element.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
       const height = element.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
-      if (width > 0 && height > 0) setView(fit(width, height));
+      if (width <= 0 || height <= 0 || (width === lastWidth && height === lastHeight)) return;
+      lastWidth = width;
+      lastHeight = height;
+      setView(fit(width, height));
     };
     update();
     const observer = new ResizeObserver(update);
