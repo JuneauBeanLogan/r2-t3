@@ -115,6 +115,11 @@ function shorten(task: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+export function taskDetails(text: string) {
+  const [task = "", ...brief] = text.split("\n").flatMap((line) => line.trim() || []);
+  return { task, brief, label: shorten(task) || "Working" };
+}
+
 function moodFor(agent: Agent): Mood {
   switch (agent.status) {
     case "idle":
@@ -131,13 +136,13 @@ function moodFor(agent: Agent): Mood {
   }
 }
 
-function labelFor(mood: Mood, agent: Agent, task: string): string {
+function labelFor(mood: Mood, agent: Agent, taskLabel: string): string {
   if (agent.status === "taken-over") return "In your hands";
   if (mood === "idle") return "Standing by";
   if (mood === "waiting") return "Needs your OK";
   if (mood === "blocked") return "Blocked";
   if (mood === "paused") return "Paused";
-  return shorten(task) || "Working";
+  return taskLabel;
 }
 
 export function readBot(state: LabState, id: BotId): Bot {
@@ -147,7 +152,7 @@ export function readBot(state: LabState, id: BotId): Bot {
     return { id, name, role, mood: "away", zone: "desk", task: "", brief: [], label: "Not checked in", speech: null };
   }
   const mood = moodFor(agent);
-  const [task = "", ...brief] = agent.task.split("\n").flatMap((line) => line.trim() || []);
+  const { task, brief, label } = taskDetails(agent.task);
   return {
     id,
     name,
@@ -156,7 +161,7 @@ export function readBot(state: LabState, id: BotId): Bot {
     zone: zoneFor(id, agent, task),
     task,
     brief,
-    label: labelFor(mood, agent, task),
+    label: labelFor(mood, agent, label),
     // The bus repeats an order back as speech. That is not the bot talking.
     speech: agent.speech === agent.task ? task : agent.speech,
   };

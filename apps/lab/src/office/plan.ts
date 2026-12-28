@@ -59,8 +59,8 @@ export const WIDE: Plan = {
     dot: { x: 1040, y: 656 },
   },
   table: { x: 618, y: 530, width: 316, depth: 104 },
-  board: { x: 466, y: 20, width: 304, height: 104 },
-  windows: { x: 60, y: 24, width: 318, height: 100, panes: 3 },
+  board: { x: 22, y: 36, width: 146, height: 98 },
+  windows: { x: 192, y: 10, width: 842, height: 132, panes: 5 },
   counter: { x: 962, y: 204, width: 196 },
   rack: { x: 1136, y: 204 },
   plants: [
@@ -69,7 +69,7 @@ export const WIDE: Plan = {
   ],
   spots: {
     table: { claude: { x: 546, y: 416 }, grokbot: { x: 690, y: 416 }, dot: { x: 410, y: 496 }, muse: { x: 826, y: 496 } },
-    board: { dot: { x: 522, y: 236 }, claude: { x: 602, y: 246 }, muse: { x: 682, y: 236 }, grokbot: { x: 762, y: 246 } },
+    board: { dot: { x: 126, y: 234 }, claude: { x: 224, y: 224 }, muse: { x: 314, y: 249 }, grokbot: { x: 426, y: 257 } },
     nook: { muse: { x: 868, y: 260 }, claude: { x: 954, y: 268 }, dot: { x: 1040, y: 260 }, grokbot: { x: 1136, y: 266 } },
   },
 };
@@ -90,7 +90,7 @@ export const TALL: Plan = {
   },
   table: { x: 195, y: 466, width: 172, depth: 64 },
   board: { x: 138, y: 18, width: 116, height: 68 },
-  windows: { x: 16, y: 18, width: 98, height: 66, panes: 2 },
+  windows: { x: 14, y: 7, width: 362, height: 90, panes: 3 },
   counter: { x: 304, y: 140, width: 72 },
   rack: { x: 360, y: 140 },
   plants: [{ x: 22, y: 416 }],
@@ -100,6 +100,36 @@ export const TALL: Plan = {
     nook: { muse: { x: 276, y: 180 }, claude: { x: 306, y: 190 }, dot: { x: 336, y: 180 }, grokbot: { x: 360, y: 188 } },
   },
 };
+
+/** Keep the whole room in view as Safari's address bar opens and closes.
+ * The desks keep their size while the aisles absorb the height change. */
+export function portraitPlan(height: number): Plan {
+  const h = Math.round(Math.min(752, Math.max(480, height)));
+  const wall = Math.round(0.14 * h + 26);
+  const f = Math.min(.96, h / 632);
+  const y = Math.round(h * .45 + 18);
+  const front = h - 26;
+  const table = { x: 195, y: Math.round(h * .704), width: 157, depth: 59 * f };
+  return {
+    ...TALL, height: h, wall, furniture: .88 * f + .075, figure: f + .12, speed: h / 5.25,
+    desks: { muse: { x: 76, y }, grokbot: { x: 314, y }, claude: { x: 76, y: front }, dot: { x: 314, y: front } },
+    windows: { x: 12, y: 7, width: 366, height: wall - 17, panes: 3 },
+    board: { x: 9, y: wall - 25, width: 68, height: 45 },
+    counter: { x: 318, y: wall + 41, width: 64 },
+    rack: { x: 368, y: wall + 41 },
+    plants: [{ x: 23, y: table.y - 12 }, { x: 368, y: table.y + 25 }],
+    table,
+    spots: {
+      board: { dot: { x: 70, y: wall + 40 }, muse: { x: 116, y: wall + 53 }, claude: { x: 166, y: wall + 43 }, grokbot: { x: 214, y: wall + 52 } },
+      nook: { muse: { x: 187, y: wall + 56 }, claude: { x: 235, y: wall + 49 }, dot: { x: 281, y: wall + 47 }, grokbot: { x: 337, y: wall + 58 } },
+      table: {
+        claude: { x: 151, y: table.y - table.depth - 9 },
+        grokbot: { x: 239, y: table.y - table.depth - 9 },
+        dot: { x: 302, y: table.y - 8 }, muse: { x: 88, y: table.y - 8 },
+      },
+    },
+  };
+}
 
 /** Where a bot stands or sits when it is in a zone. */
 export function spotFor(plan: Plan, bot: BotId, zone: Zone): Point {

@@ -36,18 +36,51 @@ function gridFor(plan: Plan): Grid {
 }
 
 function nearestOpen(grid: Grid, point: Point): number {
-  let best = 0;
+  const cell = Math.floor(point.y / grid.cell) * grid.columns + Math.floor(point.x / grid.cell);
+  if (grid.open[cell]) return cell;
+  let best = -1;
   let bestDistance = Infinity;
   grid.open.forEach((isOpen, index) => {
     if (!isOpen) return;
     const center = centerOf(grid, index);
-    const distance = Math.hypot(center.x - point.x, center.y - point.y);
+    const distance = (center.x - point.x) ** 2 + (center.y - point.y) ** 2;
     if (distance < bestDistance) {
       best = index;
       bestDistance = distance;
     }
   });
   return best;
+}
+
+// Only rebuild the occupied cells for a new trip. The furniture map stays cached.
+function withPeople(plan: Plan, people: Point[]): Grid {
+  const grid = gridFor(plan);
+  if (!people.length) return grid;
+  const open = grid.open.slice();
+  const radius = 44 * plan.figure;
+  const { columns, rows, cell } = grid;
+  for (const person of people) {
+    const left = Math.max(0, Math.floor((person.x - radius) / cell));
+    const right = Math.min(columns - 1, Math.floor((person.x + radius) / cell));
+    const top = Math.max(0, Math.floor((person.y - radius) / cell));
+    const bottom = Math.min(rows - 1, Math.floor((person.y + radius) / cell));
+    for (let y = top; y <= bottom; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        const dx = (x + 0.5) * cell - person.x;
+        const dy = (y + 0.5) * cell - person.y;
+        if (dx * dx + dy * dy < radius * radius) open[y * columns + x] = false;
+      }
+    }
+  }
+  return { ...grid, open };
+}
+
+/** Nearby overflow space when the named standing spots are too close together. */
+export function standingRoom(plan: Plan, point: Point, occupied: Point[]): Point {
+  if (occupied.every((other) => Math.hypot(point.x - other.x, point.y - other.y) >= 44 * plan.figure)) return point;
+  const grid = withPeople(plan, occupied);
+  const index = nearestOpen(grid, point);
+  return index === -1 ? point : centerOf(grid, index);
 }
 
 function centerOf(grid: Grid, index: number): Point {
@@ -97,35 +130,50 @@ function search(grid: Grid, start: number, goal: number): number[] {
   const trail = [goal];
   while (trail[0] !== start) {
     const previous = cameFrom.get(trail[0]!);
-    if (previous === undefined) return [start, goal];
+    if (previous === undefined) return [];
     trail.unshift(previous);
   }
   return trail;
 }
 
 /** Points to walk through after `from`, ending exactly at `to`. */
-export function findPath(plan: Plan, from: Point, to: Point): Point[] {
-  const grid = gridFor(plan);
-  const cells = search(grid, nearestOpen(grid, from), nearestOpen(grid, to)).map((index) => centerOf(grid, index));
+export function findPath(plan: Plan, from: Point, to: Point, people: Point[] = []): Point[] {
+  if (Math.hypot(to.x - from.x, to.y - from.y) < 0.01) return [];
+  const grid = withPeople(plan, people);
+  if (clear(grid, from, to)) return [to];
+  const start = nearestOpen(grid, from);
+  const goal = nearestOpen(grid, to);
+  const cells = start < 0 || goal < 0 ? [] : search(grid, start, goal).map((index) => centerOf(grid, index));
+  // A person in a narrow doorway can temporarily split the room. Keep the
+  // furniture-aware route in that case instead of cutting across the table.
+  if (!cells.length) return people.length ? findPath(plan, from, to) : [to];
 
-  // Straighten: skip every point that can be reached directly.
-  const straight: Point[] = [cells[0]!];
-  let anchor = 0;
-  while (anchor < cells.length - 1) {
+  // Include the exact start and end in straightening. Always steering to
+  // their grid centers makes a walker double back before sitting down.
+  cells.push(to);
+  const route: Point[] = [from];
+  for (let next = 0; next < cells.length;) {
     let reach = cells.length - 1;
-    while (reach > anchor + 1 && !clear(grid, cells[anchor]!, cells[reach]!)) reach -= 1;
-    straight.push(cells[reach]!);
-    anchor = reach;
+    while (reach > next && !clear(grid, route.at(-1)!, cells[reach]!)) reach -= 1;
+    route.push(cells[reach]!);
+    next = reach + 1;
   }
 
-  // Round the corners so nobody turns on the spot.
-  const route = [from, ...straight, to];
+  // Round corners only as far as the aisle allows. A long segment should
+  // never pull a turn through a table or desk.
   const rounded: Point[] = [];
-  for (let i = 0; i < route.length - 1; i += 1) {
-    const a = route[i]!;
-    const b = route[i + 1]!;
-    if (i > 0) rounded.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
-    if (i < route.length - 2) rounded.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+  for (let i = 1; i < route.length - 1; i += 1) {
+    const bend = route[i]!;
+    const towards = (point: Point) => {
+      const dx = point.x - bend.x;
+      const dy = point.y - bend.y;
+      const t = Math.min(0.35, (18 * plan.figure) / Math.hypot(dx, dy));
+      return { x: bend.x + dx * t, y: bend.y + dy * t };
+    };
+    const a = towards(route[i - 1]!);
+    const b = towards(route[i + 1]!);
+    if (clear(grid, a, b)) rounded.push(a, b);
+    else rounded.push(bend);
   }
   rounded.push(to);
   return rounded;
