@@ -21,6 +21,7 @@ Living Lab is a labeled simulator, not a live bot fleet.
 - Security: [SECURITY.md](./SECURITY.md)
 - Contributing: [CONTRIBUTING.md](./CONTRIBUTING.md)
 - License: [LICENSE](./LICENSE)
+- Sprint notes: [docs/CHANGELOG.md](./docs/CHANGELOG.md)
 
 R2-T3 never forks or patches T3 Code. It talks over the public `/mcp` surface and MCP Events. It is unofficial and is not affiliated with or endorsed by T3 Tools, Inc.
 

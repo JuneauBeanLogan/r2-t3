@@ -120,9 +120,10 @@ export function startServer(options: ServerOptions) {
   });
 
   const server = createServer(async (req, res) => {
+    let origin: string | null = null;
     try {
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
-      const origin = corsOrigin(req, origins);
+      origin = corsOrigin(req, origins);
       if (req.method === "OPTIONS") {
         if (!origin) {
           res.writeHead(403);

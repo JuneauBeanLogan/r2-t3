@@ -1,0 +1,29 @@
+# Changelog
+
+## Sprint notes — Dec 27
+
+Shipped on `cursor/r2-t3-phase1-studio-bus-72f3`, from the git log:
+
+- Phase 1 Studio Bus, read-only T3 adapter, and iPhone Living Lab
+- Mission Whisper, Pair Up, replay, and Liora voice badge
+- Alaska identity and the modeled efficiency case
+- Dispatch, Bus inspector, and holoprojector chrome
+- Fleet telemetry, mission chains, and defensive review fixes
+- GitHub Actions CI, MIT trust files, and `pnpm run doctor`
+- Studio Bus protocol docs and a tested custom-agent example
+- While You Were Away replay and the Undo Rail
+- Ask the Lab and stuck-bot diagnosis
+- Tactile iPhone computer controls: peek zoom, hold-to-confirm Take Over, nudge chips, undo toast
+
+Known gaps:
+
+- Live T3 credentials and public live controls stay off. The hosted lab is a labeled simulator.
+- Snapshots use read-only `t3_thread_list`, not `t3_thread_read`.
+- Ask the Lab is a deterministic matcher, not a model.
+- Revert restores simulator state. It does not rewrite a live T3 thread.
+
+Highest-leverage next steps toward Jarvis:
+
+1. Keep a live, read-only T3 environment on the bus with stale-state handling and no public controls.
+2. Make Undo Rail revert emit compensating studio events instead of only restoring a local snapshot.
+3. Turn Ask the Lab citations into a durable decision log that survives reload.
