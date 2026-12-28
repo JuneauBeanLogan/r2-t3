@@ -50,7 +50,7 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv | DoctorEnv =
 
 function supportsNode(version: string): boolean {
   const [major = 0, minor = 0] = version.replace(/^v/, "").split(".").map(Number);
-  return (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22;
+  return (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major >= 24;
 }
 
 function commandVersion(command: string, args: string[]): string | null {
@@ -85,7 +85,7 @@ export async function runDoctor(
   checks.push(
     supportsNode(nodeVersion)
       ? { id: "node", level: "green", summary: `Node ${nodeVersion}` }
-      : { id: "node", level: "red", summary: `Node ${nodeVersion} is unsupported. Use Node 20.19+ or 22.12+` },
+      : { id: "node", level: "red", summary: `Node ${nodeVersion} is unsupported. Use Node 24 or newer.` },
   );
 
   const pnpmVersion = deps.pnpmVersion === undefined ? commandVersion("pnpm", ["-v"]) : deps.pnpmVersion;

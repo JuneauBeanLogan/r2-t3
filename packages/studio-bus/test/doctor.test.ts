@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("doctor", () => {
   it.each([
     ["20.18.3", false], ["v20.19.0", true], ["v21.7.3", false],
-    ["v22.11.0", false], ["v22.12.0", true], ["v24.0.0", true],
+    ["v22.11.0", false], ["v22.12.0", true], ["v23.11.0", false], ["v24.0.0", true],
   ])("checks the supported runtime boundary on %s", async (nodeVersion, supported) => {
     const report = await runDoctor({}, { nodeVersion, pnpmVersion: "10.33.4", tailscalePath: null });
     expect(report.ok).toBe(supported);
