@@ -135,6 +135,71 @@ h1 {
   color: var(--teal);
 }
 
+.whisper {
+  display: block;
+  width: calc(100% - 1.4rem);
+  margin: 0 0.7rem 0.45rem;
+  text-align: left;
+  background: #2a241c;
+  border-color: #6a5738;
+  color: var(--ink);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jarvis-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0 0.7rem 0.45rem;
+}
+
+.pair-up,
+.replay-pill {
+  font-size: 0.82rem;
+}
+
+.replay-bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0 0.7rem 0.5rem;
+}
+
+.replay-bar input {
+  width: 100%;
+  min-height: 44px;
+}
+
+.consensus-card {
+  margin: 0 0.7rem 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid #6a5738;
+  border-radius: 12px;
+  background: #2a2219;
+}
+
+.consensus-card p {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.consensus-card .control-row {
+  grid-template-columns: 1fr 1fr;
+}
+
+.roster-card.picked {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.voice-badge {
+  display: none;
+}
+
 .floor-wrap {
   padding: 0.4rem 0.7rem 0.6rem;
 }
@@ -779,6 +844,17 @@ h1 {
   grid-template-columns: 1fr 1.4fr;
 }
 
+.computer-sheet .nudge-row {
+  grid-template-columns: 1.2fr 1fr;
+}
+
+.voice-badge {
+  display: block;
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .rig-open {
   display: none;
 }
@@ -878,8 +954,8 @@ h1 {
   }
 
   .pip {
-    width: 40px;
-    min-width: 40px;
+    width: 44px;
+    min-width: 44px;
     min-height: 44px;
   }
 

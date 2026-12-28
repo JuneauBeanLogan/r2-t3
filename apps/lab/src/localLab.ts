@@ -1,0 +1,181 @@
+import type { Agent, LabState, StationId } from "@r2-t3/shared";
+import { STATIONS } from "@r2-t3/shared";
+
+type Listener = (state: LabState) => void;
+
+const CAST: Array<Pick<Agent, "id" | "kind" | "modelFamily" | "name" | "role" | "stationId"> & { computer?: boolean }> = [
+  { id: "grok-bot", kind: "grok-bot", modelFamily: "xai", name: "Grok Bot", role: "Aerospace · launch checklist", stationId: "computer-rig", computer: true },
+  { id: "dot", kind: "dot", modelFamily: "studio", name: "Dot", role: "Bus coordinator · razor grid", stationId: "review-desk" },
+  { id: "muse", kind: "muse", modelFamily: "studio", name: "Muse", role: "Social gremlin · infinite scroll", stationId: "code-bench" },
+  { id: "duet", kind: "duet", modelFamily: "anthropic", name: "Duet", role: "Claude poet · quiet refactor", stationId: "review-desk" },
+  { id: "astra", kind: "astra", modelFamily: "studio", name: "Astra", role: "Chalkboard · quantum notes", stationId: "build-bay" },
+  { id: "skydive", kind: "skydive", modelFamily: "studio", name: "Skydive", role: "Rig specialist", stationId: "build-bay" },
+  { id: "t3-forge", kind: "t3-thread", modelFamily: "openai", name: "Forge", role: "T3 · Codex", stationId: "code-bench" },
+  { id: "t3-neon", kind: "t3-thread", modelFamily: "google", name: "Neon", role: "T3 · Gemini wunderkind", stationId: "build-bay" },
+  { id: "slack-radio", kind: "slack-bridge", modelFamily: "squad", name: "Slack Radio", role: "Squad bridge", stationId: "slack-radio" },
+];
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+function seed(): LabState {
+  const at = now();
+  return {
+    mode: "simulator",
+    stations: STATIONS,
+    agents: CAST.map((member) => ({
+      id: member.id,
+      kind: member.kind,
+      modelFamily: member.modelFamily,
+      name: member.name,
+      role: member.role,
+      stationId: member.stationId,
+      status: member.computer ? "working" : "idle",
+      task: member.computer ? "On the rig" : "Standing by",
+      speech: null,
+      threadId: member.kind === "t3-thread" ? `thread:${member.id}` : null,
+      computerStationId: member.computer ? "computer-rig" : null,
+      updatedAt: at,
+    })),
+    messages: [
+      {
+        id: "local_boot",
+        agentId: "slack-radio",
+        from: "Slack Radio",
+        text: "Floor is live on sample data.",
+        at,
+      },
+    ],
+    milestones: [],
+    approvals: [],
+    computers: [
+      {
+        stationId: "computer-rig",
+        occupantId: "grok-bot",
+        mode: "running",
+        frame: {
+          stationId: "computer-rig",
+          kind: "terminal",
+          title: "grok@range — launch checklist",
+          lines: ["chassis seam OK", "telemetry lock OK", "range safety HOLD"],
+          capturedAt: at,
+        },
+        lastNudge: null,
+        updatedAt: at,
+      },
+    ],
+    updatedAt: at,
+  };
+}
+
+export class LocalLab {
+  state = seed();
+  private listeners = new Set<Listener>();
+  private timer: number | null = null;
+  private step = 0;
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  }
+
+  start(): void {
+    if (this.timer !== null) return;
+    this.timer = window.setInterval(() => this.tick(), 3200);
+  }
+
+  stop(): void {
+    if (this.timer !== null) window.clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  snapshot(): LabState {
+    return this.state;
+  }
+
+  private emit(): void {
+    this.state = { ...this.state, updatedAt: now() };
+    for (const listener of this.listeners) listener(this.state);
+  }
+
+  private tick(): void {
+    const agent = this.state.agents[this.step % this.state.agents.length]!;
+    const stations: StationId[] = ["code-bench", "review-desk", "build-bay", "computer-rig", "slack-radio"];
+    const stationId = agent.computerStationId ? "computer-rig" : stations[this.step % stations.length]!;
+    const speech = `${agent.name} checking in from the floor.`;
+    this.move(agent.id, stationId, speech);
+    this.step += 1;
+  }
+
+  move(agentId: string, stationId: StationId, speech: string): void {
+    const at = now();
+    this.state.agents = this.state.agents.map((agent) =>
+      agent.id === agentId
+        ? { ...agent, stationId, status: "working", speech, task: speech, updatedAt: at }
+        : agent,
+    );
+    const agent = this.state.agents.find((item) => item.id === agentId);
+    this.state.messages = [
+      ...this.state.messages,
+      { id: `local_${at}`, agentId, from: agent?.name ?? agentId, text: speech, at },
+    ].slice(-40);
+    this.emit();
+  }
+
+  burst(): void {
+    this.move("duet", "review-desk", "Warm clay feet / a haiku compiles clean.");
+    window.setTimeout(() => this.move("astra", "build-bay", "ψ on the board. Orbit locked."), 1200);
+    window.setTimeout(() => this.move("t3-neon", "code-bench", "Wait, what is it building?"), 2400);
+    window.setTimeout(() => this.requestApproval(), 4000);
+  }
+
+  requestApproval(): void {
+    const at = now();
+    this.state.approvals = [
+      ...this.state.approvals.filter((item) => item.status === "pending"),
+      {
+        id: `appr_local_${at}`,
+        agentId: "grok-bot",
+        stationId: "computer-rig",
+        title: "Authorize device on the sharing page",
+        detail: "Sample floor: Grok Bot needs a human to approve the pairing click.",
+        command: "click #authorize-device",
+        status: "pending",
+        requestedAt: at,
+        resolvedAt: null,
+      },
+    ];
+    this.state.agents = this.state.agents.map((agent) =>
+      agent.id === "grok-bot" ? { ...agent, status: "waiting", speech: "Need a human on 2FA.", updatedAt: at } : agent,
+    );
+    this.emit();
+  }
+
+  resolve(approvalId: string, decision: "approve" | "deny"): void {
+    const at = now();
+    this.state.approvals = this.state.approvals.map((item) =>
+      item.id === approvalId
+        ? { ...item, status: decision === "approve" ? "approved" : "denied", resolvedAt: at }
+        : item,
+    );
+    this.emit();
+  }
+
+  control(action: "pause" | "takeover" | "handback" | "resume"): void {
+    const rig = this.state.computers[0];
+    if (!rig) return;
+    if (action === "pause") rig.mode = "paused";
+    if (action === "resume" || action === "handback") rig.mode = "running";
+    if (action === "takeover") rig.mode = "taken-over";
+    rig.updatedAt = now();
+    this.emit();
+  }
+
+  nudge(agentId: string, text: string): void {
+    this.move(agentId, this.state.agents.find((agent) => agent.id === agentId)?.stationId ?? "computer-rig", text);
+  }
+}
+
+export const localLab = new LocalLab();

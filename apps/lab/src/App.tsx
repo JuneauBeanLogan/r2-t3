@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Agent, Approval, ComputerControlAction, LabState, Station } from "@r2-t3/shared";
-import { controlComputer, nudgeAgent, resolveApproval, startDemoBurst } from "./api.ts";
+import { controlComputer, nudgeAgent, publishDebateTurn, resolveApproval, startDemoBurst } from "./api.ts";
+import { consensusText, debateLines } from "./pairup.ts";
+import { missionWhisper } from "./whisper.ts";
 import { FAMILY_BADGE, FAMILY_COLOR, KIND_COLOR } from "./avatars.ts";
 import { stationTone, useWalkPoses } from "./motion.ts";
 import { Sprite } from "./Sprite.tsx";
@@ -18,13 +20,22 @@ function occupant(state: LabState): Agent | undefined {
 }
 
 export function App() {
-  const { state, error } = useLab();
+  const { state: liveState, error, history, offline } = useLab();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [nudge, setNudge] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [bursting, setBursting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [pairPick, setPairPick] = useState<string[]>([]);
+  const [pairing, setPairing] = useState(false);
+  const [consensus, setConsensus] = useState<string | null>(null);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replaying, setReplaying] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<1 | 4>(1);
+  const replayState = replayOpen && history[replayIndex] ? history[replayIndex]!.state : null;
+  const state = replayState ?? liveState;
   const poses = useWalkPoses(state);
 
   useEffect(() => {
@@ -32,6 +43,20 @@ export function App() {
     const timer = window.setTimeout(() => setToast(null), 1800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!replaying || history.length === 0) return;
+    const timer = window.setInterval(() => {
+      setReplayIndex((index) => {
+        if (index >= history.length - 1) {
+          setReplaying(false);
+          return index;
+        }
+        return index + 1;
+      });
+    }, replaySpeed === 4 ? 250 : 1000);
+    return () => window.clearInterval(timer);
+  }, [replaying, replaySpeed, history.length]);
 
   const selected = useMemo(() => {
     if (!state || sheet?.kind !== "agent") return null;
@@ -63,6 +88,27 @@ export function App() {
   const rig = state.computers.find((computer) => computer.stationId === "computer-rig");
   const rigAgent =
     occupant(state) ?? state.agents.find((agent) => agent.kind === "grok-bot");
+  const whisper = missionWhisper(liveState ?? state);
+
+  async function runPair(ids: string[]) {
+    if (!liveState || ids.length < 2) return;
+    const a = liveState.agents.find((agent) => agent.id === ids[0]);
+    const b = liveState.agents.find((agent) => agent.id === ids[1]);
+    if (!a || !b) return;
+    setPairing(true);
+    setConsensus(null);
+    const aLines = debateLines(a);
+    const bLines = debateLines(b);
+    for (let turn = 0; turn < 3; turn += 1) {
+      await publishDebateTurn(a, aLines[turn]!);
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+      await publishDebateTurn(b, bLines[turn]!);
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+    }
+    setConsensus(consensusText(a, b));
+    setPairing(false);
+    setPairPick([]);
+  }
 
   return (
     <div className="shell">
@@ -96,6 +142,101 @@ export function App() {
         </div>
       </header>
 
+      <button
+        type="button"
+        className="whisper"
+        onClick={() => {
+          if (whisper.kind === "approval" || whisper.kind === "takeover") setSheet({ kind: "computer" });
+          else if (whisper.kind === "agent") setSheet({ kind: "agent", agentId: whisper.agentId });
+          else {
+            void run("burst", async () => {
+              setBursting(true);
+              await startDemoBurst();
+              window.setTimeout(() => setSheet({ kind: "computer" }), 11_200);
+              window.setTimeout(() => setBursting(false), 15_000);
+            });
+          }
+        }}
+      >
+        {whisper.text}
+      </button>
+
+      <div className="jarvis-row">
+        <button
+          type="button"
+          className="pair-up"
+          disabled={pairing}
+          onClick={() => {
+            if (pairPick.length === 2) void runPair(pairPick);
+            else void runPair(["duet", "astra"]);
+          }}
+        >
+          {pairing ? "Pairing…" : "Pair Up"}
+        </button>
+        <button
+          type="button"
+          className="replay-pill"
+          onClick={() => {
+            setReplayOpen((open) => !open);
+            setReplayIndex(Math.max(0, history.length - 1));
+            setReplaying(false);
+          }}
+        >
+          Replay
+        </button>
+        {offline ? <span className="pill">sample floor</span> : null}
+      </div>
+
+      {replayOpen ? (
+        <div className="replay-bar">
+          <button type="button" onClick={() => setReplaying((value) => !value)}>
+            {replaying ? "Pause" : "Play"}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, history.length - 1)}
+            value={Math.min(replayIndex, Math.max(0, history.length - 1))}
+            onChange={(event) => {
+              setReplaying(false);
+              setReplayIndex(Number(event.target.value));
+            }}
+            aria-label="Replay scrubber"
+          />
+          <button type="button" onClick={() => setReplaySpeed((speed) => (speed === 1 ? 4 : 1))}>
+            {replaySpeed}x
+          </button>
+        </div>
+      ) : null}
+
+      {consensus ? (
+        <article className="consensus-card">
+          <h2>Consensus Upgrade</h2>
+          <p>{consensus}</p>
+          <div className="control-row">
+            <button
+              type="button"
+              className="amber"
+              onClick={() => {
+                setConsensus(null);
+                setToast("Upgrade shipped");
+              }}
+            >
+              Ship
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConsensus(null);
+                setToast("Upgrade dismissed");
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </article>
+      ) : null}
+
       <div className="stage">
         <section className="floor-wrap" aria-label="Living lab floor">
           <Floor
@@ -116,7 +257,17 @@ export function App() {
 
         <Roster
           state={state}
+          picked={pairPick}
           onAgent={(agent) => {
+            if (pairPick.length > 0 || pairing) {
+              setPairPick((prev) => {
+                if (prev.includes(agent.id)) return prev.filter((id) => id !== agent.id);
+                const next = [...prev, agent.id].slice(-2);
+                if (next.length === 2) void runPair(next);
+                return next;
+              });
+              return;
+            }
             if (agent.kind === "grok-bot" || agent.kind === "skydive" || agent.computerStationId) {
               setSheet({ kind: "computer" });
             } else {
@@ -320,9 +471,11 @@ function Floor({
 
 function Roster({
   state,
+  picked,
   onAgent,
 }: {
   state: LabState;
+  picked: string[];
   onAgent: (agent: Agent) => void;
 }) {
   return (
@@ -333,7 +486,7 @@ function Roster({
           <button
             key={agent.id}
             type="button"
-            className={`roster-card status-${agent.status} kind-${agent.kind}`}
+            className={`roster-card status-${agent.status} kind-${agent.kind}${picked.includes(agent.id) ? " picked" : ""}`}
             style={{
               ["--agent" as string]:
                 agent.modelFamily === "studio" || agent.modelFamily === "squad"
@@ -490,8 +643,9 @@ function ComputerSheet({
         </label>
         <div className="control-row nudge-row">
           <button type="button" onClick={onVoice}>
-            Voice
+            Voice · Liora
           </button>
+          <span className="voice-badge">Voice: Liora 1.0x</span>
           <button type="button" className="amber" disabled={!nudge.trim()} onClick={() => onNudge("text")}>
             Send nudge
           </button>

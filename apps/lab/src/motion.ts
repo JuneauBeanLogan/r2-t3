@@ -8,15 +8,12 @@ export interface PipPose {
 }
 
 function targetFor(agent: Agent, state: LabState): { x: number; y: number } {
-  const station = state.stations.find((item) => item.id === agent.stationId);
   const index = state.agents.findIndex((item) => item.id === agent.id);
   const col = index % 5;
   const row = Math.floor(index / 5);
-  const aisleX = 14 + col * 18;
-  const stationX = station?.x ?? 50;
   return {
-    x: Math.min(90, Math.max(10, stationX * 0.22 + aisleX * 0.78)),
-    y: 76 + row * 12,
+    x: 12 + col * 19,
+    y: 74 + row * 14,
   };
 }
 
