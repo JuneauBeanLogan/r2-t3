@@ -16,6 +16,9 @@ Living Lab is a labeled simulator, not a live bot fleet.
 - Project: [https://r2-t3.apps.grok.bot](https://r2-t3.apps.grok.bot)
 - Efficiency case: [docs/EFFICIENCY_CASE.md](./docs/EFFICIENCY_CASE.md)
 - Architecture: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- Security: [SECURITY.md](./SECURITY.md)
+- Contributing: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- License: [LICENSE](./LICENSE)
 
 R2-T3 never forks or patches T3 Code. It talks over the public `/mcp` surface and MCP Events. It is unofficial and is not affiliated with or endorsed by T3 Tools, Inc.
 
@@ -136,6 +139,7 @@ You do not need the whole ladder on day one. Start with the rung you are on.
 | `pnpm test` | Unit tests for event normalization, approvals/controls, and T3 mapping |
 | `pnpm typecheck` | TypeScript across the workspace |
 | `pnpm build` | Production build of packages and the lab |
+| `pnpm run doctor` | Read-only preflight for Node, pnpm, T3 reachability, and token presence. Use `pnpm run doctor -- --json` for machine output |
 
 ## Why Star This
 
