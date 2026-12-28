@@ -194,11 +194,12 @@
   inset: auto 0 calc(100% - var(--app-top) - var(--app-height));
   width: 100%;
   max-width: none;
-  max-height: calc(var(--app-height) - 16px);
+  max-height: calc(var(--app-height) - max(16px, env(safe-area-inset-top)));
   overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
   border-radius: 22px 22px 0 0;
   background: var(--card);
@@ -212,7 +213,13 @@
 }
 
 .inspector-body {
-  padding: 18px var(--gutter) calc(18px + env(safe-area-inset-bottom));
+  padding: 18px;
+}
+
+/* A modal dialog lives in the top layer, outside the app's safe-area padding. */
+.inspector[data-sheet] .inspector-body {
+  padding: 18px max(var(--gutter), env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
 
 .inspector header {
@@ -246,7 +253,7 @@
 
 .inspector header .icon-button {
   align-self: flex-start;
-  margin: -6px -10px 0 0;
+  margin-top: -6px;
   color: var(--soft);
 }
 
@@ -367,6 +374,57 @@
   font-size: 14px;
 }
 
+/* Keep the task and the controls side by side when a phone rotates. */
+@media (min-width: 560px) {
+  .inspector[data-sheet] .inspector-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(276px, 1.3fr);
+    gap: 12px 20px;
+    padding-top: 12px;
+  }
+
+  .inspector[data-sheet] header,
+  .inspector[data-sheet] .skins {
+    grid-column: 1 / -1;
+  }
+
+  .inspector[data-sheet] .now {
+    margin: 0;
+  }
+
+  .inspector[data-sheet] .skins {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-top: 0;
+    padding-top: 10px;
+  }
+
+  .inspector[data-sheet] .skins > p {
+    flex-direction: column;
+    min-width: 64px;
+    margin: 0;
+  }
+
+  .inspector[data-sheet] .skin-row {
+    flex: 1;
+  }
+
+  /* A landscape keyboard can leave less than 120px above it. */
+  :root[data-keyboard="open"] .inspector[data-sheet] header {
+    grid-column: 1;
+  }
+
+  :root[data-keyboard="open"] .inspector[data-sheet] header p {
+    display: none;
+  }
+
+  :root[data-keyboard="open"] .inspector[data-sheet] .inspector-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
 @media (min-width: 760px) {
   .floor {
     padding: 0 var(--gutter);
@@ -381,7 +439,7 @@
 
   .roster {
     gap: 8px;
-    padding: 12px var(--gutter) 16px;
+    padding: 12px var(--gutter) max(16px, env(safe-area-inset-bottom));
   }
 
   .roster button {
@@ -391,7 +449,7 @@
     font-size: 15px;
   }
 
-  .inspector {
+  .inspector:not([data-sheet]) {
     position: absolute;
     inset: 0 auto auto 0;
     z-index: 1100;
@@ -401,10 +459,6 @@
     border-radius: 18px;
     box-shadow: 0 18px 40px -18px rgb(69 58 40 / 0.35);
     animation: card 160ms var(--ease);
-  }
-
-  .inspector-body {
-    padding: 18px;
   }
 }
 

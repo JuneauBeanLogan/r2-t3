@@ -29,7 +29,7 @@ function headline(bot: Bot): string {
   }
 }
 
-/** A bottom sheet on phones and a small card next to the bot on wider screens. */
+/** Only anchor a card to the floor if there's room above the roster. */
 export function Inspector({
   bot,
   place,
@@ -50,7 +50,7 @@ export function Inspector({
   onTalkAbout: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const asSheet = useMedia("(max-width: 759px)");
+  const asSheet = !useMedia("(min-width: 760px) and (min-height: 600px)");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -134,6 +134,7 @@ export function Inspector({
       ref={dialog}
       className="inspector"
       data-bot={bot.id}
+      data-sheet={asSheet || undefined}
       aria-labelledby="inspector-name"
       onCancel={(event) => {
         event.preventDefault();
@@ -159,7 +160,7 @@ export function Inspector({
 
         <div className="now" aria-live="polite">
           <p className="now-task">{headline(bot)}</p>
-          {away ? null : <p className="now-place">{where}</p>}
+          {away ? null : <p id="inspector-place" className="now-place">{paused ? `Nudging resumes ${bot.name}.` : where}</p>}
           {bot.brief.length > 0 && bot.mood !== "idle" && !away ? (
             <div className="now-brief">
               {bot.brief.map((line) => (
@@ -169,37 +170,39 @@ export function Inspector({
           ) : null}
         </div>
 
-        <form className="nudge" onSubmit={submit}>
-          <label htmlFor="nudge-text" className="visually-hidden">
-            Nudge {bot.name}
-          </label>
-          <input
-            id="nudge-text"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={`What should ${bot.name} do?`}
-            autoComplete="off"
-            enterKeyHint="send"
-            disabled={away}
-          />
-          <button type="submit" className="solid" disabled={away || busy || !text.trim()}>
-            Nudge
-          </button>
-        </form>
-
-        <div className="choices">
-          <button type="button" disabled={away || busy} onClick={() => void attempt(() => onPause(!paused))}>
-            {paused ? "Resume" : "Pause"}
-          </button>
-          <button type="button" onClick={onTalkAbout}>
-            Talk about this
-          </button>
+        <div className="inspector-actions">
+          <form className="nudge" onSubmit={submit}>
+            <label htmlFor="nudge-text" className="visually-hidden">
+              Nudge {bot.name}
+            </label>
+            <input
+              id="nudge-text"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder={`Task for ${bot.name}`}
+              autoComplete="off"
+              enterKeyHint="send"
+              aria-describedby={paused ? "inspector-place" : undefined}
+              disabled={away}
+            />
+            <button type="submit" className="solid" disabled={away || busy || !text.trim()}>
+              Nudge
+            </button>
+          </form>
+          <div className="choices">
+            <button type="button" disabled={away || busy} onClick={() => void attempt(() => onPause(!paused))}>
+              {paused ? "Resume" : "Pause"}
+            </button>
+            <button type="button" onClick={onTalkAbout}>
+              Talk about this
+            </button>
+          </div>
+          {problem ? (
+            <p className="problem" role="alert">
+              {problem}
+            </p>
+          ) : null}
         </div>
-        {problem ? (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        ) : null}
         {bot.id === "dot" ? <SkinPicker /> : null}
       </div>
     </dialog>
