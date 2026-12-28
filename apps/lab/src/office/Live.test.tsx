@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import { Activity, Threads } from "./Live.tsx";
+import { selectedModel } from "./model.ts";
+import { sampleMonitor } from "./sample.ts";
 
 const at = "2026-12-28T12:00:00Z";
 const agent: Agent = {
@@ -52,6 +54,25 @@ const state: LabState = {
 };
 
 describe("T3 observer", () => {
+  it("labels the current model on both views without attributing past activity to it", () => {
+    const lab = { link: "local" as const, state: sampleMonitor() };
+    const labels = lab.state.agents.map(selectedModel);
+    expect(labels).toEqual(["Codex", "Claude", "Gemini", "GPT", "Claude", "Grok"]);
+    for (const panel of [<Activity lab={lab} sample />, <Threads lab={lab} sample />]) {
+      const html = renderToStaticMarkup(panel);
+      expect(html).toMatch(/Run the browser tests.*?Blocked.*?Gemini/);
+      expect(html.match(/Gemini/g)).toHaveLength(1);
+      expect(html).not.toContain("Connected");
+    }
+  });
+
+  it("only labels a model line when it agrees with the reported family", () => {
+    expect(selectedModel({ ...agent, modelLine: "gemini" })).toBe("Anthropic");
+    expect(selectedModel({ ...agent, modelFamily: "google" })).toBe("Google");
+    expect(selectedModel({ ...agent, modelFamily: "studio" })).toBeUndefined();
+    expect(selectedModel({ ...agent, modelFamily: "squad", modelLine: "gpt" })).toBeUndefined();
+  });
+
   it("shows a pending card's context before expanding just its own history", () => {
     const other = { ...event, id: "another", threadId: "unrelated", title: "Other thread" };
     const lab = { link: "live" as const, state: { ...state, milestones: [other, event] } };

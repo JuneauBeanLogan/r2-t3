@@ -145,6 +145,9 @@
 .studio-dock .roster { padding: 3px 0 4px; gap: 3px; }
 .studio-dock .roster button { padding: 0 2px; min-width: 0; gap: 5px; font-size: 13px; }
 .studio-dock .roster button span { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster bdi, .roster small { display: block; text-overflow: ellipsis; overflow: hidden; }
+.roster small { color: #9ee3d5; font-size: 11px; }
+.roster small:empty { display: none; }
 .studio-dock .roster [aria-expanded="true"], .studio-dock .roster button:hover { background: #294756; }
 .room-report { display: flex; font-size: 14px; align-items: center; gap: 8px; justify-content: space-between; }
 .room-report button { background: #213341; border-color:#47616b; color: #dcfff2; white-space: nowrap; }

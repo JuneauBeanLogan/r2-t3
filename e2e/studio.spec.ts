@@ -119,6 +119,12 @@ test("the phone preview keeps sample threads separate from the local studio", as
   const view = page.getByRole("tabpanel", { name: "Threads" });
   await expect(view.getByText("Sample data · Read only")).toBeVisible();
   await expect(button(page, "T3 preview")).toBeVisible();
+  for (const term of ["gemini", "Google"]) {
+    await view.getByRole("searchbox").fill(term);
+    await expect(view.locator("summary")).toHaveCount(1);
+    await expect(view.locator("summary")).toContainText("Run the browser tests");
+    await expect(view.locator("summary")).toContainText("Gemini");
+  }
   await view.getByRole("searchbox").fill("iPhone");
   await expect(view.getByRole("heading", { name: /1 of 6/ })).toBeVisible();
   await view.locator("summary").tap();

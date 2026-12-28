@@ -5,6 +5,7 @@ import type { Lab } from "../useLab.ts";
 import { useMedia } from "../useMedia.ts";
 import { Inspector } from "./Inspector.tsx";
 import { castThreads, type ThreadActor } from "./cast.ts";
+import { selectedModel } from "./model.ts";
 import { portraitPlan, WIDE, type Plan } from "./plan.ts";
 import { Room } from "./Room.tsx";
 import { Stage, type Place } from "./stage.ts";
@@ -102,7 +103,7 @@ export function ThreadOffice({ lab, active, follow, onRelease, onThreads, sample
       <Floor bots={bots} selected={selected?.bot.id ?? null} onOpen={pick} monitor
         following={watching?.bot.id} frozen={stale || !active} />
       <div className="studio-dock">
-        {bots.length > 0 && <Roster bots={bots} open={selected?.bot.id ?? null} onPick={pick} />}
+        {bots.length > 0 && <Roster bots={bots} open={selected?.bot.id ?? null} onPick={pick} cast={cast} />}
         {watching ? (
           <div className="room-report watching" data-stale={stale}>
             <div role="status">
@@ -139,7 +140,7 @@ function ThreadDetail({ actor, stale, onClose, sample }: {
       <article>
         <BotFigure bot={actor.bot.id} />
         <div>
-          <small>{actor.bot.role} · {stale ? "Last known status" : "Read only"}</small>
+          <small>{[actor.bot.role, selectedModel(actor.agent), stale ? "Last known status" : "Read only"].filter(Boolean).join(" · ")}</small>
           <h2 id="thread-name" dir="auto">{actor.bot.name}</h2>
           <strong>{actor.bot.label}</strong>
           <p>{sample ? "This is a sample. No T3 account is connected."
@@ -152,14 +153,19 @@ function ThreadDetail({ actor, stale, onClose, sample }: {
   );
 }
 
-function Roster({ bots, open, onPick }: { bots: Bot[]; open: BotId | null; onPick: (id: BotId) => void }) {
+function Roster({ bots, open, onPick, cast }: {
+  bots: Bot[]; open: BotId | null; onPick: (id: BotId) => void; cast?: ThreadActor[];
+}) {
   return (
     <div className="roster" role="group" aria-label="Bots">
-      {bots.map((bot) => (
+      {bots.map((bot, index) => (
         <button key={bot.id} type="button" data-bot={bot.id} data-pick={bot.id} aria-haspopup="dialog"
           aria-label={bot.name} aria-expanded={open === bot.id} onClick={() => onPick(bot.id)}>
           <BotFigure bot={bot.id} asleep={bot.mood === "paused" || bot.mood === "away"} />
-          <span dir="auto">{bot.name.replace(/^(?:Thread|Workflow) ([a-f\d]{6})$/i, "$1")}</span>
+          <span>
+            <bdi>{bot.name.replace(/^(?:Thread|Workflow) ([a-f\d]{6})$/i, "$1")}</bdi>
+            {cast?.[index] && <small>{selectedModel(cast[index].agent)}</small>}
+          </span>
         </button>
       ))}
     </div>

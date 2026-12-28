@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
+import { selectedModel } from "./model.ts";
 import "./live.css";
 
 type Follow = (agentId: string) => void;
@@ -20,13 +21,6 @@ const STATUS: Record<Agent["status"], string> = {
   paused: "Paused",
   talking: "Talking",
   "taken-over": "Taken over",
-};
-
-const PROVIDER: Partial<Record<Agent["modelFamily"], string>> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  google: "Google",
-  xai: "xAI",
 };
 
 function needsAttention({ agent, pending }: Thread) {
@@ -144,7 +138,7 @@ function statusLabel({ agent, pending }: Thread) {
 
 function ThreadLabel({ thread }: { thread: Thread }) {
   const { agent } = thread;
-  const provider = PROVIDER[agent.modelFamily];
+  const model = selectedModel(agent);
   return (
     <>
       <span className="live-line">
@@ -155,7 +149,7 @@ function ThreadLabel({ thread }: { thread: Thread }) {
         <span className="live-status" data-attention={needsAttention(thread)} data-status={agent.status}>
           {statusLabel(thread)}
         </span>
-        {provider ? <span>{provider}</span> : null}
+        {model ? <span>{model}</span> : null}
       </span>
     </>
   );
@@ -248,7 +242,7 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
   const results = threads.filter((thread) => {
     if (attentionOnly && !needsAttention(thread)) return false;
     const { agent } = thread;
-    return !query || [agent.name, agent.id, agent.task, PROVIDER[agent.modelFamily], statusLabel(thread)]
+    return !query || [agent.name, agent.id, agent.task, selectedModel(agent), agent.modelFamily, statusLabel(thread)]
       .some((value) => value?.toLowerCase().includes(query));
   });
 
@@ -267,7 +261,7 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
             <input
               type="search"
               aria-label="Search threads and workflows"
-              placeholder="Name, provider or status"
+              placeholder="Name, model or status"
               value={search}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
