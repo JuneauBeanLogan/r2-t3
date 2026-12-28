@@ -68,6 +68,22 @@ test("a keyboard preview changes nothing until activation and Tab enters the sel
   await expect(page).toHaveURL(/#office$/);
 });
 
+test("the phone thread overview leaves room for Views without covering a timestamp", async ({ page }) => {
+  await page.goto("/#threads");
+  const list = page.getByRole("region", { name: "T3 threads" });
+  const rows = list.locator("summary");
+  await expect(rows).toHaveCount(6);
+  for (const [width, height] of [[375, 667], [390, 744], [393, 852]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => {
+      const dates = await rows.locator("time").evaluateAll(times => times.map(t => t.getBoundingClientRect().bottom));
+      const lens = await viewsButton(page).boundingBox();
+      return dates.length === 6 && !!lens && Math.max(...dates) < lens.y;
+    }).toBe(true);
+    expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("the office radio moves focus to the conversation without opening the keyboard", async ({ page }) => {
   await page.goto("/#office");
   await page.getByRole("button", { name: "Talk", exact: true }).press("Enter");

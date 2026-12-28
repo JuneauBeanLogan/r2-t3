@@ -1,4 +1,5 @@
 .live-view {
+  container: monitor / size;
   --edge: clamp(16px, 5vw, 36px);
   --rail: 34px;
   --reach: var(--nav-space, 88px);
@@ -11,9 +12,10 @@
   mask-image: radial-gradient(circle at calc(100% - 44px) calc(100% - 44px), transparent 27px, black 70px);
 }
 .live-content {
+  --row-pad: 16px;
   max-width: calc(720px + 2 * var(--edge));
   margin-inline: auto;
-  padding: 16px var(--edge) var(--reach);
+  padding: var(--row-pad) var(--edge) var(--reach);
   overflow-wrap: anywhere;
 }
 :is(.live-view,.peek) [data-signal="request"] { --signal: var(--amber); }
@@ -164,7 +166,7 @@
 }
 .live-signal {
   position: absolute;
-  top: 28px;
+  top: calc(var(--row-pad) + 12px);
   left: 10px;
   width: 10px;
   height: 10px;
@@ -198,7 +200,7 @@
 :is([data-signal="quiet"] summary, .event-line[data-signal="quiet"]) > .live-signal::before { display: none; }
 .live-list summary {
   position: relative;
-  padding: 16px 0 16px var(--rail);
+  padding: var(--row-pad) 0 var(--row-pad) var(--rail);
   min-height: 44px;
   list-style: none;
   cursor: pointer;
@@ -209,7 +211,7 @@
 .live-list summary::after {
   content: "";
   position: absolute;
-  top: 24px;
+  top: calc(var(--row-pad) + 8px);
   right: 5px;
   width: 8px;
   height: 8px;
@@ -249,7 +251,7 @@
 .live-content .follow-thread { margin-top: 3px; font-size: 15px; }
 .follow-thread span { font-size: 18px; }
 .thread-line, .event-line { position: relative; }
-.event-line { padding: 16px 0 16px var(--rail); }
+.event-line { padding: var(--row-pad) 0 var(--row-pad) var(--rail); }
 .event-line :is(bdi,p) { display: block; margin-top: 3px; font-size: 14px; }
 .live-events { margin-top: 4px; }
 .live-events .event-line { padding-block: 10px; padding-left: 24px; }
@@ -296,6 +298,16 @@
 @keyframes live-orbit { to { stroke-dashoffset: -114; } }
 @keyframes live-branch { from { opacity: .4; transform: translateY(-5px); } }
 
+/* Measure the room left after the status line and safe areas. Keep the
+   type size and thumb targets as Safari changes the available height. */
+@container monitor (height < 750px) {
+  .live-content { --row-pad: clamp(7px, 8cqh - 43px, 16px); }
+}
+@container monitor (height < 650px) {
+  .live-sky { min-height: 72px; margin-bottom: 4px; }
+  .live-content { padding-top: 5px; }
+  .live-filters { margin-bottom: 5px; }
+}
 @media (max-width: 359px) {
   .live-view { --rail: 28px; }
   .live-meta { font-size: 13px; column-gap: 7px; }
