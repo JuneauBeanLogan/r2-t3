@@ -1,0 +1,488 @@
+/* Museum board, graphite, and basswood. The bots carry the color, so controls stay ink. */
+:root {
+  color-scheme: light;
+  --paper: #f6f5f3;
+  --card: #ffffff;
+  --board: #e9e7e3;
+  --line: #dcd9d3;
+  --ink: #1e2023;
+  --soft: #5d6066;
+  --good: #2c9a5f;
+  --quiet: #b37a1b;
+
+  --wall: #fbfaf8;
+  --floor: #ece8e1;
+  --joint: #e2ddd4;
+  --rug: #dfdad1;
+  --stone: #f7f5f1;
+  --stone-side: #d5d0c6;
+  --wood: #e4cca6;
+  --wood-side: #cbae81;
+  --wood-deep: #ad8f63;
+  --graphite: #3b3e43;
+
+  --gutter: 16px;
+  --app-top: 0px;
+  --app-height: 100dvh;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Dot's colors follow the skin it has on. See dotSkins.ts. */
+[data-bot="dot"] {
+  --bot: var(--dot);
+  --bot-deep: var(--dot-deep);
+  --bot-tint: var(--dot-tint);
+}
+[data-bot="claude"] {
+  --bot: #d97757;
+  --bot-deep: #c25e3e;
+  --bot-tint: #f3e3da;
+}
+[data-bot="grokbot"] {
+  --bot: #12907b;
+  --bot-deep: #0a6657;
+  --bot-tint: #d8ebe5;
+}
+[data-bot="muse"] {
+  --bot: #da4f7a;
+  --bot-deep: #a92e56;
+  --bot-tint: #f6e0e6;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ol {
+  list-style: none;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.solid {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.solid:disabled {
+  border-color: var(--board);
+  background: var(--board);
+  color: var(--soft);
+}
+
+.icon-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.icon-button svg,
+.about svg:last-child {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shell: bar, panel, tabs on phones. One bar with the tabs in the middle on wider screens. */
+.app {
+  position: fixed;
+  top: var(--app-top);
+  left: 0;
+  right: 0;
+  height: var(--app-height);
+  display: grid;
+  grid-template: "top" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr);
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+  /* Balances the dot, so the name sits in the middle. */
+  padding-left: calc(var(--gutter) + 32px);
+}
+
+.top h1 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.connection {
+  position: relative;
+  display: flex;
+  margin-left: -12px;
+}
+
+.connection button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.connection i {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--quiet);
+  border-radius: 50%;
+}
+
+.connection[data-good="true"] i {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+.connection [role="tooltip"] {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: -8px;
+  z-index: 10;
+  width: max-content;
+  max-width: min(230px, 50vw + 42px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.connection[data-open="true"] [role="tooltip"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+main {
+  grid-area: main;
+  min-height: 0;
+}
+
+[role="tabpanel"] {
+  height: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.tabs {
+  grid-area: tabs;
+  display: flex;
+  border-top: 1px solid var(--line);
+  padding: 4px var(--gutter) env(safe-area-inset-bottom);
+}
+
+:root[data-keyboard="open"] .tabs {
+  display: none;
+}
+
+.tabs button {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tabs svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tabs [aria-selected="true"] svg {
+  stroke-width: 2;
+}
+
+.unread {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 11px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    border-color: #b9b5ad;
+  }
+  .icon-button:not(:disabled):not(.send):hover {
+    background: var(--board);
+  }
+  .solid:not(:disabled):hover {
+    border-color: #3a3d42;
+    background: #3a3d42;
+  }
+  .connection button:hover + [role="tooltip"] {
+    visibility: visible;
+    opacity: 1;
+  }
+  .tabs button:hover {
+    color: var(--ink);
+  }
+}
+
+@media (min-width: 760px) {
+  :root {
+    --gutter: 24px;
+  }
+
+  .app {
+    grid-template: "top tabs end" 64px "main main main" minmax(0, 1fr) / 1fr auto 1fr;
+  }
+
+  .top {
+    justify-content: flex-start;
+    padding: 0 var(--gutter);
+  }
+
+  .connection [role="tooltip"] {
+    right: auto;
+    left: 6px;
+  }
+
+  .tabs {
+    align-self: center;
+    gap: 2px;
+    padding: 3px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--board);
+  }
+
+  .tabs button {
+    flex: none;
+    min-width: 148px;
+    min-height: 44px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+
+  .tabs button[aria-selected="true"] {
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line);
+    font-weight: 500;
+  }
+
+  .tabs svg {
+    display: none;
+  }
+
+  .unread {
+    top: 7px;
+    left: auto;
+    right: 9px;
+  }
+}
+
+/* Bot figures, shared by both tabs */
+.figure {
+  display: block;
+  overflow: visible;
+}
+
+.figure .eyes-shut,
+.figure[data-asleep="true"] .eyes-open {
+  display: none;
+}
+
+.figure[data-asleep="true"] .eyes-shut {
+  display: inline;
+}
+
+.figure * {
+  transform-box: view-box;
+}
+
+.figure .eyes-open {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* --pace is one full stride, --strides how many of them. */
+[data-walking="true"] .body {
+  transform-origin: 24px 56px;
+  animation: stride var(--pace, 420ms) var(--strides, infinite) ease-in-out;
+}
+
+[data-walking="true"] .leg {
+  transform-origin: 24px 42px;
+  animation: step var(--pace, 420ms) var(--strides, infinite) ease-in-out;
+}
+
+[data-walking="true"] .leg-r {
+  animation-delay: calc(var(--pace, 420ms) / -2);
+}
+
+/* Clawd is made of pixels, so it moves in whole ones. */
+[data-walking="true"] .figure[data-bot="claude"] .body {
+  animation-name: pixel-bob;
+  animation-timing-function: steps(1);
+}
+
+[data-walking="true"] .figure[data-bot="claude"] .leg {
+  animation-name: pixel-step;
+  animation-timing-function: steps(1);
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes stride {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2.5deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-2.5px);
+  }
+  50% {
+    transform: translateY(0) rotate(2.5deg);
+  }
+}
+
+@keyframes step {
+  0%,
+  100% {
+    transform: rotate(9deg);
+  }
+  50% {
+    transform: rotate(-9deg) translateY(-2px);
+  }
+}
+
+@keyframes pixel-bob {
+  0%,
+  50% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes pixel-step {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
