@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { T3McpClient } from "@r2-t3/t3-adapter";
 
 export type DoctorLevel = "green" | "amber" | "red";
 
@@ -41,15 +42,15 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv | DoctorEnv =
   for (const key of SECRET_KEYS) {
     const value = env[key as keyof typeof env];
     if (typeof value === "string" && value.trim()) {
-      next = next.split(value).join("[redacted]");
+      next = next.split(value.trim()).join("[redacted]");
     }
   }
-  return next.replace(/(Bearer\s+)[A-Za-z0-9._\-]+/gi, "$1[redacted]");
+  return next.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]");
 }
 
-function major(version: string): number {
-  const match = version.replace(/^v/, "").match(/^(\d+)/);
-  return match ? Number(match[1]) : 0;
+function supportsNode(version: string): boolean {
+  const [major = 0, minor = 0] = version.replace(/^v/, "").split(".").map(Number);
+  return (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22;
 }
 
 function commandVersion(command: string, args: string[]): string | null {
@@ -64,33 +65,14 @@ function commandOnPath(command: string): string | null {
   return result.stdout.trim() || null;
 }
 
-export async function probeT3(url: string, token?: string, timeoutMs = 1500): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+export async function probeT3(url: string, token?: string, timeoutMs = 5000): Promise<boolean> {
   try {
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-method": "events/list",
-      "mcp-protocol-version": "2026-07-28",
-    };
-    if (token) headers.authorization = `Bearer ${token}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "events/list",
-        params: {},
-      }),
-    });
-    return response.ok;
+    const client = new T3McpClient({ mcpUrl: url, token: token?.trim(), signal: AbortSignal.timeout(timeoutMs) });
+    const names = await client.listEvents();
+    await client.poll(names[0]!, null);
+    return (await client.threadSnapshot()).complete;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -101,9 +83,9 @@ export async function runDoctor(
   const checks: DoctorCheck[] = [];
   const nodeVersion = deps.nodeVersion ?? process.version;
   checks.push(
-    major(nodeVersion) >= 20
+    supportsNode(nodeVersion)
       ? { id: "node", level: "green", summary: `Node ${nodeVersion}` }
-      : { id: "node", level: "red", summary: `Node ${nodeVersion} is below 20` },
+      : { id: "node", level: "red", summary: `Node ${nodeVersion} is unsupported. Use Node 20.19+ or 22.12+` },
   );
 
   const pnpmVersion = deps.pnpmVersion === undefined ? commandVersion("pnpm", ["-v"]) : deps.pnpmVersion;
@@ -118,15 +100,17 @@ export async function runDoctor(
     checks.push({
       id: "t3",
       level: "amber",
-      summary: "T3_MCP_URL is unset; Living Lab stays on the labeled simulator",
+      summary: env.T3_MCP_TOKEN?.trim()
+        ? "Set T3_MCP_URL before using the supplied token. The simulator ignores it."
+        : "T3_MCP_URL is unset. Use pnpm dev for the simulator or pnpm dev:t3 to sign in.",
     });
   } else {
     const probe = deps.probeT3 ?? ((url, token) => probeT3(url, token));
     const reachable = await probe(mcpUrl, env.T3_MCP_TOKEN);
     checks.push(
       reachable
-        ? { id: "t3", level: "green", summary: "T3_MCP_URL is set and reachable" }
-        : { id: "t3", level: "red", summary: "T3_MCP_URL is set but not reachable" },
+        ? { id: "t3", level: "green", summary: "MCP events and thread list are readable" }
+        : { id: "t3", level: "red", summary: "Cannot read MCP events or threads. Check T3_MCP_URL and the read-only MCP token." },
     );
   }
 
@@ -149,7 +133,7 @@ export async function runDoctor(
     checks.push({
       id: "tokens",
       level: "amber",
-      summary: "Studio Bus tokens are unset; live reads and writes fail closed",
+      summary: "Studio Bus tokens are unset. The dev launcher generates them. Standalone protected routes are closed.",
     });
   }
 
@@ -167,7 +151,10 @@ export async function runDoctor(
 }
 
 export function formatDoctor(report: DoctorReport, json = false, env: DoctorEnv = process.env): string {
-  if (json) return redactSecrets(JSON.stringify(report, null, 2), env);
+  if (json) {
+    const checks = report.checks.map((check) => ({ ...check, summary: redactSecrets(check.summary, env) }));
+    return JSON.stringify({ ...report, checks }, null, 2);
+  }
   const rows = report.checks.map((check) => `${check.level.toUpperCase().padEnd(5)}  ${check.id.padEnd(10)}  ${check.summary}`);
   const footer = report.ok ? "doctor: ready" : "doctor: blocked";
   return redactSecrets(["R2-T3 doctor", ...rows, footer].join("\n"), env);

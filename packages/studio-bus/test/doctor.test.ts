@@ -1,7 +1,43 @@
-import { describe, expect, it } from "vitest";
-import { formatDoctor, redactSecrets, runDoctor } from "../src/doctor.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatDoctor, probeT3, redactSecrets, runDoctor } from "../src/doctor.ts";
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("doctor", () => {
+  it.each([
+    ["20.18.3", false], ["v20.19.0", true], ["v21.7.3", false],
+    ["v22.11.0", false], ["v22.12.0", true], ["v24.0.0", true],
+  ])("checks the supported runtime boundary on %s", async (nodeVersion, supported) => {
+    const report = await runDoctor({}, { nodeVersion, pnpmVersion: "10.33.4", tailscalePath: null });
+    expect(report.ok).toBe(supported);
+  });
+
+  it("requires readable polls and thread results even when discovery responds with HTTP 200", async () => {
+    const url = "http://localhost/mcp";
+    const results: unknown[] = [
+      { events: [{ name: "thread.needs_input", delivery: ["poll"] }] },
+      { cursor: "test.1", nextPollMs: 30000, truncated: false, hasMore: false, events: [] },
+      { structuredContent: { nextCursor: null, threads: [], total: 0 } },
+    ];
+    const methods = ["events/list", "events/poll", "tools/call"];
+    vi.stubGlobal("fetch", vi.fn(async (_url: URL, request: RequestInit) => {
+      const { id, method } = JSON.parse(String(request.body));
+      return Response.json({ jsonrpc: "2.0", id, result: results[methods.indexOf(method)] });
+    }));
+    expect(await probeT3(url)).toBe(true);
+    results[2] = { isError: true, content: [{ type: "text", text: "private" }] };
+    expect(await probeT3(url)).toBe(false);
+    results[2] = { structuredContent: { nextCursor: null, threads: [], total: 0 } };
+    results[1] = {};
+    expect(await probeT3(url)).toBe(false);
+  });
+
+  it("redacts within JSON string values without breaking the report", () => {
+    const report = { ok: true, checks: [{ id: "node", level: "green" as const, summary: "true Bearer abc/def==" }] };
+    const output = formatDoctor(report, true, { STUDIO_BUS_TOKEN: " true " });
+    expect(JSON.parse(output)).toMatchObject({ ok: true, checks: [{ summary: "[redacted] Bearer [redacted]" }] });
+  });
+
   it("formats a green/amber/red preflight table", async () => {
     const report = await runDoctor(
       {},
