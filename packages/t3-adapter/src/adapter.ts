@@ -1,7 +1,7 @@
 import type { StudioEvent } from "@r2-t3/shared";
 import { mapOccurrence, mapThreadSnapshot } from "./map.ts";
 import { T3McpClient } from "./mcp.ts";
-import { T3_MILESTONE_TYPES } from "./types.ts";
+import type { T3MilestoneType } from "./types.ts";
 
 export interface AdapterOptions {
   mcpUrl: string;
@@ -34,30 +34,24 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
   const cursors = new Map<string, string | null>();
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
-  let failures = 0;
-  let reconciled = false;
+  let names: T3MilestoneType[] = [];
+  let discoverAt = 0;
+  let active: Promise<boolean> | undefined;
 
-  async function probe(): Promise<boolean> {
-    try {
-      await client.listEvents();
-      failures = 0;
-      options.onStatus("live");
-      return true;
-    } catch (error) {
-      console.warn("t3-adapter probe failed", error);
-      options.onStatus("stale");
-      return false;
+  // The startup probe and the poll loop must agree on whether the adapter is live.
+  function probe(): Promise<boolean> {
+    if (stopped) return Promise.resolve(false);
+    if (!active) {
+      if (timer) clearTimeout(timer);
+      active = tick().finally(() => { active = undefined; });
     }
+    return active;
   }
 
   async function reconcileSnapshot(): Promise<void> {
-    try {
-      const threads = await client.listThreads(environmentId);
-      const mapped = threads.flatMap((thread) => mapThreadSnapshot(thread, environmentId));
-      if (mapped.length) options.onEvents(mapped);
-    } catch (error) {
-      console.warn("t3-adapter thread snapshot failed", error);
-    }
+    const threads = await client.listThreads();
+    const mapped = threads.flatMap((thread) => mapThreadSnapshot(thread, environmentId));
+    if (mapped.length) options.onEvents(mapped);
   }
 
   async function reconcile(name: string): Promise<void> {
@@ -67,14 +61,16 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
     cursors.set(name, boot.cursor);
   }
 
-  async function tick(): Promise<void> {
-    if (stopped) return;
+  async function tick(): Promise<boolean> {
     try {
-      if (!reconciled) {
+      if (Date.now() >= discoverAt) {
+        names = await client.listEvents();
         await reconcileSnapshot();
+        discoverAt = Date.now() + 5 * 60_000;
       }
-      for (const name of T3_MILESTONE_TYPES) {
-        if (!reconciled || !cursors.has(name)) {
+      for (const name of names) {
+        if (stopped) return false;
+        if (!cursors.has(name)) {
           await reconcile(name);
           continue;
         }
@@ -95,20 +91,19 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
           hasMore = page.hasMore;
         }
       }
-      reconciled = true;
-      failures = 0;
       options.onStatus("live");
-    } catch (error) {
-      failures += 1;
-      reconciled = false;
-      console.warn("t3-adapter poll failed", error);
-      options.onStatus(failures >= 1 ? "stale" : "degraded");
+      return true;
+    } catch {
+      // Rediscover after a disabled event (-32023), preserving accepted cursors.
+      discoverAt = 0;
+      options.onStatus("stale");
+      return false;
     } finally {
-      if (!stopped) timer = setTimeout(() => void tick(), 2500);
+      if (!stopped) timer = setTimeout(() => void probe(), 2500);
     }
   }
 
-  void tick();
+  void probe();
 
   return {
     probe,

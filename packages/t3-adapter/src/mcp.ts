@@ -1,4 +1,4 @@
-import { T3_MILESTONE_TYPES, type McpEventOccurrence } from "./types.ts";
+import { T3_MILESTONE_TYPES, type McpEventOccurrence, type T3MilestoneType } from "./types.ts";
 
 export interface McpClientOptions {
   mcpUrl: string;
@@ -70,8 +70,15 @@ export class T3McpClient {
     return rpc.result ?? {};
   }
 
-  async listEvents(): Promise<unknown> {
-    return this.call("events/list", {});
+  async listEvents(): Promise<T3MilestoneType[]> {
+    const { events } = await this.call("events/list", {});
+    if (!Array.isArray(events)) throw new Error("Invalid T3 event list");
+    // T3 only advertises workflow events while Labs → Workflows is enabled.
+    const available = T3_MILESTONE_TYPES.filter((name) =>
+      events.some((event) => event?.name === name && Array.isArray(event.delivery) && event.delivery.includes("poll")),
+    );
+    if (!available.length) throw new Error("No supported T3 events available for polling");
+    return available;
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -93,13 +100,14 @@ export class T3McpClient {
     return result;
   }
 
-  async listThreads(environmentId: string): Promise<Array<Record<string, unknown>>> {
+  async listThreads(): Promise<Array<Record<string, unknown>>> {
+    // environmentId targets a linked T3 environment. Our local ID only scopes mapped events.
     const result = await this.callTool("t3_thread_list", {
-      environmentId,
       allProjects: true,
       limit: 50,
     });
-    return Array.isArray(result.threads) ? (result.threads as Array<Record<string, unknown>>) : [];
+    if (!Array.isArray(result.threads)) throw new Error("Invalid T3 thread list");
+    return result.threads;
   }
 
   async poll(name: string, cursor: string | null): Promise<{
