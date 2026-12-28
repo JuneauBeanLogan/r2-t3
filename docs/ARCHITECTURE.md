@@ -8,9 +8,12 @@ The adapter runs inside [Studio Bus](../packages/studio-bus/src/runtime.ts). The
 
 | Bus mode | Source and behavior |
 | --- | --- |
-| `simulator` | With no `T3_MCP_URL`, the bus runs a scripted demo. Actions affect the simulation only. A standalone static build can also run the demo entirely in the browser. |
+| No bus | `pnpm studio` and the default static build run a [local simulator](../apps/lab/src/localLab.ts). Workshop scenes use the local queue. The monitor reads an independent [sample snapshot](../apps/lab/src/office/sample.ts). |
+| `simulator` | With no `T3_MCP_URL`, the bus runs a scripted demo. Actions affect the simulation only. |
 | `t3-degraded` | T3 is configured and the adapter is starting or recovering from a failed poll or thread scan. The lab shows the latest available observations, which may be stale or empty. |
-| `t3-live` | Discovery, polling and a thread scan have succeeded. Activity and Threads remain read-only. Independent producers may contribute their own agent state and messages. |
+| `t3-live` | Discovery, polling and a thread scan have succeeded. Activity, Threads and The Office remain read-only. Independent producers may contribute their own agent state and messages. |
+
+In either T3 mode, [The Office](../apps/lab/src/office/cast.ts) shows up to four threads or workflows. A pinned item takes one place. Pending requests and blocked work take priority for the rest. The scene freezes when observations go stale. Talk and project controls are available only in simulations.
 
 The browser connection is separate from T3’s status. On a lost bus connection the lab keeps the last snapshot, marks it reconnecting and retries. Switching between the simulator and a T3 environment requires a reload. A failed T3 connection never starts the simulator.
 

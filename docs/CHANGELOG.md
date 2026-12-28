@@ -4,7 +4,8 @@
 
 - Fixed startup on T3 Code 0.1.18 with Workflows disabled. R2-T3 discovers pollable events and lists threads in the selected environment.
 - Added `pnpm dev:t3` for temporary read-only access, plus a separate journal and cursor file for each environment.
-- Introduced Activity and Threads for T3. The monitor keeps its last snapshot during an outage and warns when event history is incomplete. Talk and The Office remain simulator features.
+- Added Activity, Threads and The Office to the read-only monitor. Pin a thread to follow its status. The monitor keeps its last snapshot during an outage and warns when event history is incomplete.
+- Added `pnpm studio` for a browser-only workshop with scripted projects and a sample T3 monitor. Talk remains exclusive to the simulators.
 - Added scoped proxy access, bounded stream replay and mobile browser checks for Chromium and WebKit.
 
 The sprint notes below describe earlier revisions. See the [README](../README.md) for the current interface and commands.

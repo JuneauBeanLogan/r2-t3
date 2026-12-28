@@ -6,7 +6,8 @@
 - REST + SSE live stream
 - Built-in simulator (default when `T3_MCP_URL` is unset)
 - Read-only T3 Code monitor with public MCP sign-in, polling and optional webhooks
-- Mobile Activity and Threads views for T3, with Talk and The Office in the simulator
+- Mobile Activity, Threads and The Office views with read-only thread pinning
+- Browser-only workshop with scripted scenes, Talk and sample monitor data
 
 ## Phase 2 — iOS Living Lab
 

@@ -14,6 +14,8 @@ pnpm dev
 
 Open [the lab](http://127.0.0.1:5173). With no `T3_MCP_URL`, the simulator starts on the local Studio Bus. The dev launcher generates separate credentials for reading and writing. Vite reloads UI changes automatically. Restart the command after changing the bus or adapter.
 
+For [workshop scenes and the sample monitor](./README.md#try-the-workshop), run `pnpm studio` in place of `pnpm dev`. Studio mode disables the API proxy and ignores `VITE_STUDIO_BUS` and bus credentials. Both launchers default to port 5173. Set `LAB_PORT` to use another port.
+
 To exercise the read-only integration, use [the sign-in steps](./README.md#connect-to-t3-code). Check the server name on T3’s consent page. Use an isolated environment and synthetic data for screenshots and fixtures.
 
 ## Checks
@@ -29,7 +31,7 @@ pnpm test:e2e
 pnpm test:e2e --browser=webkit
 ```
 
-The [browser tests](./e2e/lab.spec.ts) run the actual proxy, Studio Bus and mobile UI on loopback ports 4193 and 38973. They use Playwright’s Chromium and WebKit builds. No T3 account is required. CI checks the shared contract and runs the browser suite on Node 24.
+The [bus tests](./e2e/lab.spec.ts) run the real proxy and Studio Bus on loopback ports 4193 and 38973. The [workshop tests](./e2e/studio.spec.ts) build a separate browser-only preview on port 4194. Both suites use Playwright’s mobile Chromium and WebKit configurations and require no T3 account. CI checks the shared contract and runs the browser suite on Node 24.
 
 ## Changing an integration
 

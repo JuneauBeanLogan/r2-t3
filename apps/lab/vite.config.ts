@@ -2,15 +2,18 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Only a local dev/preview server with a configured bus gets a credentialed
-// proxy. A standalone static build is a browser-only simulator.
-const write = process.env.STUDIO_BUS_WRITE_TOKEN?.trim() || process.env.STUDIO_BUS_TOKEN?.trim();
-const read = process.env.STUDIO_BUS_READ_TOKEN?.trim() || write;
 const busPort = Number(process.env.STUDIO_BUS_PORT ?? 8787);
 const busHost = process.env.STUDIO_BUS_HOST?.trim() === "::1" ? "[::1]" : "127.0.0.1";
 const labPort = Number(process.env.LAB_PORT ?? 5173);
 
-function localServer(port: number) {
+function busCredentials() {
+  const write = process.env.STUDIO_BUS_WRITE_TOKEN?.trim() || process.env.STUDIO_BUS_TOKEN?.trim();
+  const read = process.env.STUDIO_BUS_READ_TOKEN?.trim() || write;
+  return read ? { read, write } : undefined;
+}
+
+function localServer(port: number, credentials: ReturnType<typeof busCredentials>) {
+  const { read, write } = credentials ?? {};
   const api: ProxyOptions = {
     target: `http://${busHost}:${busPort}`,
     bypass(req) {
@@ -49,15 +52,19 @@ function localServer(port: number) {
   };
 }
 
-export default defineConfig(({ command }) => ({
-  plugins: [react()],
-  define: {
-    // A developer's shell credentials must not change a static deployment.
-    __R2_USE_BUS__: JSON.stringify((command === "serve" && !!read) || process.env.VITE_STUDIO_BUS === "true"),
-  },
-  resolve: {
-    alias: { "@r2-t3/shared": fileURLToPath(new URL("./src/shared.ts", import.meta.url)) },
-  },
-  server: localServer(labPort),
-  preview: localServer(4173),
-}));
+export default defineConfig(({ command, mode }) => {
+  // A workshop demo stays local even in a shell set up for a private T3 monitor.
+  const studio = mode === "studio";
+  const credentials = studio ? undefined : busCredentials();
+  const useBus = !studio && ((command === "serve" && !!credentials) || process.env.VITE_STUDIO_BUS === "true");
+  return {
+    plugins: [react()],
+    envPrefix: studio ? [] : undefined,
+    define: { __R2_USE_BUS__: JSON.stringify(useBus) },
+    resolve: {
+      alias: { "@r2-t3/shared": fileURLToPath(new URL("./src/shared.ts", import.meta.url)) },
+    },
+    server: localServer(labPort, credentials),
+    preview: localServer(4173, credentials),
+  };
+});

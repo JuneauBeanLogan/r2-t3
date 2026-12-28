@@ -3,7 +3,22 @@
 
 See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 runs alongside one T3 environment and uses its public MCP endpoint. It never launches, messages or stops a T3 thread.
 
-**Activity** puts pending input and failed turns first. **Threads** lets you search by label, provider or status, filter to work that needs attention, and expand a row for its recent events.
+**Activity** puts pending input and failed turns first. **Threads** lets you search by label, provider or status and expand a row for recent events. Choose **Watch in The Office** to keep that thread in view as its status changes.
+
+## Try the workshop
+
+With Node 24 and pnpm 10.33.4, run these commands from the repository root. You can explore the whole demo without T3 Code or an AI account.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm studio
+```
+
+1. Open [The Office](http://127.0.0.1:5173/#office). Choose a tiny rocket, garden or northern lights painting and tap **Run**. Tap a character to inspect their work. You can also change the lighting or pet the studio cat.
+2. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Assignments outside the three projects become paper planes. Switching away pauses the scene. Reduced motion keeps the steps and captions.
+3. Open [Threads](http://127.0.0.1:5173/#threads) to try the read-only monitor with sample data. Expand a row, choose **Watch in The Office**, then **Back to studio** to return to your scene.
+
+The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
 
 ## Connect to T3 Code
 
@@ -24,15 +39,14 @@ Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T
 
 ### What you can see
 
+- **The Office.** Up to four characters represent threads and workflows. Requests take priority. A pinned thread stays on screen until you choose **Unpin** or it leaves the feed. Characters represent status and can change roles. Open T3 Code to review or act on a request.
 - **Private by default.** Threads get short labels such as `Thread A17C02`. To see titles on a trusted computer, run `T3_SHOW_TITLES=1 pnpm dev:t3`. Anyone with local read access can then see them. Titles stay out of the journal.
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.
 
-## Try the simulator
+## Test the Studio Bus simulator
 
-With `T3_MCP_URL` and `T3_MCP_TOKEN` unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). No T3 installation is required.
-
-In **Talk to R2-T3**, try “What’s everyone working on?” or draft “Dot, plan the next release.” **The Office** lets you inspect the simulated team, pause a bot and give it a new task. The replies are scripted. Actions only affect the simulation.
+With `T3_MCP_URL` and `T3_MCP_TOKEN` unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.
 
 A default `pnpm build` also produces a browser-only simulator in `apps/lab/dist`. A private build must opt in to a bus explicitly. See the [standalone build instructions](./CONTRIBUTING.md#standalone-lab).
 
