@@ -1086,7 +1086,7 @@ h1 {
 .toast {
   position: fixed;
   left: 50%;
-  top: calc(0.7rem + env(safe-area-inset-top));
+  top: calc(4.6rem + env(safe-area-inset-top));
   bottom: auto;
   transform: translateX(-50%);
   z-index: 20;
