@@ -1,4 +1,4 @@
-import type { Agent, AgentKind, LabState, StationId } from "@r2-t3/shared";
+import type { Agent, AgentKind, LabState, ModelLine, StationId } from "@r2-t3/shared";
 
 /** The four bots R2-T3 looks after. Every other agent on the bus is ignored. */
 export const BOT_IDS = ["dot", "claude", "grokbot", "muse"] as const;
@@ -42,6 +42,8 @@ export function mentions(text: string): BotId[] {
 
 export interface Bot {
   id: BotId;
+  /** For monitored threads the id chooses a seat, never a model. */
+  threadLook?: ModelLine | "generic";
   name: string;
   role: string;
   mood: Mood;

@@ -173,7 +173,11 @@ export function Toolbox({ stack, show }: { stack: PersonalStack; show?: Show }) 
                 </div>
                 {tool.href && (
                   <a href={tool.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-                    aria-label={`Open ${tool.name} in a new tab`}>Open <span aria-hidden="true">↗</span></a>
+                    aria-label={`Open ${tool.name} in a new tab`}>Open
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 13 13 3M4 3h9v9" />
+                    </svg>
+                  </a>
                 )}
               </div>
               {show && (

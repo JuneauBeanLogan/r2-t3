@@ -86,7 +86,19 @@ describe("T3 office cast", () => {
     const cast = castThreads(state);
     expect(cast[1]?.bot.id).toBe("claude");
     expect(cast[1]?.agent.modelFamily).toBe("google");
+    expect(cast[1]?.bot.threadLook).toBe("generic");
     expect(JSON.stringify(cast.map(({ bot }) => bot))).not.toMatch(/Private|Claude|Anthropic/);
+  });
+
+  it("follows a verified model selection instead of borrowing a character from the seat", () => {
+    const gemini = { ...thread("gem"), modelLine: "gemini" as const };
+    const other = thread("other", "waiting");
+    const cast = castThreads(snapshot([other, gemini]));
+    expect(cast[1]?.bot).toMatchObject({ id: "claude", threadLook: "gemini" });
+    const changed = { ...gemini, modelFamily: "openai" as const, modelLine: "codex" as const };
+    const next = castThreads(snapshot([changed, other]), cast);
+    expect(next[1]?.bot).toMatchObject({ id: "claude", threadLook: "codex" });
+    expect(castThreads(snapshot([{ ...gemini, modelFamily: "xai" }]))[0]?.bot.threadLook).toBe("generic");
   });
 
   it("reserves exactly one seat by thread ID, then returns it when the thread is gone", () => {

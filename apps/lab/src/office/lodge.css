@@ -114,15 +114,17 @@
   transform-origin: 24px 56px;
   animation: working 3.7s var(--offbeat) infinite ease-in-out;
 }
-.walker[data-walking="false"][data-mood="working"][data-bot="dot"] .body { animation-name: hover-dot; animation-duration: 2.4s; }
+.walker[data-walking="false"][data-mood="working"]:is([data-bot="dot"]:not([data-model]),[data-model="gpt"]) .body { animation-name: hover-dot; animation-duration: 2.4s; }
+.walker[data-model="gemini"] .twin-lights { animation: twin-lights 3.2s infinite alternate ease-in-out; }
+@keyframes twin-lights { from { transform: rotate(-6deg); } to { transform: translateY(2px) rotate(5deg); } }
 .walker[data-walking="false"][data-zone="nook"] .body { animation-duration: 5.2s; }
 .walker[data-walking="false"][data-mood="working"] .eyes-open { animation: reading 4s var(--offbeat) infinite; }
-.walker[data-walking="true"][data-bot="grokbot"] .gesture {
+.walker[data-walking="true"]:is([data-bot="grokbot"]:not([data-model]),[data-model="grok"]) .gesture {
   position:absolute; bottom: 0; left: 50%; width: 5px; height: 10px; border-radius: 50%;
   background: #8ffff9; box-shadow: 0 0 10px #00fcec; transform-origin: center top;
   animation: jet .18s infinite alternate;
 }
-.walker[data-walking="false"][data-bot="muse"][data-mood="working"] .gesture::before {
+.walker[data-walking="false"][data-bot="muse"]:not([data-model])[data-mood="working"] .gesture::before {
   content: "✦"; color: #fff2a9; position: absolute; top: 6%; right: -7%;
   font-size: 16px; animation: muse-spark 2.8s ease-out infinite;
 }

@@ -224,6 +224,7 @@ test("a personal stack survives reload and follows a sample without connecting t
   await page.locator("summary:visible").tap();
   await page.getByRole("button", { name: "Watch in The Office" }).tap();
   await expect(page.locator(".roster:visible")).toContainText("Gemini");
+  await expect(page.locator(".walker[data-following]")).toHaveAttribute("data-model", "gemini");
   await rail.getByRole("button", { name: "My telescope" }).tap();
   await expect(dialog.getByText(/local scene/)).toHaveCount(0);
   await button(page, "Remove").tap();

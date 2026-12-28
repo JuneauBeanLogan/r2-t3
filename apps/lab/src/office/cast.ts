@@ -1,5 +1,6 @@
 import type { Agent, LabState } from "@r2-t3/shared";
 import { BOT_IDS, type Bot, type Mood, type Zone } from "../bots.ts";
+import { selectedLine } from "./model.ts";
 
 export interface ThreadActor {
   bot: Bot;
@@ -60,7 +61,10 @@ export function castThreads(state: LabState, previous: readonly ThreadActor[] = 
     const role = agent.threadId ? "T3 thread" : "T3 workflow";
     return {
       agent,
-      bot: { id, name: agent.name || role, role, zone, mood, label, task: label, brief: [], speech: null },
+      bot: {
+        id, threadLook: selectedLine(agent) ?? "generic", name: agent.name || role,
+        role, zone, mood, label, task: label, brief: [], speech: null,
+      },
     };
   });
 }

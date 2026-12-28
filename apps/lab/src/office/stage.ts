@@ -5,6 +5,7 @@ import { spotFor, type Plan, type Point } from "./plan.ts";
 /** Stage coordinates are in plan units. Only rendering and labels use CSS pixels. */
 interface Actor extends Point {
   id: BotId;
+  height: number;
   target: Point;
   path: Point[];
   remaining: number;
@@ -44,7 +45,7 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 function createActor(plan: Plan, id: BotId, index: number): Actor {
   const target = spotFor(plan, id, "desk");
   return {
-    ...target, id, target, path: [], remaining: 0, speed: 0, pace: plan.speed, delay: 0,
+    ...target, id, height: FIGURE_HEIGHT[id], target, path: [], remaining: 0, speed: 0, pace: plan.speed, delay: 0,
     home: "desk", zone: "desk", still: false, working: false,
     resting: 0, patience: 4 + index * 2.5,
     figure: null, bubble: null, bubbleSize: { width: 0, height: 0 },
@@ -200,6 +201,7 @@ export class Stage {
     }
     for (const actor of this.active) {
       const bot = bots.find((item) => item.id === actor.id)!;
+      actor.height = !bot.threadLook ? FIGURE_HEIGHT[actor.id] : bot.threadLook === "claude" ? 41 : 60;
       if (!previous.includes(actor)) {
         actor.target = spotFor(this.plan, actor.id, "desk");
         actor.home = actor.zone = "desk";
@@ -412,7 +414,7 @@ export class Stage {
       if (!figure) continue;
       const x = actor.x * scale;
       const y = actor.y * scale;
-      const top = y - FIGURE_HEIGHT[actor.id] * unit;
+      const top = y - actor.height * unit;
       blocked.push({ left: x - 22 * unit, right: x + 22 * unit, top, bottom: y - 6 * unit });
       this.move(figure, x, y);
       const depth = String(Math.round(actor.y));
@@ -435,7 +437,7 @@ export class Stage {
       const { bubble, bubbleSize } = actor;
       if (!bubble || !actor.figure || !bubbleSize.width || bubble.dataset.featured === "false") continue;
       const box = labelBox(
-        actor.x * scale, actor.y * scale - FIGURE_HEIGHT[actor.id] * unit,
+        actor.x * scale, actor.y * scale - actor.height * unit,
         bubbleSize, plan.width * scale, plan.height * scale, blocked,
         dt && !this.reduced ? this.positions.get(bubble) : undefined, dt,
       );

@@ -15,8 +15,12 @@ const FAMILY: Partial<Record<ModelFamily, string>> = {
   xai: "xAI",
 };
 
+export function selectedLine({ modelLine, modelFamily }: Agent): ModelLine | undefined {
+  return modelLine && MODEL_LINE_FAMILY[modelLine] === modelFamily ? modelLine : undefined;
+}
+
 /** Latest selection on this thread, independent of tool access or account status. */
-export function selectedModel({ modelLine, modelFamily }: Agent): string | undefined {
-  if (modelLine && MODEL_LINE_FAMILY[modelLine] === modelFamily) return LINE[modelLine];
-  return FAMILY[modelFamily];
+export function selectedModel(agent: Agent): string | undefined {
+  const line = selectedLine(agent);
+  return line ? LINE[line] : FAMILY[agent.modelFamily];
 }

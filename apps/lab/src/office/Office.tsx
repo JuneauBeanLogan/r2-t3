@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BotFigure } from "../BotFigure.tsx";
+import { OfficeFigure } from "./OfficeFigure.tsx";
 import type { Bot, BotId } from "../bots.ts";
 import type { Lab } from "../useLab.ts";
 import { useMedia } from "../useMedia.ts";
@@ -146,7 +146,7 @@ function ThreadDetail({ actor, stale, onClose, sample }: {
     <dialog className="thread-detail" aria-labelledby="thread-name" ref={dialog} onCancel={onClose}
       onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
       <article>
-        <BotFigure bot={actor.bot.id} />
+        <OfficeFigure id={actor.bot.id} look={actor.bot.threadLook} />
         <div>
           <small>{[actor.bot.role, selectedModel(actor.agent), stale ? "Last known status" : "Read only"].filter(Boolean).join(" · ")}</small>
           <h2 id="thread-name" dir="auto">{actor.bot.name}</h2>
@@ -169,7 +169,7 @@ function Roster({ bots, open, onPick, cast }: {
       {bots.map((bot, index) => (
         <button key={bot.id} type="button" data-bot={bot.id} data-pick={bot.id} aria-haspopup="dialog"
           aria-label={bot.name} aria-expanded={open === bot.id} onClick={() => onPick(bot.id)}>
-          <BotFigure bot={bot.id} asleep={bot.mood === "paused" || bot.mood === "away"} />
+          <OfficeFigure id={bot.id} look={bot.threadLook} asleep={bot.mood === "paused" || bot.mood === "away"} />
           <span>
             <bdi>{bot.name.replace(/^(?:Thread|Workflow) ([a-f\d]{6})$/i, "$1")}</bdi>
             {cast?.[index] && <small>{selectedModel(cast[index].agent)}</small>}
@@ -265,7 +265,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
     if (run) return line(run, bot);
     return !reduced && speaker?.speech || "Team huddle";
   };
-  const labels = bots.map((bot) => bot.id + bubbleText(bot)).join("|") + featured;
+  const labels = bots.map((bot) => bot.id + bot.threadLook + bubbleText(bot)).join("|") + featured;
   useLayoutEffect(() => {
     if (view) stage.layout(view.plan, view.scale);
     stage.measure();
@@ -322,6 +322,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
             data-bot={bot.id}
             data-pick={bot.id}
             data-mood={bot.mood}
+            data-model={bot.threadLook}
             data-lead={owner === bot.id || following === bot.id || undefined}
             data-following={following === bot.id || undefined}
             data-crew={run?.crew.includes(bot.id) || undefined}
@@ -335,7 +336,7 @@ function Floor({ bots, stack, selected, onOpen, inspect, show, monitor, followin
               "--offbeat": `${index * -1.3}s`,
             } as React.CSSProperties}
           >
-            <BotFigure bot={bot.id} asleep={bot.mood === "paused" || bot.mood === "away" || bot.mood === "idle"} />
+            <OfficeFigure id={bot.id} look={bot.threadLook} asleep={bot.mood === "paused" || bot.mood === "away" || bot.mood === "idle"} />
             {run && owner === bot.id && <Carry run={run} />}
             <span className="gesture" aria-hidden="true" />
           </button>
