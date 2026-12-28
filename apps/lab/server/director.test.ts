@@ -3,6 +3,7 @@ import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { IDEA_LIMIT, PROMPT_LIMIT } from "../src/flow/brief.ts";
 import { directorHandler, directorPlugin } from "./director.ts";
+import { phoneAccess, phoneGate } from "./phone.ts";
 
 const settings = { writer: "haiku", anthropic: "fake-writer", google: "fake-renderer" } as const;
 const brief = { idea: "a little paper boat", aspect: "9:16", style: "paper" };
@@ -10,6 +11,11 @@ const render = { prompt: "A boat slips into a puddle.", aspect: "9:16", approve:
 const answer = () => Response.json({
   stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ prompt: render.prompt }) }],
 });
+// Minimal synthetic MP4 boxes. No real footage.
+const clip = Buffer.from("000000106674797069736f6d00000000000000096d6f6f7600000000096d64617401", "hex");
+const videoAnswer = () => Response.json({ status: "completed", steps: [{
+  type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: clip.toString("base64") }],
+}] });
 
 // Bind an actual IPv4 loopback socket. Only provider traffic is mocked.
 async function serve(provider: typeof fetch, config: Parameters<typeof directorHandler>[1] = settings) {
@@ -24,11 +30,19 @@ async function serve(provider: typeof fetch, config: Parameters<typeof directorH
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP");
   const { port } = address;
-  server.on("request", directorHandler(port, config, provider));
+  const handle = directorHandler(port, config, provider);
+  const gate = config.phone && phoneGate(config.phone);
+  server.on("request", (req, res) => {
+    if (!gate) return void handle(req, res);
+    gate(req, res, () => {
+      if (req.url === "/") return res.end("studio");
+      void handle(req, res);
+    });
+  });
   return (action: string, body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal, method = "POST") =>
     new Promise<{ status?: number; headers: IncomingHttpHeaders; data: Buffer }>((resolve, reject) => {
       const req = request({
-        host: "127.0.0.1", port, path: `/r2-flow/${action}`, method, signal,
+        host: "127.0.0.1", port, path: action === "/" ? "/" : `/r2-flow/${action}`, method, signal,
         headers: {
           origin: `http://127.0.0.1:${port}`, "x-r2-flow": "1", "sec-fetch-site": "same-origin",
           "content-type": "application/json; charset=utf-8", "x-r2-writer": "haiku", ...headers,
@@ -69,6 +83,59 @@ describe("Flow director capabilities", () => {
     expect(directorPlugin(5173, true)).toEqual(disabled);
     vi.stubEnv("R2_FLOW_MODEL", "other");
     expect(() => directorPlugin(5173, true)).toThrow(/R2_FLOW_MODEL/);
+  });
+});
+
+describe("Private Tailscale Serve projector", () => {
+  const phone = phoneAccess("desk.example.ts.net", "owner@example.test");
+  const headers = { host: phone.host, origin: "https://" + phone.host, "tailscale-user-login": phone.owner };
+
+  it("requires a precise Serve name, a login and explicit paid rendering", () => {
+    for (const host of ["", "host.ts.net", "desk.test", "https://desk.example.ts.net", "*.example.ts.net",
+      "desk.example.ts.net:443", "desk.example.ts.net.test"]) expect(() => phoneAccess(host, phone.owner)).toThrow(/host/);
+    for (const login of ["", " ", "someone,else", "\n"]) expect(() => phoneAccess(phone.host, login)).toThrow(/owner/);
+    vi.stubEnv("R2_FLOW_MODEL", undefined);
+    vi.stubEnv("R2_FLOW_RENDER", undefined);
+    vi.stubEnv("GEMINI_API_KEY", settings.google);
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    expect(() => directorPlugin(5173, phone)).toThrow(/R2_FLOW_RENDER/);
+    vi.stubEnv("R2_FLOW_RENDER", "1");
+    const configured = directorPlugin(5173, phone);
+    expect(configured.capabilities).toEqual({ writer: null, render: true });
+    expect(configured.plugin?.configurePreviewServer).toBeTypeOf("function");
+    expect(configured.plugin?.configureServer).toBeUndefined();
+    vi.stubEnv("GEMINI_API_KEY", "");
+    expect(() => directorPlugin(5173, phone)).toThrow(/GEMINI_API_KEY/);
+  });
+
+  it("gates the page and APIs, keeps normal loopback separate and still requires payment approval", async () => {
+    const provider = vi.fn<typeof fetch>(async () => answer());
+    const post = await serve(provider, { ...settings, phone });
+    const page = (extra: Record<string, string>) => post("/", undefined, extra, undefined, "GET");
+    const allowed = await page(headers);
+    expect(allowed.data.toString()).toBe("studio");
+    expect(allowed.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    const untrusted: Record<string, string>[] = [
+      {}, { host: phone.host, origin: headers.origin, "x-forwarded-user": phone.owner },
+      { ...headers, "tailscale-user-login": "other@example.test" },
+      { ...headers, "tailscale-funnel-request": "?1" },
+      { ...headers, host: "else.example.ts.net", "x-forwarded-host": phone.host },
+      { ...headers, origin: "http://" + phone.host }, { ...headers, "sec-fetch-site": "cross-site" },
+    ];
+    for (const extra of untrusted) {
+      expect((await page(extra)).status).toBe(403);
+      expect((await post("render", render, extra)).status).toBe(403);
+      expect((await post("prompt", brief, extra)).status).toBe(403);
+    }
+    expect((await post("render", render, { ...headers, "x-r2-flow": "" })).status).toBe(403);
+    expect((await post("render", { ...render, approve: false }, headers)).status).toBe(400);
+    const normal = await serve(provider);
+    expect((await normal("render", render, headers)).status).toBe(403);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await post("prompt", brief, headers)).status).toBe(200);
+    provider.mockResolvedValueOnce(videoAnswer());
+    expect((await post("render", render, headers)).data).toEqual(clip);
+    expect(provider).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -169,11 +236,7 @@ describe("Flow director over loopback HTTP", () => {
     expect(provider).toHaveBeenCalledTimes(1);
     expect(provider.mock.calls[0]?.[0]).toBe("https://api.anthropic.com/v1/messages");
 
-    // Minimal synthetic MP4 boxes. No real footage.
-    const clip = Buffer.from("000000106674797069736f6d00000000000000096d6f6f7600000000096d64617401", "hex");
-    provider.mockResolvedValueOnce(Response.json({ status: "completed", steps: [{
-      type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: clip.toString("base64") }],
-    }] }));
+    provider.mockResolvedValueOnce(videoAnswer());
     const video = await post("render", render);
     expect(video.status).toBe(200);
     expect(video.headers["cache-control"]).toBe("no-store");

@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import { directorPlugin } from "./server/director.ts";
+import { phoneAccess } from "./server/phone.ts";
 import { workspacePlugin } from "./server/workspace.ts";
 
 const busPort = Number(process.env.STUDIO_BUS_PORT ?? 8787);
@@ -57,12 +58,15 @@ function localServer(port: number, credentials: ReturnType<typeof busCredentials
 export default defineConfig(({ command, mode, isPreview }) => {
   // A workshop demo stays local even in a shell set up for a private T3 monitor.
   const socket = mode === "studio-ai" && process.env.R2_STUDIO_SOCKET;
-  const studio = mode === "studio" || mode === "flow" || mode === "studio-ai";
-  const director = directorPlugin(labPort,
-    command === "serve" && !isPreview && (mode === "flow" || mode === "t3-flow"));
+  const phone = mode === "studio-phone" ? phoneAccess(process.env.R2_PHONE_HOST, process.env.R2_PHONE_OWNER) : undefined;
+  if (phone && command === "serve" && !isPreview) throw new Error("Use pnpm studio:phone for the private static studio.");
+  const studio = mode === "studio" || mode === "flow" || mode === "studio-ai" || !!phone;
+  const localDirector = command === "serve" && !isPreview && (mode === "flow" || mode === "t3-flow");
+  const director = directorPlugin(labPort, phone ?? localDirector);
   const credentials = studio ? undefined : busCredentials();
   const useBus = !studio && ((command === "serve" && !!credentials) || process.env.VITE_STUDIO_BUS === "true");
   return {
+    appType: phone ? "mpa" : "spa",
     plugins: [react(), director.plugin, socket && isPreview
       ? workspacePlugin(labPort, socket, process.env.CODEX_PREVIEW_HOST) : undefined],
     envPrefix: studio || mode === "t3-flow" ? [] : undefined,
@@ -74,6 +78,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
       alias: { "@r2-t3/shared": fileURLToPath(new URL("./src/shared.ts", import.meta.url)) },
     },
     server: localServer(labPort, credentials),
-    preview: localServer(4173, credentials),
+    preview: phone ? {
+      host: "127.0.0.1", port: labPort, strictPort: true, allowedHosts: [phone.host], cors: false,
+      headers: { "Cache-Control": "no-store" },
+    } : localServer(4173, credentials),
   };
 });

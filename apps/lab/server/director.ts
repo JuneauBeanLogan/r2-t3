@@ -3,18 +3,21 @@ import type { Plugin } from "vite";
 import { isAspect, isBrief, PROMPT_LIMIT, type ClaudeWriter, type Director, type FlowBrief } from "../src/flow/brief.ts";
 import { writePrompt } from "./claude.ts";
 import { renderClip } from "./omni.ts";
+import { isOwner, phoneGate, type Phone } from "./phone.ts";
 import { FlowError, isRecord } from "./serviceError.ts";
 
-// A private, self-hosted preview has a writer only. It cannot bill either API.
+// The Qwen preview has a writer only. It cannot bill either API.
 type Settings = {
   writer: "qwen";
   compose: (brief: FlowBrief, signal: AbortSignal, camera: (text: string) => void) => Promise<string>;
   previewHost?: string;
   google?: never;
+  phone?: never;
 } | {
   writer: ClaudeWriter;
   anthropic?: string;
   google?: string;
+  phone?: Phone;
 };
 const LIMIT = 16 * 1024;
 const ROUTE = "/r2-flow/";
@@ -55,7 +58,8 @@ export function directorHandler(port: number, settings: Settings, request: typeo
     const { host, origin } = req.headers;
     const loopback = req.socket.remoteAddress === "127.0.0.1" && host && hosts.includes(host) && origin === "http://" + host;
     const preview = settings.writer === "qwen" && settings.previewHost && host === settings.previewHost && origin === "https://" + host;
-    if ((!loopback && !preview) ||
+    const allowed = settings.phone ? isOwner(req, settings.phone) && origin === "https://" + host : loopback || preview;
+    if (!allowed ||
         (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") ||
         req.headers["x-r2-flow"] !== "1") return reply(res, 403, { error: "denied" });
     if (req.method !== "POST" || req.headers["content-type"]?.split(";")[0] !== "application/json") {
@@ -116,19 +120,27 @@ export function directorHandler(port: number, settings: Settings, request: typeo
   };
 }
 
-export function directorPlugin(port: number, enabled: boolean): { plugin?: Plugin; capabilities: Director } {
+export function directorPlugin(port: number, enabled: boolean | Phone): { plugin?: Plugin; capabilities: Director } {
   const capabilities: Director = { writer: null, render: false };
   if (!enabled) return { capabilities };
+  const phone = enabled === true ? undefined : enabled;
   const writer = process.env.R2_FLOW_MODEL?.trim() || "haiku";
   if (writer !== "haiku" && writer !== "sonnet") throw new Error("Use haiku or sonnet for R2_FLOW_MODEL.");
   const anthropic = process.env.ANTHROPIC_API_KEY?.trim();
   const google = process.env.R2_FLOW_RENDER === "1" ? process.env.GEMINI_API_KEY?.trim() : undefined;
+  if (phone && !google) throw new Error("The phone studio requires R2_FLOW_RENDER=1 and GEMINI_API_KEY.");
   if (process.env.R2_FLOW_RENDER === "1" && !google) throw new Error("R2_FLOW_RENDER requires GEMINI_API_KEY.");
   if (!anthropic && !google) return { capabilities };
-  const handle = directorHandler(port, { writer, anthropic, google });
+  const handle = directorHandler(port, { writer, anthropic, google, phone });
   return {
     capabilities: { writer: anthropic ? writer : null, render: !!google },
-    plugin: { name: "r2-local-director", configureServer: mountDirector(handle) },
+    plugin: phone ? {
+      name: "r2-phone-director",
+      configurePreviewServer(server) {
+        server.middlewares.use(phoneGate(phone));
+        mountDirector(handle)(server);
+      },
+    } : { name: "r2-local-director", configureServer: mountDirector(handle) },
   };
 }
 
