@@ -3,7 +3,7 @@ import type { HistoryFrame } from "./useLab.ts";
 
 export interface LedgerItem {
   id: string;
-  kind: "handoff" | "approval" | "chain" | "control";
+  kind: "handoff" | "approval" | "chain" | "control" | "nudge";
   who: string;
   what: string;
   why: string;
@@ -38,6 +38,10 @@ export function diffLines(before: LabState, after: LabState): string[] {
   const afterRig = after.computers.find((computer) => computer.stationId === "computer-rig");
   if (beforeRig && afterRig && beforeRig.mode !== afterRig.mode) {
     lines.push(`Rig: ${beforeRig.mode} → ${afterRig.mode}`);
+  }
+  if (after.messages.length > before.messages.length) {
+    const latest = after.messages.at(-1);
+    if (latest) lines.push(`Nudge: ${latest.text}`);
   }
   return lines;
 }
@@ -76,6 +80,12 @@ export function decisionsFromHistory(history: HistoryFrame[]): LedgerItem[] {
       who = after.state.agents.find((agent) => agent.id === approval.agentId)?.name ?? "Rig";
       what = approval.status === "pending" ? "Approval requested" : `Approval ${approval.status}`;
       why = approval.title;
+    } else if (after.state.messages.length > before.state.messages.length && !moved) {
+      const latest = after.state.messages.at(-1);
+      kind = "nudge";
+      who = latest?.from ?? "Operator";
+      what = "Nudge";
+      why = latest?.text ?? after.label;
     } else if (rigChanged) {
       kind = "control";
       who = "Operator";

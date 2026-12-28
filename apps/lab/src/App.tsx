@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, Approval, ComputerControlAction, LabState, Station } from "@r2-t3/shared";
 import {
   controlComputer,
@@ -59,6 +59,7 @@ export function App() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [bursting, setBursting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<LabState | null>(null);
   const [pairPick, setPairPick] = useState<string[]>([]);
   const [pairing, setPairing] = useState(false);
   const [consensus, setConsensus] = useState<string | null>(null);
@@ -74,9 +75,9 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 1800);
+    const timer = window.setTimeout(() => setToast(null), undoState ? 5000 : 1800);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [toast, undoState]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -533,8 +534,9 @@ export function App() {
           onClick={() =>
             void run("pause", async () => {
               chirp("click");
+              setUndoState(liveState);
               await controlComputer("computer-rig", "pause");
-              setToast("Rig paused");
+              setToast("Simulated pause");
             })
           }
         >
@@ -545,6 +547,7 @@ export function App() {
           type="button"
           onClick={() =>
             void run("takeover", async () => {
+              setUndoState(liveState);
               await controlComputer("computer-rig", "takeover");
               setSheet({ kind: "computer" });
               setToast("You have the machine");
@@ -673,12 +676,14 @@ export function App() {
           busy={busy}
           error={actionError}
           onClose={() => setSheet(null)}
+          unreviewed={unreviewed}
           onControl={(action) =>
             run(action, async () => {
+              setUndoState(liveState);
               await controlComputer("computer-rig", action);
               setToast(
                 action === "pause"
-                  ? "Rig paused"
+                  ? "Simulated pause"
                   : action === "takeover"
                     ? "You have the machine"
                     : action === "handback"
@@ -708,7 +713,20 @@ export function App() {
       ) : null}
       {toast ? (
         <div className="toast" role="status">
-          {toast}
+          <span>{toast}</span>
+          {undoState ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (offline || isOfflineLab()) localLab.restore(undoState);
+                setUndoState(null);
+                setToast("Undo written to the rail");
+                setLedgerOpen(true);
+              }}
+            >
+              Undo
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -967,6 +985,7 @@ function ComputerSheet({
   setNudge,
   busy,
   error,
+  unreviewed,
   onClose,
   onControl,
   onNudge,
@@ -979,6 +998,7 @@ function ComputerSheet({
   setNudge: (value: string) => void;
   busy: string | null;
   error: string | null;
+  unreviewed: number;
   onClose: () => void;
   onControl: (action: ComputerControlAction) => void;
   onNudge: (channel: "text" | "voice", text?: string) => void;
@@ -1009,23 +1029,23 @@ function ComputerSheet({
 
         <LivePeek frame={frame} rigMode={rigMode} />
 
-        <div className="control-row">
-          <button type="button" disabled={busy !== null} onClick={() => onControl("pause")}>
-            Pause
-          </button>
-          <button type="button" className="copper" disabled={busy !== null} onClick={() => onControl("takeover")}>
-            Take Over
-          </button>
-          <button type="button" disabled={busy !== null} onClick={() => onControl("handback")}>
-            Hand Back
-          </button>
-        </div>
+        <ControlDock
+          unreviewed={unreviewed}
+          busy={busy !== null}
+          onControl={onControl}
+        />
         {rigMode === "paused" ? (
           <button type="button" className="wide" disabled={busy !== null} onClick={() => onControl("resume")}>
             Resume
           </button>
         ) : null}
 
+        <NudgeChips
+          onPick={(text) => {
+            setNudge(text);
+            onNudge("voice", text);
+          }}
+        />
         <label className="nudge">
           <span>Mid-task nudge</span>
           <textarea
@@ -1075,6 +1095,122 @@ function ComputerSheet({
   );
 }
 
+const DEFAULT_NUDGES = ["slow down", "show me first", "ship it", "ask Astra", "explain like I'm 12"];
+
+function loadNudges(): string[] {
+  try {
+    const raw = localStorage.getItem("r2t3.nudgeChips");
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : DEFAULT_NUDGES;
+  } catch {
+    return DEFAULT_NUDGES;
+  }
+}
+
+function NudgeChips({ onPick }: { onPick: (text: string) => void }) {
+  const [chips, setChips] = useState(loadNudges);
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="nudge-chips">
+      <div className="ledger-head">
+        <span className="telemetry">Voice nudges</span>
+        <span className="synth-badge">SYNTHETIC</span>
+        <button type="button" onClick={() => setEditing((value) => !value)}>
+          {editing ? "Done" : "Edit"}
+        </button>
+      </div>
+      {chips.map((chip, index) =>
+        editing ? (
+          <input
+            key={`${chip}-${index}`}
+            value={chip}
+            onChange={(event) => {
+              const next = chips.map((item, itemIndex) => (itemIndex === index ? event.target.value : item));
+              setChips(next);
+              localStorage.setItem("r2t3.nudgeChips", JSON.stringify(next));
+            }}
+          />
+        ) : (
+          <button key={chip} type="button" onClick={() => onPick(chip)}>
+            {chip}
+          </button>
+        ),
+      )}
+    </div>
+  );
+}
+
+function ControlDock({
+  unreviewed,
+  busy,
+  onControl,
+}: {
+  unreviewed: number;
+  busy: boolean;
+  onControl: (action: ComputerControlAction) => void;
+}) {
+  return (
+    <div className="control-dock">
+      {unreviewed > 0 ? (
+        <p className="away-line">While You Were Away · {unreviewed} unreviewed</p>
+      ) : null}
+      <div className="control-row">
+        <HoldButton label="Pause" disabled={busy} onConfirm={() => onControl("pause")} />
+        <HoldButton label="Take Over" hold copper disabled={busy} onConfirm={() => onControl("takeover")} />
+        <HoldButton label="Hand Back" disabled={busy} onConfirm={() => onControl("handback")} />
+      </div>
+    </div>
+  );
+}
+
+function HoldButton({
+  label,
+  hold = false,
+  copper = false,
+  disabled,
+  onConfirm,
+}: {
+  label: string;
+  hold?: boolean;
+  copper?: boolean;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<number | null>(null);
+  function press() {
+    if (disabled) return;
+    setHolding(true);
+    if (navigator.vibrate) navigator.vibrate(12);
+    if (!hold) {
+      onConfirm();
+      return;
+    }
+    timer.current = window.setTimeout(() => {
+      onConfirm();
+      setHolding(false);
+    }, 700);
+  }
+  function release() {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  }
+  return (
+    <button
+      type="button"
+      className={`${copper ? "copper" : ""} ${holding ? "pressed" : ""} ${hold ? "hold-confirm" : ""}`}
+      disabled={disabled}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onPointerLeave={release}
+    >
+      {hold && holding ? "Hold…" : label}
+    </button>
+  );
+}
+
 function LivePeek({
   frame,
   rigMode,
@@ -1084,7 +1220,13 @@ function LivePeek({
 }) {
   const lines = frame?.lines ?? ["awaiting first frame"];
   const [visible, setVisible] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [follow, setFollow] = useState(false);
+  const [loupe, setLoupe] = useState({ x: 50, y: 40 });
   const frozen = rigMode === "paused" || rigMode === "taken-over";
+  const pinch = useRef<number | null>(null);
+  const lastTap = useRef(0);
 
   useEffect(() => {
     setVisible(1);
@@ -1107,10 +1249,50 @@ function LivePeek({
       </div>
       {rigMode === "taken-over" ? <p className="takeover-banner">You have the machine</p> : null}
       {rigMode === "paused" ? <p className="pause-banner">Peek frozen</p> : null}
-      <pre>
-        {lines.slice(0, visible).join("\n")}
-        {frozen ? "" : " ▍"}
-      </pre>
+      <div className="peek-tools">
+        <button type="button" aria-pressed={follow} onClick={() => setFollow((value) => !value)}>
+          {follow ? "Follow cursor: on" : "Follow cursor: off"}
+        </button>
+        <span className="telemetry">{zoom.toFixed(1)}x</span>
+      </div>
+      <div
+        className="peek-stage"
+        onDoubleClick={() => setZoom((value) => (value > 1 ? 1 : 2))}
+        onPointerMove={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const x = ((event.clientX - box.left) / box.width) * 100;
+          const y = ((event.clientY - box.top) / box.height) * 100;
+          if (follow) setLoupe({ x, y });
+          if (zoom > 1 && !follow) {
+            setPan({
+              x: Math.max(-40, Math.min(40, pan.x + event.movementX)),
+              y: Math.max(-40, Math.min(40, pan.y + event.movementY)),
+            });
+          }
+        }}
+        onTouchStart={(event) => {
+          if (event.touches.length === 2) {
+            const [a, b] = [event.touches[0]!, event.touches[1]!];
+            pinch.current = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          } else if (Date.now() - lastTap.current < 280) {
+            setZoom((value) => (value > 1 ? 1 : 2));
+          }
+          lastTap.current = Date.now();
+        }}
+        onTouchMove={(event) => {
+          if (event.touches.length !== 2 || pinch.current === null) return;
+          const [a, b] = [event.touches[0]!, event.touches[1]!];
+          const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          setZoom((value) => Math.max(1, Math.min(3, value * (distance / pinch.current!))));
+          pinch.current = distance;
+        }}
+      >
+        <pre style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+          {lines.slice(0, visible).join("\n")}
+          {frozen ? "" : " ▍"}
+        </pre>
+        {zoom > 1 ? <i className="loupe" style={{ left: `${loupe.x}%`, top: `${loupe.y}%` }} aria-hidden="true" /> : null}
+      </div>
       <span className={`activity ${frozen ? "frozen" : "live"}`} aria-hidden="true" />
     </div>
   );

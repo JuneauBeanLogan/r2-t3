@@ -1099,10 +1099,74 @@ h1 {
   color: var(--muted);
 }
 
+.peek-tools,
+.nudge-chips,
+.control-dock {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.nudge-chips {
+  grid-template-columns: 1fr 1fr;
+}
+
+.nudge-chips .ledger-head,
+.nudge-chips input {
+  grid-column: 1 / -1;
+}
+
+.nudge-chips input,
+.nudge-chips button,
+.control-dock button,
+.peek-tools button {
+  min-height: 44px;
+}
+
+.control-dock {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--panel);
+}
+
+.away-line {
+  margin: 0;
+  color: var(--amber);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8rem;
+}
+
+.hold-confirm.pressed {
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+
+button.pressed {
+  transform: scale(0.97);
+}
+
+.peek-stage {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.loupe {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border: 2px solid var(--teal);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 999px rgba(5, 8, 15, 0.28);
+}
+
 .peek pre {
   margin: 0;
   padding: 0.8rem;
   min-height: 132px;
+  transform-origin: top left;
   font-family: "IBM Plex Mono", monospace;
   font-size: 0.82rem;
   line-height: 1.45;
@@ -1149,6 +1213,9 @@ h1 {
 }
 
 .toast {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
   position: fixed;
   left: 50%;
   top: calc(4.6rem + env(safe-area-inset-top));
