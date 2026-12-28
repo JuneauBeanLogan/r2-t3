@@ -43,6 +43,24 @@ test("a rough idea becomes an editable private prompt and follows you back to th
   expect(outbound).toEqual([]);
 });
 
+test("Talk offers the projector without sending either the message or a request", async ({ page }) => {
+  const posted: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST") posted.push(request.url()); });
+  await page.goto("/#talk");
+  const message = page.getByRole("textbox", { name: "Message R2-T3" });
+  const open = button(page, "Shape a video prompt in Flow");
+  await message.fill("Check the data flow");
+  await expect(open).toHaveCount(0);
+  const original = "Flow, a candle lights a tiny bookstore";
+  await message.fill(original);
+  await open.tap();
+  await expect(idea(page)).toHaveValue("a candle lights a tiny bookstore");
+  await button(page, "Close Flow").tap();
+  await page.getByRole("tab", { name: /Talk/ }).tap();
+  await expect(message).toHaveValue(original);
+  expect(posted).toEqual([]);
+});
+
 test("only a tap copies the final edit and opens the fixed Flow URL without a prompt or opener", async ({ page, context }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: {

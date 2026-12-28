@@ -139,6 +139,10 @@ function Simulator({ lab }: { lab: Lab }) {
             active={nav.tab === "talk"}
             writing={writing}
             onSent={() => setWriting(false)}
+            onDevelop={sample ? (idea) => {
+              stack.develop(idea);
+              nav.select("office");
+            } : undefined}
             lab={studio}
             conversation={conversation}
             onVisit={(bot, orders) => {

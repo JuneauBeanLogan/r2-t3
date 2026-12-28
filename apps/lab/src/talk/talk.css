@@ -355,6 +355,21 @@
   text-wrap: pretty;
 }
 
+.offer-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 9px;
+  padding: 0 14px;
+  margin: 3px var(--gutter) 8px;
+  border: 1px solid #b2d6cc;
+  color: #13433c;
+  background: #daf4ea;
+  font-size: 14px;
+}
+.offer-flow .equipment { width: 30px; }
+
 .composer {
   flex: none;
   width: 100%;

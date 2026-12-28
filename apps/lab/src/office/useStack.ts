@@ -44,6 +44,14 @@ export function useStack(active: boolean, demo: boolean) {
     setDirecting(direct && index !== null && pins[index] === "flow");
   }
 
+  // Talk can offer its unsent text to the director. The actual provider
+  // request is always a separate gesture inside the projector.
+  function develop(idea: string) {
+    setDraft((current) => ({ ...current, brief: { ...current.brief, idea }, reviewing: false }));
+    setSlot(Math.max(0, pins.indexOf("flow")));
+    setDirecting(true);
+  }
+
   function equip(index: number, pin: Pin) {
     const next = place(pins, index, pin);
     setPins(next);
@@ -54,7 +62,7 @@ export function useStack(active: boolean, demo: boolean) {
       setTemporary(true);
     }
   }
-  return { pins, slot, open, close: () => open(null), equip, temporary, directing, draft, setDraft };
+  return { pins, slot, open, close: () => open(null), equip, temporary, directing, draft, setDraft, develop };
 }
 
 export type PersonalStack = ReturnType<typeof useStack>;

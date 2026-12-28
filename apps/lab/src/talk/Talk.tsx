@@ -2,7 +2,9 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { BotFigure } from "../BotFigure.tsx";
 import { BOT_IDS, PROFILES, type BotId } from "../bots.ts";
 import type { BotApproval, Lab } from "../useLab.ts";
-import type { Assignment } from "../office/projects.ts";
+import { illustration, type Assignment } from "../office/projects.ts";
+import { Equipment } from "../office/Equipment.tsx";
+import { IDEA_LIMIT } from "../flow/brief.ts";
 import { Composer } from "./Composer.tsx";
 import { SummonStage, usePerformers, type Performer } from "./SummonStage.tsx";
 import { approvalLine, type Conversation, type Entry } from "./useConversation.ts";
@@ -29,12 +31,15 @@ const FOLD_MS = 340;
 
 type Visit = (bot: BotId | null, orders?: Assignment[]) => void;
 
-export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
+export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDevelop }: {
   active: boolean; lab: Lab; conversation: Conversation; onVisit: Visit; writing: boolean; onSent: () => void;
+  onDevelop?: (idea: string) => void;
 }) {
   const { about, setAbout, send } = conversation;
   const draft = useDraft(active);
   const { text, type, field } = draft;
+  const idea = text.replace(/^\s*(?:hey,?\s+)?(?:google\s+)?flow\s*[:,]\s*/i, "").trim();
+  const film = idea && idea.length <= IDEA_LIMIT && (idea !== text.trim() || illustration(text) === "film");
   useLayoutEffect(() => {
     if (active && writing) field.current?.focus();
   }, [active, field, writing]);
@@ -128,8 +133,12 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent }: {
       />
       <SummonStage performers={performers} />
       {writing && !text && (
-        <p className="prompt-hint" role="status">Try “Grow a tiny garden”, “Launch a rocket” or “Paint the northern lights”. Other tasks take flight as paper planes.</p>
+        <p className="prompt-hint" role="status">Try “Grow a tiny garden” or “Launch a rocket”. For a video prompt, start with “Flow,” and describe a scene.</p>
       )}
+      {onDevelop && film && <button type="button" className="offer-flow" aria-haspopup="dialog"
+        onClick={() => { field.current?.blur(); onDevelop(idea); }}>
+        <Equipment machine="projector" />Shape a video prompt in Flow
+      </button>}
       <Composer canSend={canSend} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
   );

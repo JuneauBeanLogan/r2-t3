@@ -17,7 +17,7 @@ pnpm studio
 1. Open [The Office](http://127.0.0.1:5173/#office). Tap the **Flow** projector, then **Try an idea**. Pick **Paper** and **Shape my prompt**. You can edit every word. Choose **Watch the office short** from the idea screen for a separate, hand-illustrated film starring the studio cat.
 2. Try **My stack**. Tap a slot and choose **Change tool**. Pick a tool from the catalog or **Name my own** and choose an illustration. Choosing an existing tool swaps its position. **Remove** clears a slot.
 3. Use the prompt picker and **Run** to launch a rocket, grow a garden or paint the northern lights. Tap any character to inspect their work. Switching away pauses the scene. Reduced motion keeps the steps and captions.
-4. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. Assignments outside the illustrated projects become paper planes.
+4. In **Talk**, try “Dot, plan the next release.” Choose **Watch in The Office** on the reply. For a video idea, type “Flow, a candle lights a tiny bookstore” and choose **Shape a video prompt in Flow** to take the unsent draft to the projector.
 5. Open [Threads](http://127.0.0.1:5173/#threads) to try the read-only monitor with sample data. Search for “Gemini”, expand the result and choose **Watch in The Office**. **Back to studio** returns to the simulator.
 
 The workshop runs scripted scenes in your browser without connecting to T3 or the Studio Bus, even with credentials in your shell. The browser remembers Dot’s appearance, your shelf and which miniatures you finished. Prompts and the scene queue disappear on reload. Optional dictation uses your browser’s speech service, which may process audio remotely.
