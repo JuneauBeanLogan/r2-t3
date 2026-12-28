@@ -129,16 +129,16 @@ function roomReport(context: Context): string {
 
 function connection(context: Context): string {
   if (context.link === "live" && context.mode === "t3-live") {
-    return "This is live. I’m on the Studio Bus and it’s hearing from T3 Code.";
+    return "T3 Code is connected in read-only mode. Use T3 Code to reply, approve or manage threads.";
   }
   if (context.link === "live" && context.mode === "t3-degraded") {
     return "I’m on the Studio Bus, but T3 Code isn’t answering it. What you see may be out of date.";
   }
   if (context.link === "live") {
-    return "I’m connected to the Studio Bus, and the bus is running its simulator. The bots move and answer, but no real work runs until T3 Code is hooked up.";
+    return "The Studio Bus is running its simulator. These bots rehearse tasks here. Connecting T3 Code opens a read-only view.";
   }
   if (context.link === "reconnecting") return "The Studio Bus went quiet a moment ago. I’m trying to get it back.";
-  return "No Studio Bus is answering right now, so the office is a rehearsal in your browser. I’ll switch over when the bus shows up.";
+  return "The office is running a simulation in your browser. Connecting T3 Code opens a read-only view.";
 }
 
 function blockers(context: Context): string {
@@ -161,6 +161,7 @@ const NEXT_INSTRUCTION = new RegExp(
 );
 
 export function converse(input: string, context: Context): Turn {
+  if (context.mode !== "simulator") return say(connection(context));
   const turns = input
     .split(NEXT_INSTRUCTION)
     .flatMap(sections)
@@ -204,7 +205,7 @@ function converseOne(input: string, context: Context): Turn {
   const targets = mentions.length > 0 ? mentions : context.about ? [context.about] : refersBack && focus ? [focus] : [];
   const bot = (id: BotId) => context.bots.find((item) => item.id === id)!;
 
-  // Approvals unlock real actions, so only an unambiguous answer counts.
+  // Use the same explicit decision in the simulator as on an approval card.
   const pending = context.approvals.filter((approval) => approval.status === "pending");
   const verdict = /^(approve(d)?( it| that)?|yes,? approve( it)?|go ahead)[.!]*$/i.test(text)
     ? "approve"
@@ -261,7 +262,7 @@ function converseOne(input: string, context: Context): Turn {
 
   // Questions about the setup
   if (/\bthe (green |amber |little |status )?dot\b/i.test(text)) {
-    return say(`That’s my link to the Studio Bus. Solid green means connected, an amber ring means not. ${connection(context)}`);
+    return say(`That’s my link to the Studio Bus. ${connection(context)}`);
   }
   if (/\b(simulat\w*|rehears\w*|studio bus|connect(ed|ion)|offline|online|for real|real work)\b|\b(is|are) (this|it|you|they|these) (live|real|fake)\b/i.test(text)) {
     return say(connection(context));

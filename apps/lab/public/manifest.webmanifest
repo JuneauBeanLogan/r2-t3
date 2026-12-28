@@ -1,7 +1,7 @@
 {
-  "name": "R2-T3",
+  "name": "R2-T3: One Step Closer to JARVIS",
   "short_name": "R2-T3",
-  "description": "Talk to R2-T3 and watch Dot, Claude, Grokbot, and Muse at work in the office.",
+  "description": "Follow T3 Code in read-only mode or try the simulated studio.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

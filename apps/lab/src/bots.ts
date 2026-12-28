@@ -69,13 +69,9 @@ export function placeName(zone: Zone, task = ""): string {
 
 export function findAgent(state: LabState, id: BotId): Agent | undefined {
   const { agentId, kind } = PROFILES[id];
-  const exact =
-    state.agents.find((agent) => agent.id === agentId) ?? state.agents.find((agent) => agent.kind === kind);
-  if (exact || id !== "claude") return exact;
-  // Claude can also arrive as any Anthropic agent. Follow whichever moved last.
-  return state.agents
-    .filter((agent) => agent.modelFamily === "anthropic")
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (state.mode !== "simulator") return undefined;
+  return state.agents.find((agent) => agent.id === agentId && agent.kind === kind)
+    ?? state.agents.find((agent) => agent.kind === kind);
 }
 
 export function botForAgent(state: LabState, agentId: string): BotId | null {

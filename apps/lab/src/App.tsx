@@ -1,139 +1,175 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Activity, Threads } from "./office/Live.tsx";
 import { Office } from "./office/Office.tsx";
 import { Talk } from "./talk/Talk.tsx";
 import { useConversation } from "./talk/useConversation.ts";
 import { useLab, type Lab } from "./useLab.ts";
 import { useViewport } from "./useViewport.ts";
 
-const TABS = [
-  { id: "talk", label: "Talk to R2-T3" },
-  { id: "office", label: "The Office" },
-] as const;
-
-type TabId = (typeof TABS)[number]["id"];
+const SIM_TABS = ["Talk to R2-T3", "The Office"] as const;
+const LIVE_TABS = ["Activity", "Threads"] as const;
+type Tab = 0 | 1;
 
 export function App() {
   useViewport();
   const lab = useLab();
+  if ("unavailable" in lab) {
+    return (
+      <main className="app">
+        <Brand />
+        <div className="boot" role="status">
+          <h2>{lab.unavailable ? "Studio Bus unavailable" : "Connecting to the Studio Bus…"}</h2>
+          {lab.unavailable ? (
+            <>
+              <p>Check that the bus is running and the proxy has a read token. We’ll keep retrying.</p>
+              <button type="button" onClick={() => window.location.reload()}>Retry now</button>
+            </>
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+  return lab.mode === "simulator" ? <Simulator lab={lab} /> : <Monitor lab={lab} />;
+}
+
+function Monitor({ lab }: { lab: Lab }) {
+  const [tab, select] = useState<Tab>(() => window.location.hash === "#threads" ? 1 : 0);
+  return (
+    <Shell lab={lab} tab={tab} select={select} tabs={LIVE_TABS} hash="#threads">
+      {tab === 0 ? <Activity lab={lab} /> : null}
+      {tab === 1 ? <Threads lab={lab} /> : null}
+    </Shell>
+  );
+}
+
+function Simulator({ lab }: { lab: Lab }) {
   const conversation = useConversation(lab);
-  const [tab, setTab] = useState<TabId>(() => (window.location.hash === "#office" ? "office" : "talk"));
-  const tabs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
-
-  // Keep the tab through a reload.
-  useEffect(() => {
-    window.history.replaceState(null, "", tab === "office" ? "#office" : window.location.pathname + window.location.search);
-  }, [tab]);
-
+  const [tab, select] = useState<Tab>(() => window.location.hash === "#office" ? 1 : 0);
   const heard = conversation.entries.filter((entry) => entry.from !== "you").length;
   const [read, setRead] = useState(0);
   useEffect(() => {
-    if (tab === "talk") setRead(heard);
+    if (tab === 0) setRead(heard);
   }, [tab, heard]);
-  const unread = tab !== "talk" && heard > read;
+
+  return (
+    <Shell lab={lab} tab={tab} select={select} tabs={SIM_TABS} hash="#office" unread={tab === 1 && heard > read}>
+      <Talk active={tab === 0} lab={lab} conversation={conversation} />
+      {tab === 1 ? (
+        <Office
+          lab={lab}
+          onNudge={conversation.nudge}
+          onTalkAbout={(bot) => {
+            conversation.setAbout(bot);
+            select(0);
+          }}
+        />
+      ) : null}
+    </Shell>
+  );
+}
+
+function Brand() {
+  return (
+    <h1 className="brand">
+      R2-T3: <span>One Step Closer to JARVIS</span>
+    </h1>
+  );
+}
+
+interface ShellProps {
+  lab: Lab;
+  tab: Tab;
+  select: (tab: Tab) => void;
+  tabs: readonly [string, string];
+  hash: string;
+  unread?: boolean;
+  children: [ReactNode, ReactNode];
+}
+
+function Shell({ lab, tab, select, tabs, hash, unread, children }: ShellProps) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    const { pathname, search } = window.location;
+    window.history.replaceState(null, "", pathname + search + (tab === 1 ? hash : ""));
+  }, [tab, hash]);
 
   const onTabKey = (event: KeyboardEvent) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const index = TABS.findIndex((item) => item.id === tab);
-    const next = TABS[(index + step + TABS.length) % TABS.length]!.id;
-    setTab(next);
-    tabs.current[next]?.focus();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : tab === 0 ? 1 : 0;
+    select(next);
+    buttons.current[next]?.focus();
   };
 
   return (
-    <div className="app">
-      <header className="top">
-        <h1>R2-T3</h1>
-        <ConnectionDot link={lab.link} mode={lab.mode} />
-      </header>
-
+    <main className="app">
+      <Brand />
+      <Connection link={lab.link} mode={lab.mode} />
       <div className="tabs" role="tablist" aria-label="R2-T3" onKeyDown={onTabKey}>
-        {TABS.map((item) => (
+        {tabs.map((label, index) => (
           <button
-            key={item.id}
-            ref={(element) => {
-              tabs.current[item.id] = element;
-            }}
+            key={label}
+            ref={(element) => { buttons.current[index] = element; }}
             type="button"
             role="tab"
-            id={`tab-${item.id}`}
-            aria-controls={`panel-${item.id}`}
-            aria-selected={tab === item.id}
-            tabIndex={tab === item.id ? 0 : -1}
-            onClick={() => setTab(item.id)}
+            id={`tab-${index}`}
+            aria-controls={`panel-${index}`}
+            aria-selected={tab === index}
+            tabIndex={tab === index ? 0 : -1}
+            onClick={() => select(index === 0 ? 0 : 1)}
           >
-            <TabIcon tab={item.id} />
-            <span>{item.label}</span>
-            {item.id === "talk" && unread ? (
-              <span className="unread">
-                <span className="visually-hidden">New message</span>
-              </span>
+            <TabIcon first={index === 0} monitor={lab.mode !== "simulator"} />
+            <span>{label}</span>
+            {index === 0 && unread ? (
+              <span className="unread"><span className="visually-hidden">New message</span></span>
             ) : null}
           </button>
         ))}
       </div>
-
-      <main>
-        <section role="tabpanel" id="panel-talk" aria-labelledby="tab-talk" hidden={tab !== "talk"}>
-          <Talk active={tab === "talk"} lab={lab} conversation={conversation} />
-        </section>
-        <section role="tabpanel" id="panel-office" aria-labelledby="tab-office" hidden={tab !== "office"}>
-          {tab === "office" ? (
-            <Office
-              lab={lab}
-              onNudge={conversation.nudge}
-              onTalkAbout={(bot) => {
-                conversation.setAbout(bot);
-                setTab("talk");
-              }}
-            />
-          ) : null}
-        </section>
-      </main>
-    </div>
+      <div className="panels">
+        {children.map((content, index) => (
+          <section key={tabs[index]} role="tabpanel" id={`panel-${index}`} aria-labelledby={`tab-${index}`} hidden={tab !== index}>
+            {content}
+          </section>
+        ))}
+      </div>
+    </main>
   );
 }
 
-function connectionText({ link, mode }: Pick<Lab, "link" | "mode">): string {
-  if (link === "reconnecting") return "Reconnecting to the Studio Bus";
-  if (link === "local") return "Local studio. The bots are rehearsing in your browser.";
-  if (mode === "t3-live") return "Live on the Studio Bus";
-  if (mode === "t3-degraded") return "On the Studio Bus, but T3 Code isn’t answering";
-  return "On the Studio Bus, running its simulator";
+function connection({ link, mode }: Pick<Lab, "link" | "mode">) {
+  if (link === "reconnecting") return ["Reconnecting", "Showing the last snapshot. Reload if you switched bus modes."];
+  if (link === "local") return ["Local simulator", "The demo runs in this browser. Nothing is sent to T3 Code."];
+  if (mode === "t3-live") return ["T3 · Read only", "Connected to T3 Code. Review and respond in T3."];
+  if (mode === "t3-degraded") return ["T3 · Stale", "T3 Code has not synced. Check the endpoint and read token with pnpm run doctor."];
+  return ["Simulator", "The Studio Bus is simulating this session. No real work runs."];
 }
 
-function ConnectionDot({ link, mode }: Pick<Lab, "link" | "mode">) {
+function Connection({ link, mode }: Pick<Lab, "link" | "mode">) {
   const [open, setOpen] = useState(false);
-  const good = link === "live" && mode !== "t3-degraded";
+  const [label, detail] = connection({ link, mode });
   return (
-    <span className="connection" data-good={good} data-open={open}>
+    <span className="connection" data-good={link === "live" && mode === "t3-live"} data-open={open}>
       <button
         type="button"
-        aria-label="Connection"
         aria-describedby="connection-text"
         onClick={() => setOpen((value) => !value)}
         onFocus={(event) => event.target.matches(":focus-visible") && setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
       >
-        <i />
+        <i aria-hidden="true" />
+        <span aria-live="polite">{label}</span>
       </button>
-      <span role="tooltip" id="connection-text">
-        {connectionText({ link, mode })}
-      </span>
+      <span role="tooltip" id="connection-text">{detail}</span>
     </span>
   );
 }
 
-function TabIcon({ tab }: { tab: TabId }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      {tab === "talk" ? (
-        <path d="M12 4.500c-4.7 0-8.5 3-8.5 6.9 0 2.2 1.2 4.1 3.1 5.400l-.7 3.2 3.6-1.900c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.1 8.5-7s-3.8-6.9-8.5-6.900z" />
-      ) : (
-        <path d="M3.5 19.500v-15h17v15h-5M3.5 19.500h7M3.5 11h5.500M13 4.500V9M10.5 19.500a5 5 0 0 1 5-5v5" />
-      )}
-    </svg>
-  );
+function TabIcon({ first, monitor }: { first: boolean; monitor: boolean }) {
+  const path = monitor
+    ? first ? "M2 12h5l3-8 4 16 3-8h5" : "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"
+    : first ? "M12 4.5c-4.7 0-8.5 3-8.5 6.9 0 2.2 1.2 4.1 3.1 5.4l-.7 3.2 3.6-1.9c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.1 8.5-7s-3.8-6.9-8.5-6.9z"
+      : "M3.5 19.5v-15h17v15h-5M3.5 19.5h7M3.5 11H9M13 4.5V9M10.5 19.5a5 5 0 0 1 5-5v5";
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
 }

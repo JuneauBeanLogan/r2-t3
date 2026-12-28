@@ -44,6 +44,32 @@
   width: 38px;
 }
 
+.opener:has(.examples) {
+  margin-bottom: auto;
+}
+
+.examples {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+  max-width: 24rem;
+}
+
+.examples button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 11px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.examples svg {
+  flex: none;
+  color: var(--soft);
+}
+
 .messages {
   display: flex;
   flex-direction: column;

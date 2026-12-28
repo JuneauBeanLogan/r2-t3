@@ -9,7 +9,7 @@ export type Entry =
   | { id: number; at: number; from: "you"; text: string; to?: BotId }
   | { id: number; at: number; from: "r2"; text: string }
   | { id: number; at: number; from: "bot"; bot: BotId; text: string }
-  | { id: number; at: number; from: "approval"; bot: BotId; approvalId: string; title: string; detail: string };
+  | { id: number; at: number; from: "approval"; bot: BotId; approvalId: string; requestedAt: string; title: string; detail: string };
 
 type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, "id" | "at"> : never) : never;
 
@@ -65,12 +65,10 @@ export function useConversation(lab: Lab): Conversation {
     }
   }, []);
 
-  /** Said once, the first time work is handed out while nothing real is connected. */
   const rehearsalNote = useCallback(() => {
-    const simulated = labRef.current.link !== "live" || labRef.current.mode === "simulator";
-    if (!simulated || rehearsalTold.current) return "";
+    if (rehearsalTold.current) return "";
     rehearsalTold.current = true;
-    return "\nOne thing to know: this is a rehearsal, so no real work runs until T3 Code is connected.";
+    return "\nThese actions stay in the simulator. T3 Code connections are read only.";
   }, []);
 
   /** Hands out the whiteboard's orders and says who got what. One bot being out of reach doesn't stop the rest. */
@@ -172,7 +170,7 @@ export function useConversation(lab: Lab): Conversation {
       const key = `${approval.id}@${approval.requestedAt}`;
       if (approval.status !== "pending" || asked.current.has(key)) continue;
       asked.current.add(key);
-      add({ from: "approval", bot: approval.bot, approvalId: approval.id, title: approval.title, detail: approval.detail });
+      add({ from: "approval", bot: approval.bot, approvalId: approval.id, requestedAt: approval.requestedAt, title: approval.title, detail: approval.detail });
     }
   }, [lab.approvals, add]);
 
@@ -180,11 +178,11 @@ export function useConversation(lab: Lab): Conversation {
   const lastLink = useRef<"live" | "dropped" | null>(null);
   useEffect(() => {
     if (lab.link === "live") {
-      if (lastLink.current === "dropped") add({ from: "r2", text: "The Studio Bus is back. You’re seeing the live office again." });
+      if (lastLink.current === "dropped") add({ from: "r2", text: "The Studio Bus simulator is back." });
       lastLink.current = "live";
     } else if (lab.link === "local" && lastLink.current === "live") {
       lastLink.current = "dropped";
-      add({ from: "r2", text: "The Studio Bus dropped off, so the office is a rehearsal until it’s back." });
+      add({ from: "r2", text: "The Studio Bus disconnected. The simulator is running locally in this browser." });
     }
   }, [lab.link, add]);
 

@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { BOT_IDS, PROFILES } from "../bots.ts";
 import type { BotApproval, Lab } from "../useLab.ts";
@@ -12,6 +12,7 @@ import "./talk.css";
 
 /** Show the time again only after a pause this long. */
 const QUIET_MS = 10 * 60_000;
+const EXAMPLES = ["What’s everyone working on?", "Dot, plan the next release"];
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -28,7 +29,11 @@ const FOLD_MS = 340;
 export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab; conversation: Conversation }) {
   const { about, setAbout, send } = conversation;
   const draft = useDraft(active);
-  const { text } = draft;
+  const { text, type, field } = draft;
+  const tryExample = useCallback((example: string) => {
+    type(example);
+    field.current?.focus();
+  }, [type, field]);
 
   const [edits, setEdits] = useState(NO_EDITS);
   const [dismissed, setDismissed] = useState(false);
@@ -102,7 +107,13 @@ export function Talk({ lab, conversation, active }: { active: boolean; lab: Lab;
           ) : null}
         </div>
       </div>
-      <Stream entries={conversation.entries} thinking={conversation.thinking} approvals={lab.approvals} onResolve={conversation.resolve} />
+      <Stream
+        entries={conversation.entries}
+        thinking={conversation.thinking}
+        approvals={lab.approvals}
+        onResolve={conversation.resolve}
+        onExample={!about && !text && !draft.speech.listening ? tryExample : undefined}
+      />
       <SummonStage performers={performers} />
       <Composer canSend={!allOff} active={active} draft={draft} about={about} onClearAbout={() => setAbout(null)} onSend={() => submit("send")} />
     </div>
@@ -115,11 +126,13 @@ const Stream = memo(function Stream({
   thinking,
   approvals,
   onResolve,
+  onExample,
 }: {
   entries: Entry[];
   thinking: boolean;
   approvals: BotApproval[];
   onResolve: Conversation["resolve"];
+  onExample?: (example: string) => void;
 }) {
   const stream = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -167,7 +180,19 @@ const Stream = memo(function Stream({
               <BotFigure key={bot} bot={bot} />
             ))}
           </div>
-          <p>Hi, I’m R2-T3. Ask what the team’s working on or tell me what you need.</p>
+          <p>Hi, I’m R2-T3. Ask about the simulated team or give them a task.</p>
+          {!entries.length && onExample ? (
+            <div className="examples" role="group" aria-label="Try a draft">
+              {EXAMPLES.map((example) => (
+                <button type="button" key={example} onClick={() => onExample(example)}>
+                  {example}
+                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M14 4 4 14m0-9v9h9" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
         <div role="log" aria-label="Messages">
           <ol className="messages">
@@ -238,7 +263,7 @@ function Message({
     );
   }
 
-  const approval = approvals.find((item) => item.id === entry.approvalId);
+  const approval = approvals.find((item) => item.id === entry.approvalId && item.requestedAt === entry.requestedAt);
   const open = approval?.status === "pending";
   return (
     <li className="message bot" data-bot={entry.bot}>
