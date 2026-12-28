@@ -209,6 +209,15 @@
   box-shadow: 0 0 8px #ffd085;
 }
 [data-playback=playing] .cinema-timeline i { transition: transform .24s linear; }
+/* The picture starts as the screen unfurls. Show a play cue only if
+   the browser needs a tap or the viewer has elected to wait. */
+[data-playback=opening] .picture-toggle svg,
+[data-playback=opening]:has(.picture-toggle) + .projection-controls:not(:focus-within) {
+  animation: fade .18s 1.2s backwards;
+}
+.room[data-screening]:has(.drop-screen:not([data-playback=playing])) .tool-shelf .film-reel {
+  animation-play-state: paused;
+}
 .projection-controls {
   position: absolute;
   top: calc(var(--film-y) + var(--film-h) + 12px);

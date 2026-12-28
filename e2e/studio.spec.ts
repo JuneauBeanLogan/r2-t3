@@ -239,13 +239,15 @@ test("a personal stack survives reload and follows a sample without connecting t
 });
 
 test("the projector rolls a local screening and the clock stops while arranging tools", async ({ page }) => {
-  const origin = new Date("2026-01-02T10:00:00Z");
-  await page.clock.install({ time: origin });
-  await page.clock.pauseAt(new Date(origin.getTime() + 2000));
+  await page.clock.install();
   await page.goto("/");
   const room = page.locator(".room");
   await button(page, "Google Flow").tap();
-  await page.getByRole("button", { name: /Watch the office short/ }).tap();
+  // Let React reveal the lazy projector before freezing the scene clock.
+  const sample = page.getByRole("button", { name: /Watch the office short/ });
+  await expect(sample).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
+  await sample.tap();
   await expect(room).toHaveAttribute("data-project", "film");
   await page.clock.fastForward(3100);
   await button(page, "My stack").tap();

@@ -170,3 +170,27 @@ test("a stopped print can’t overwrite the next take, and unmatched ideas offer
   await expect(cinema(page).locator("video")).toBeVisible({ timeout: 26_000 });
   await expect(cinema(page).getByRole("alert")).toHaveCount(0);
 });
+
+test("a blocked autoplay offers a tap on the same film without repeating the job", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      HTMLMediaElement.prototype.play = play;
+      return Promise.reject(new DOMException("A gesture is required", "NotAllowedError"));
+    };
+  });
+  let workers = 0;
+  page.on("worker", () => workers++);
+  await page.goto("/#flow");
+  await button(page, "Try an idea").tap();
+  await button(page, "Make film").tap();
+  await expect(picture(page)).toHaveAttribute("data-playback", "paused", { timeout: 55_000 });
+  const surface = button(page, "Play film");
+  await expect(surface.locator("svg")).toBeVisible();
+  await surface.tap();
+  await expect(picture(page)).toHaveAttribute("data-playback", "playing");
+  await expect.poll(() => cinema(page).locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(.1);
+  expect(workers).toBe(1);
+});
