@@ -25,6 +25,18 @@ export default defineConfig({
       STUDIO_BUS_WRITE_TOKEN: "e2e-write",
     },
   }, {
+    // Exercise the real connected UI and middleware with synthetic providers.
+    // The Node preload below replaces fetch for this child process only.
+    command: "pnpm --filter @r2-t3/lab exec node --import ../../e2e/fixture-providers.mjs node_modules/vite/bin/vite.js --mode flow",
+    url: "http://127.0.0.1:4195",
+    env: {
+      LAB_PORT: "4195",
+      R2_FLOW_MODEL: "sonnet",
+      ANTHROPIC_API_KEY: "fixture-writer",
+      GEMINI_API_KEY: "fixture-renderer",
+      R2_FLOW_RENDER: "1",
+    },
+  }, {
     // Build into a private test directory. A running preview or developer's
     // chosen VITE_STUDIO_BUS setting must not affect these phone tests.
     command: "pnpm --filter @r2-t3/lab exec vite build --mode studio --outDir .vite/phone && pnpm --filter @r2-t3/lab exec vite preview --mode studio --outDir .vite/phone --port 4194",
