@@ -1,45 +1,57 @@
-# Contributing
+# Contributing to R2-T3
 
-R2-T3 is a standalone layer on T3 Code. Do not fork or patch T3 Code. Talk to it over the public `/mcp` surface and MCP Events.
+R2-T3 runs alongside T3 Code. Keep changes in this repository and use public MCP interfaces. See [AGENTS.md](./AGENTS.md) for the repository rules, branch names and model attribution.
 
-## Run locally
+## Development
 
-```bash
-pnpm install
+Use pnpm 10.33.4 and Node 24. CI covers Node 20, 22 and 24. The minimum supported versions on the older lines are 20.19.0 and 22.12.0.
+
+```sh
+pnpm install --frozen-lockfile
 pnpm run doctor
 pnpm dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Leave `T3_MCP_URL` unset to use the labeled simulator. `pnpm dev` generates local Studio Bus tokens and the Vite proxy injects the write token.
+Open [the lab](http://127.0.0.1:5173). With no `T3_MCP_URL`, the simulator starts on the local Studio Bus. The dev launcher generates separate credentials for reading and writing. Vite reloads UI changes automatically. Restart the command after changing the bus or adapter.
+
+To exercise the read-only integration, use [the sign-in steps](./README.md#connect-to-t3-code). Check the server name on T3’s consent page. Use an isolated environment and synthetic data for screenshots and fixtures.
 
 ## Checks
 
-```bash
+```sh
 pnpm typecheck
 pnpm test
 pnpm build
 pnpm run doctor
-pnpm run doctor -- --json
+pnpm --silent run doctor --json
+pnpm exec playwright install chromium webkit --only-shell
+pnpm test:e2e
+pnpm test:e2e --browser=webkit
 ```
 
-GitHub Actions runs the same typecheck, test, and build on every push and pull request.
+The [browser tests](./e2e/lab.spec.ts) run the actual proxy, Studio Bus and mobile UI on loopback ports 4193 and 38973. They use Playwright’s Chromium and WebKit builds. No T3 account is required. CI checks the shared contract and runs the browser suite on Node 24.
 
-## Add a read-only MCP adapter
+## Changing an integration
 
-1. Keep the adapter read-only. Do not call mutating T3 tools such as `t3_thread_launch` or `t3_thread_send`.
-2. Map inbound events in `packages/t3-adapter/src/map.ts`. Scope IDs by environment. Expiry, cancellation, and neutral resolution must never become approval.
-3. Reconcile with `t3_thread_list` on boot, cursor gap, and reconnect. Do not use `t3_thread_read` for snapshots; reading a child result can mark it delivered.
-4. Publish mapped events onto the Studio Bus. Keep simulator provenance separate from live T3 state.
-5. Add unit tests in `packages/t3-adapter/test`.
+- Keep the [MCP client](./packages/t3-adapter/src/mcp.ts) read-only. `t3_thread_read` can mark child results delivered. Use `t3_thread_list` to observe status.
+- Test event discovery with Workflows enabled and disabled. Exercise out-of-order delivery, redelivery after restart and failed thread listing. Preserve the difference between a resolved request and an explicit approval.
+- Use [shared types](./packages/shared/src/types.ts) for the bus contract. Copy contract changes to `apps/lab/src/shared.ts` for standalone builds. Keep UI-only state inside the lab.
+- Label simulated actions, keep mobile targets at least 44 CSS pixels high, and check keyboard navigation, a narrow phone and reduced motion.
+- For an independent producer, see the [typed example](./examples/custom-agent-adapter.ts) and [protocol](./docs/STUDIO_BUS_PROTOCOL.md).
 
-## Add a Living Lab agent card
+## Standalone lab
 
-1. Add the agent kind and model family in `packages/shared/src/types.ts` and the vendored copy in `apps/lab/src/shared.ts`.
-2. Add the cast member in `packages/studio-bus/src/simulator.ts` and `apps/lab/src/localLab.ts`.
-3. Give the card a distinct sprite in `apps/lab/src/Sprite.tsx` and avatar treatment in `apps/lab/src/avatars.ts`.
-4. Keep simulated cards labeled `SYNTHETIC`. Pair Up stays a scripted demo.
-5. Run `pnpm typecheck`, `pnpm test`, and `pnpm build`.
+Copy `apps/lab` with its npm lockfile into a separate directory. With bus credentials and `VITE_STUDIO_BUS` unset, run these commands there.
 
-## Defensive rules
+```sh
+npm ci
+npm test
+npm run build
+npm run preview
+```
 
-Keep the localhost bind, fail-closed scoped tokens, CORS allowlist, public ID redaction, and simulator isolation. Never print secret values in logs, doctor output, or screenshots.
+The resulting `dist` directory runs the local simulator without a bus or T3. A private build using `VITE_STUDIO_BUS=true` expects an authenticated same-origin proxy for `/api/` that streams SSE without buffering. Never put credentials into a `VITE_*` variable.
+
+## Sending a change
+
+Describe the problem, how to reproduce it and how you checked the fix. Include screenshots for visible changes, with private details removed. Keep the change small enough to review independently. Follow the commit trailer and pull request metadata examples in [AGENTS.md](./AGENTS.md).

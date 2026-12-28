@@ -1,218 +1,56 @@
 # R2-T3 architecture
 
-R2-T3 is a standalone studio layer. T3 Code remains the control plane for coding agents. R2-T3 observes T3 through the public MCP surface and MCP Events, mixes in other bots, and presents a living lab with thumb-first computer controls. Coordination across bots is the intended capability. The hosted lab is a labeled simulator. Pair Up is a scripted demo.
+R2-T3 observes one T3 Code environment through its public `/mcp` endpoint. **Review, answer and control real work in T3 Code.** The [adapter](../packages/t3-adapter/src/mcp.ts) allows only `events/list`, `events/poll` and `tools/call` for `t3_thread_list`. It never launches, messages or stops threads. Even `t3_thread_read` can mark a child result as delivered, so the monitor skips it.
 
-R2-T3 does not fork or patch T3 Code.
+The adapter runs inside [Studio Bus](../packages/studio-bus/src/runtime.ts). The bus validates [shared events](../packages/shared/src/types.ts), journals them and serves the resulting `LabState` to the [web lab](../apps/lab/src/connection.ts) over [HTTP and SSE](./STUDIO_BUS_PROTOCOL.md). T3 credentials stay with the bus.
 
-The modeled efficiency case and 7-rung ladder live in [EFFICIENCY_CASE.md](./EFFICIENCY_CASE.md). The wire contract lives in [STUDIO_BUS_PROTOCOL.md](./STUDIO_BUS_PROTOCOL.md).
+## What the lab is showing
 
-## System map
-
-```
-┌──────────────┐   MCP Events (poll / stream / webhook)   ┌─────────────┐
-│   T3 Code    │ ───────────────────────────────────────► │ t3-adapter  │
-│  /mcp tools  │   t3_thread_read (optional enrichment)   │  read-only  │
-└──────────────┘                                          └──────┬──────┘
-                                                                 │ studio events
-┌──────────────┐   agent.state / agent.message / …               ▼
-│ Grok Bot     │ ──────────────────────────────────────► ┌─────────────┐
-│ Dot, Muse    │                                         │ studio-bus  │
-│ Duet         │                                         │ state + SSE │
-│ Skydive      │                                         │             │
-│ Slack Radio  │                                         └──────┬──────┘
-└──────────────┘                                                │
-                                                                ▼
-                                                         ┌─────────────┐
-                                                         │ Living Lab  │
-                                                         │ web (P1)    │
-                                                         │ iOS (P2)    │
-                                                         └─────────────┘
-```
-
-## Studio Bus
-
-`packages/studio-bus` is the in-process event bus and living-lab store.
-
-### Responsibilities
-
-- Accept typed studio events from the simulator, the T3 adapter, and HTTP ingest.
-- Normalize loosely shaped inbound payloads into the studio schema.
-- Keep the current lab snapshot in memory.
-- Fan events out over SSE (`GET /api/events`).
-- Apply human actions: nudge, approval, computer control.
-
-### HTTP surface
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Liveness, mode (`simulator` / `t3-live` / `t3-degraded`) |
-| `GET` | `/api/state` | Full living-lab snapshot |
-| `GET` | `/api/events` | SSE stream of studio events; first message is a `snapshot` |
-| `POST` | `/api/ingest` | External bots publish a studio event |
-| `POST` | `/api/agents/:id/nudge` | Mid-task voice/text redirect |
-| `POST` | `/api/approvals/:id` | `{ "decision": "approve" \| "deny" }` |
-| `POST` | `/api/computer/:stationId/control` | `{ "action": "pause" \| "takeover" \| "handback" \| "resume" }` |
-| `POST` | `/api/webhooks/t3` | MCP Events webhook receiver |
-
-### Simulator mode
-
-When `T3_MCP_URL` is unset, the bus starts the built-in simulator. Agents walk the floor, speak, a T3 thread hits a milestone, and the Computer Control Rig requests an approval. The lab is demo-ready with no T3 install.
-
-If `T3_MCP_URL` is set but the adapter cannot reach T3, the bus marks `t3-degraded` and leaves the last live snapshot stale. The simulator does not mix into live state.
-
-## T3 MCP Events adapter
-
-`packages/t3-adapter` is a read-only client of T3 Code.
-
-### Transport
-
-T3 Code serves MCP at `https://<environment-address>/mcp`. Outside clients authenticate with OAuth or a bearer token (`T3_MCP_TOKEN`).
-
-MCP Events (`io.modelcontextprotocol/events`, SEP-3415) expose these milestone types:
-
-| T3 event | Meaning |
+| Bus mode | Source and behavior |
 | --- | --- |
-| `thread.run_settled` | A turn ended |
-| `thread.needs_input` | Question or approval waiting |
-| `thread.input_resolved` | That wait ended |
-| `thread.guest_request` / `thread.guest_request_resolved` | Guest share traffic |
-| `pr.watch_wake` | Watched pull request changed |
-| `workflow.run_started` / `workflow.needs_input` / `workflow.input_resolved` | Workflow run Q&A |
-| `workflow.run_paused` / `workflow.run_resumed` / `workflow.run_ended` | Workflow lifecycle |
+| `simulator` | With no `T3_MCP_URL`, the bus runs a scripted demo. Actions affect the simulation only. A standalone static build can also run the demo entirely in the browser. |
+| `t3-degraded` | T3 is configured and the adapter is starting or recovering from a failed poll or thread scan. The lab shows the latest available observations, which may be stale or empty. |
+| `t3-live` | Discovery, polling and a thread scan have succeeded. Activity and Threads remain read-only. Independent producers may contribute their own agent state and messages. |
 
-Delivery modes:
+The browser connection is separate from T3’s status. On a lost bus connection the lab keeps the last snapshot, marks it reconnecting and retries. Switching between the simulator and a T3 environment requires a reload. A failed T3 connection never starts the simulator.
 
-1. **Poll** — `events/poll` with a cursor. A `null` cursor means “start from now”.
-2. **Stream** — `events/stream` SSE notifications.
-3. **Webhook** — `events/subscribe` with an HTTPS callback, Standard Webhooks HMAC (`webhook-id`, `webhook-timestamp`, `webhook-signature`), and a verification challenge.
+## Following T3
 
-Phase 1 polls every milestone type on an interval. On boot, cursor gap, and reconnect it also lists threads with the read-only `t3_thread_list` tool. The webhook receiver fails closed without `T3_WEBHOOK_SECRET`, verifies HMAC, answers `verification` challenges, and maps deliveries onto the bus.
+`pnpm dev:t3` uses `T3_MCP_URL` or asks `t3 mcp url --json`. Without `T3_MCP_TOKEN` it starts OAuth. Choose **Read only**. Use HTTPS outside loopback. `T3_ENVIRONMENT_ID` scopes local references and defaults to a hash of the endpoint. It never selects a linked T3 environment.
 
-The adapter never calls `t3_thread_launch` or other mutating tools.
+[The polling loop](../packages/t3-adapter/src/adapter.ts) follows the capabilities T3 advertises. In T3 Code 0.1.18, [six events are available by default](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/apps/server/src/milestones/MilestoneEvents.ts#L55-L69). [Labs → Workflows](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/apps/server/src/mcp/McpHttpServer.ts#L2068-L2086) adds six more.
 
-## Inter-bot message schema
+1. Discover supported event names offering `poll` on startup, after failure and roughly every five minutes. Poll each with its own cursor and `includeSubagentChildren: true`. A new cursor starts from now.
+2. Read up to ten pages of 100 occurrences per name per pass. Order successful results by `data.occurredAt`, with requests before resolutions and final outcomes last on ties. Publish before saving the corresponding cursors. Failed names keep their previous positions.
+3. List threads across all projects on discovery and after a cursor gap. T3 has no `thread.run_started` event, so intervening passes scan `queued`, `preparing`, `starting`, `running` and `waiting` threads. When a queued or starting turn or a background wait disappears, check the full list again. These transitions can happen without a milestone. Follow `nextCursor` even on a short or empty page because T3 limits response size.
+4. Wait for `nextPollMs` between passes. [T3 defaults to 30 seconds](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/patches/effect@4.2.2.patch#L2338) and the adapter enforces a one-second minimum. Individual RPCs have a 10-second timeout and a 2 MiB response limit. Failures trigger exponential backoff from 2.5 to 60 seconds.
 
-Every participant publishes the same studio events.
+Only a complete, stable full scan with all rows accounted for can hide previously listed threads. A scan with repeated IDs or a shifting total leaves the monitor stale until a successful retry. T3 can [count indexed threads without returning their details](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/apps/server/src/mcp/OrchestratorMcpService.ts#L4407-L4440). When the cursor reaches the end of such a list, the monitor stays live and updates the available rows. It keeps the prior status of omitted rows until a later full scan can confirm their absence. Threads seen only through milestones, such as workflow steps, remain visible.
 
-### Agent kinds
+The optional [signed webhook receiver](./STUDIO_BUS_PROTOCOL.md#signed-t3-webhooks) feeds the same mapping alongside polling. SSE runs between the lab and the bus. The adapter does not open an `events/stream` subscription to T3.
 
-| Kind | Role on the floor | Default model family |
-| --- | --- | --- |
-| `grok-bot` | Computer-use operator | `xai` |
-| `dot` | Review and critique | `studio` |
-| `muse` | Social-media gremlin on a pile of compute | `studio` |
-| `duet` | Anthropic / Claude poet and quiet refactor | `anthropic` |
-| `astra` | Floating chalkboard / quantum notes | `studio` |
-| `skydive` | Computer-control specialist | `studio` |
-| `t3-thread` | A live T3 Code thread | `openai` or `google` (and others as T3 adds providers) |
-| `slack-bridge` | Squad radio | `squad` |
+## Reading the state
 
-Every agent also carries `modelFamily`. The Living Lab uses that token for silhouette accent, family badge, and glyph. Phase 2 iOS must read the same field from `@r2-t3/shared`.
+T3’s [thread list](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/apps/server/src/mcp/OrchestratorMcpService.ts#L1180-L1234) distinguishes human input from background work. A list row takes precedence over a milestone at the same timestamp. Older updates cannot roll back a newer thread state.
 
-### Studio event types
-
-```ts
-type StudioEventType =
-  | "agent.state"
-  | "agent.message"
-  | "thread.milestone"
-  | "approval.requested"
-  | "approval.resolved"
-  | "computer.frame"
-  | "computer.control";
-```
-
-Envelope:
-
-```json
-{
-  "id": "evt_…",
-  "type": "agent.state",
-  "at": "2026-12-28T01:00:00.000Z",
-  "source": "simulator",
-  "payload": { }
-}
-```
-
-Inbound ingest may omit `id` / `at`; the bus fills them. Unknown types are rejected.
-
-### Mapping T3 → studio
-
-| T3 milestone | Studio events |
+| T3 signal | [Monitor behavior](../packages/t3-adapter/src/map.ts) |
 | --- | --- |
-| any milestone | `thread.milestone` |
-| `thread.run_settled` | `agent.state` for the matching `t3-thread` (working → idle or blocked) |
-| `thread.needs_input` (`kind: approval`) | `approval.requested` + agent `waiting` |
-| `thread.needs_input` (`kind: user_input`) | agent `waiting` at Review Desk |
-| `thread.input_resolved` | `approval.resolved` when an approval was pending |
-| `workflow.needs_input` | `approval.requested` |
-| `workflow.run_ended` | `thread.milestone` + agent idle |
+| `waitingForInput: true` | Waiting for a person, regardless of run status. |
+| `waiting` with `waitingForInput: false` or a child wait (`blockedOnThreadWait`) and no human request | Working. A thread can keep waiting for background work after its turn settles. |
+| `thread.needs_input` / `thread.input_resolved` | Both questions and approvals can put a thread into waiting. Only an approval creates a pending card, matched by thread and request. A newer non-waiting row can close a missed resolution as neutral. |
+| `thread.run_settled` | Failed turns are blocked. Settled or snoozed failures and other finished turns show as idle. |
+| `thread.guest_request`, `thread.guest_request_resolved`, `pr.watch_wake` | Activity only. These events do not change the run state. |
+| `workflow.run_started`, `workflow.run_paused`, `workflow.run_resumed`, `workflow.run_ended` | Working, paused, working and idle respectively. Ending a run cancels remaining pending questions. |
+| `workflow.needs_input` / `workflow.input_resolved` | Match questions by run, step and opening timestamp when available. Answering a question leaves a paused run paused. After a resume, any other open question still needs attention. A finished run stays idle. |
 
-## Living Lab state model
+T3 reports that input was resolved without necessarily disclosing a decision. The bus records neutral, expired or cancelled outcomes and never infers approval. A late resolution can replace an outcome inferred from a thread list or a workflow ending.
 
-`LabState` is the snapshot the UI renders:
+## Restart and history gaps
 
-- `mode` — `simulator` | `t3-live` | `t3-degraded`
-- `stations` — Code Bench, Review Desk, Build Bay, Computer Control Rig, Slack Radio
-- `agents` — position, status badge, speech bubble, optional computer occupancy
-- `messages` — recent feed
-- `milestones` — T3 / workflow ticker
-- `approvals` — gated cards
-- `computers` — rig mode, last frame, last nudge
+The bus appends each validated event before updating memory. [Replay](../packages/studio-bus/src/bus.ts) rebuilds state and the set of accepted IDs. The same T3 milestone produces stable IDs from its environment, type and `data.id` across webhook retries and polls. The journal and ID set grow with unique events. Each snapshot keeps the latest 80 messages and 80 milestones.
 
-The web lab subscribes to SSE and applies events onto this snapshot. The Phase 2 Expo app will consume the same `LabState` and event union from `@r2-t3/shared`.
+Internal `thread.visibility` records hold the opaque IDs of listed threads that disappeared or reappeared. They keep archived threads and their pending requests hidden during an offline restart. They are private journal metadata and never travel as Studio Bus events.
 
-## Holon + Model-Family Art Direction
+`STUDIO_BUS_LOG` sets a base path, defaulting to `.r2-t3/studio-bus` under the bus working directory. Simulator and T3 logs have separate `.simulator.jsonl` and `.t3-<hash>.jsonl` suffixes. The hash includes the endpoint and environment. Replay repairs a recognizable unfinished final append. An invalid complete record stops startup.
 
-R2-T3 is the lab’s R2-D2: one integrated holon. Floor, stations, typography, sheets, and computer controls share a single machined-instrument language — graphite plates, hairline borders, tabular IBM Plex telemetry, brass/amber line work, and a quiet aurora edge. Origin stamp: Built in Alaska · 64.8°N. New screens must look like they belong to this instrument, not a collage of borrowed bot UIs.
-
-Inside that holon, every bot and model family is recognizable at a glance. Differentiation lives on the agent, never on the chrome:
-
-| Family / bot | Silhouette | Accent | Badge / glyph | Motion |
-| --- | --- | --- | --- | --- |
-| **Duet** (`duet`, Anthropic / Claude) | Chunky little clomper: block torso, thick feet, ochre face plate | Terracotta / ochre `#d4784a` | `Claude` / `A` | Jaunty idle rock; alternating clomp while walking |
-| **Muse** | Gremlin with a phone | Studio magenta `#e25b8a` | `Studio` | Restless scroll tick |
-| **Grok Bot** | Angular chassis, weld spark | Monochrome `#d7dde6` + electric `#7ee0ff` | `xAI` / `X` | Crisp telemetry blink; spark while welding |
-| **Dot** | Sharp diamond, axis ticks | Minimal teal `#7ec8c0` | `Studio` | Precise, almost still |
-| **Astra** | Chalkboard with orbiting mote | Chalk `#c9b48a` | `Studio` | Float + orbit |
-| **T3 · Codex / OpenAI** | Rounded work-tile | OpenAI green `#10a37f` | `Codex` / `Cx` | Steady glide |
-| **Neon · Gemini / Google** | Hex work-tile with stray parts | Gemini blue `#8ab4f8` | `Gemini` / `Ne` | Inexplicable assembly bob |
-| **Skydive** | Faceted rig specialist | Amber `#d7a441` | `Studio` | Light hover |
-| **Slack Radio** | Radio brick | Squad green `#7d9a62` | `Squad` | Small antenna rock |
-
-Rules for contributors and the Phase 2 iOS app:
-
-1. Keep stations, type, sheets, and controls identical across families.
-2. Identify a bot by silhouette first, then accent, then family badge.
-3. T3 threads always show a model-family marker (`modelFamily` + glyph). Do not paint every T3 thread the same gray.
-4. Walk/idle personality is family-specific; status badges stay the shared holon treatment.
-5. Do not import vendor logos or trade dress. Use the tokens and glyphs above.
-
-## Thumb-first R2-T3 Computer Controls
-
-Tapping the Computer Control Rig, or a computer-use agent (`grok-bot`, `skydive`), opens a bottom sheet:
-
-1. **Screen peek** — latest `computer.frame` (simulated terminal/browser in demo mode).
-2. **Pause** — freeze the occupant; mode `paused`.
-3. **Take Over** — human owns the machine for login / 2FA / manual steps; mode `taken-over`.
-4. **Hand Back** — return control; mode `running`.
-5. **Nudge** — text or voice redirect without aborting the run (`POST /api/agents/:id/nudge`).
-6. **Approval cards** — Approve / Deny for sensitive clicks and commands.
-
-Control transitions:
-
-| From | Action | To |
-| --- | --- | --- |
-| `running` | `pause` | `paused` |
-| `running` or `paused` | `takeover` | `taken-over` |
-| `taken-over` | `handback` | `running` |
-| `paused` | `resume` | `running` |
-
-Illegal transitions return `409`. Approvals resolve once; a second decision returns `409`.
-
-## Trust and safety
-
-- T3 event payloads are untrusted, same as tool results.
-- The adapter is read-only in Phase 1.
-- Computer takeover is a human action on the R2-T3 bus. It does not silently grant T3 Full access.
-- Webhook verification uses Standard Webhooks HMAC and rejects stale timestamps.
+A sibling `.cursors` file stores T3 cursors and the journal byte position. T3 buffers the latest 1,000 milestones in memory. If T3 reports truncation, the adapter processes the retained events and requests a full scan. A missing checkpoint for a nonempty journal or a checkpoint ahead of the log also signals a gap. `historyGapAt` records when the gap was detected. A new scan can recover thread status, but missing activity and workflow history may be unrecoverable.

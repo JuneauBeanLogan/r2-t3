@@ -2,11 +2,11 @@
 
 ## Phase 1 — Studio Bus and Living Lab (current)
 
-- Typed studio events and in-memory lab state
+- Typed studio events, local journal and per-environment cursor recovery
 - REST + SSE live stream
 - Built-in simulator (default when `T3_MCP_URL` is unset)
-- Read-only T3 Code MCP Events adapter (poll + webhook)
-- Mobile-first Living Lab with thumb-first computer controls
+- Read-only T3 Code monitor with public MCP sign-in, polling and optional webhooks
+- Mobile Activity and Threads views for T3, with Talk and The Office in the simulator
 
 ## Phase 2 — iOS Living Lab
 
@@ -19,4 +19,4 @@
 - Slack Radio bridge for the studio squad
 - Multi-machine T3 environments
 - Real computer-frame ingest from computer-use agents
-- Durable event log (optional) behind the same bus API
+- Configurable journal retention and compaction

@@ -1,70 +1,74 @@
 # Studio Bus protocol
 
-Peer reference for the typed event bus. The hosted Living Lab is a labeled simulator. Live T3 credentials stay off public demos.
+The [server](../packages/studio-bus/src/server.ts) listens on `127.0.0.1:8787` by default. See [architecture](./ARCHITECTURE.md) for what each mode means and how T3 state is recovered.
 
-## Envelope
+## Access
 
-Every bus event is a `StudioEvent`:
+Send `Authorization: Bearer <token>` to the bus. `STUDIO_BUS_READ_TOKEN` grants reads and `STUDIO_BUS_WRITE_TOKEN` grants both scopes. `STUDIO_BUS_TOKEN` supplies either missing token. Protected routes reject requests when no token is configured. The local dev proxy adds credentials for the browser. Direct SSE clients can use `fetch` with headers.
 
-```ts
+Requests with an `Origin` must match `STUDIO_BUS_ORIGINS`, a comma-separated list defaulting to `http://127.0.0.1:5173` and `http://localhost:5173`. Send JSON objects for routes with a body. The body limit is 256 KiB, including webhooks.
+
+## Routes
+
+| Request | Access | Response |
+| --- | --- | --- |
+| `GET /api/health` | Public | `{ ok, mode, updatedAt }`. Liveness only. Check `mode` for T3 status. |
+| `GET /api/state` | Read | Current redacted `LabState` |
+| `GET /api/events` | Read | [Server-sent events](#server-sent-events) |
+| `POST /api/ingest` | Write | `202` with normalized `{ event, state }` |
+| `POST /api/webhooks/t3` | Signature | [T3 delivery acknowledgment](#signed-t3-webhooks) |
+
+The following POST routes require write access and `simulator` mode. Both T3 modes return `409` for these controls.
+
+| Path | JSON fields or action |
+| --- | --- |
+| `/api/agents/:id/nudge` | `text` and optional `channel` (`text` or `voice`) |
+| `/api/approvals/:id` | `decision` of `approve` or `deny`, once per pending request |
+| `/api/computer/:stationId/control` | `action` of `pause`, `resume`, `takeover` or `handback`. Take over a running or paused rig. Handback resumes it. |
+| `/api/demo/burst` | Start a demo burst (`202`) |
+| `/api/mission/chain` | Run a scripted mission (`202`) |
+| `/api/fleet/rebalance` | `nodeId` |
+
+Errors return `{ error }`. Expect `400` for invalid input, `401` for missing or invalid credentials, `403` for disallowed origin, insufficient scope or reserved identity, `404` for an unknown resource, `409` for an invalid transition or read-only operation and `413` for an oversized body.
+
+## Publishing events
+
+For example, send this [shared event](../packages/shared/src/types.ts) to `POST /api/ingest`.
+
+```json
 {
-  id: string;
-  type: StudioEventType;
-  at: string; // ISO-8601
-  source: AgentKind | "studio-bus" | "t3-adapter" | "simulator";
-  payload: StudioEventPayload[type];
+  "id": "build_42_finished",
+  "type": "agent.message",
+  "source": "studio-bus",
+  "payload": { "agentId": "build-bot", "from": "Build", "text": "Tests passed." }
 }
 ```
 
-Types: `agent.state`, `agent.message`, `thread.milestone`, `approval.requested`, `approval.resolved`, `computer.frame`, `computer.control`, `fleet.rebalanced`.
+The bus supplies missing `id` and `at` fields. Use a stable ID for retries, with 1–512 printable ASCII characters and no surrounding spaces. Supply `at` as ISO 8601 with a time zone. A repeated ID causes no state change or new broadcast, even after restart.
 
-`POST /api/ingest` accepts a partial envelope. The bus fills `id` and `at` when omitted, then normalizes the payload. Replaying the same `id` is a no-op.
+- `t3-adapter`, `t3-` event IDs and list snapshots are reserved. Send operator nudges through their dedicated route.
+- In either T3 mode, independent producers may publish only `agent.state` and `agent.message` for their own agents. Omit `threadId` and avoid `t3-` agent IDs, `t3-thread` identities and the `simulator` source.
+- REST and SSE retain opaque T3 thread and workflow references for matching. They redact project IDs and approval commands. `T3_SHOW_TITLES=1` enables in-memory display names on a loopback bus. Custom messages and labels are visible to readers and recorded in the journal. Keep secrets out of them.
 
-## Auth and bind
+See the [custom agent example](../examples/custom-agent-adapter.ts) for publishing, reading state and consuming individual events.
 
-- Default bind is `127.0.0.1`.
-- Reads need `Authorization: Bearer <STUDIO_BUS_READ_TOKEN>` or the write/combined token.
-- Writes need `STUDIO_BUS_WRITE_TOKEN` or `STUDIO_BUS_TOKEN`. A read token on a write route returns 403.
-- If no token is configured, live reads and writes fail closed with 401.
-- CORS allows only `STUDIO_BUS_ORIGINS`. Foreign preflights return 403.
-- Public `/api/state` and SSE payloads redact thread, project, and workflow IDs.
+## Server-sent events
 
-`GET /api/health` is unauthenticated and returns `{ ok, mode, updatedAt }`.
+Every connection begins with `event: snapshot` carrying the current redacted `LabState`. Replace local state on each snapshot. Both views send `event: heartbeat` with `{}` every 15 seconds.
 
-## REST
+- `GET /api/events` sends `event: studio` with `id: <event.id>` and JSON `{ event, state }`. Events accepted in one batch share its final state. Thread-list rows are combined into a snapshot with the last row’s ID.
+- `GET /api/events?view=snapshot` is the T3 monitor feed. It coalesces changes over about 50 ms and skips individual events and replay. Mode changes trigger an immediate snapshot in both views.
 
-| Method | Path | Scope | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | public | Liveness |
-| `GET` | `/api/state` | read | Redacted lab snapshot |
-| `GET` | `/api/events` | read | SSE stream |
-| `POST` | `/api/ingest` | write | Publish a studio event |
-| `POST` | `/api/agents/:id/nudge` | write | `{ text, channel }` |
-| `POST` | `/api/approvals/:id` | write | `{ decision: "approve" \| "deny" }` |
-| `POST` | `/api/computer/:stationId/control` | write | `{ action }` |
-| `POST` | `/api/webhooks/t3` | HMAC | T3 webhook ingress |
-| `POST` | `/api/demo/burst` | write | Simulator only |
-| `POST` | `/api/mission/chain` | write | Simulator only |
-| `POST` | `/api/fleet/rebalance` | write | Simulator only |
+On the default stream, send `Last-Event-ID` to resume. Deduplicate notifications by ID and save the latest cursor, including any `id` on a snapshot.
 
-## SSE
+- If the ID is among the last 500 accepted events, the bus follows the initial snapshot with later non-list events. Each carries **current** state.
+- If replay would exceed the 1 MiB backlog limit, the bus sends a fresh snapshot with the latest cursor and skips the backlog.
+- An unknown or expired ID yields a fresh snapshot without replay. Slow clients that exceed the queue limit can be disconnected and should reconnect.
 
-`GET /api/events` sends:
+## Signed T3 webhooks
 
-1. `event: snapshot` with the redacted `LabState`
-2. any events after `Last-Event-ID`, if that header is present
-3. live `event: studio` frames
+`POST /api/webhooks/t3` requires T3 mode and `T3_WEBHOOK_SECRET` (`whsec_` plus canonical base64 of 24–64 bytes). Set the same value as `delivery.secret` in the external MCP client that creates and renews the HTTPS subscription. [T3 leases](https://github.com/pingdotgg/t3code/blob/46857bc87daf3999b73c5acffbcff614e9c346a7/docs/user/outside-agents.md#L43) last up to one hour. Polling continues independently.
 
-Each studio frame carries `id: <event.id>` so EventSource can resume. Clients should ignore a repeated `id`. If `Last-Event-ID` is unknown, the bus replays its in-memory tail. Durable event-ID dedupe still applies across process restarts.
+The [receiver](../packages/t3-adapter/src/webhook.ts) checks `webhook-id`, `webhook-timestamp` (Unix seconds within five minutes) and `webhook-signature`. It verifies Standard Webhooks v1 HMAC-SHA256 over `<id>.<timestamp>.<raw body>` before parsing JSON. Preserve the original body.
 
-```
-id: evt_123
-event: studio
-data: {"event":{...},"state":{...}}
-```
-
-## T3 adapter
-
-`packages/t3-adapter` is read-only. It polls MCP Events, lists threads with `t3_thread_list` on boot, cursor gap, and reconnect, and maps milestones onto the bus. IDs are scoped by environment. Expiry, cancellation, and neutral resolution never become approval. The adapter does not call `t3_thread_launch`, `t3_thread_send`, or `t3_thread_read`.
-
-See [examples/custom-agent-adapter.ts](../examples/custom-agent-adapter.ts) for a write-token ingest plus read-token SSE subscribe.
+A signed `verification` gets `{ challenge }`. The bus acknowledges `gap` and `terminated` without changing poll cursors. A valid occurrence gets `{ ok: true, mapped }`. The count describes mapped events before deduplication. An absent secret or invalid signature returns `401` and a malformed signed occurrence returns `400`.
