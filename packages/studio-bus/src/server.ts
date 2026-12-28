@@ -1,11 +1,15 @@
+import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { ApprovalDecision, ComputerControlAction, LabState, StationId, StudioEvent } from "@r2-t3/shared";
-import { STATION_IDS } from "@r2-t3/shared";
+import { STATION_IDS, type StationId, type StudioEvent } from "@r2-t3/shared";
 import { handleT3Webhook, type WebhookConfig } from "@r2-t3/t3-adapter";
 import { StudioBus, TransitionError } from "./bus.ts";
 import { rebalanceFleet } from "./fleet.ts";
 import { runMissionChain } from "./missionChain.ts";
-import { NormalizeError } from "./normalize.ts";
+import { normalizeEvent, NormalizeError } from "./normalize.ts";
+import { createStreams } from "./streams.ts";
+import { publicAgent, redactEvent, redactState, type PublicDisplay } from "./views.ts";
+
+export { redactEvent, redactState } from "./views.ts";
 
 export interface ServerOptions {
   port: number;
@@ -16,92 +20,75 @@ export interface ServerOptions {
   readToken?: string;
   writeToken?: string;
   origins?: string[];
+  display?: PublicDisplay;
   demoBurst?: () => { ok: true; durationMs: number };
 }
 
-function studioFrame(event: StudioEvent, state: LabState): string {
-  return `id: ${event.id}\nevent: studio\ndata: ${JSON.stringify({ event: redactEvent(event), state: redactState(state) })}\n\n`;
-}
+const MAX_BODY_BYTES = 256 * 1024;
 
-function corsOrigin(req: IncomingMessage, origins: string[]): string | null {
-  const origin = req.headers.origin;
-  if (!origin) return null;
-  return origins.includes(origin) ? origin : null;
-}
-
-function sendJson(
-  res: ServerResponse,
-  status: number,
-  body: unknown,
-  origin: string | null,
-): void {
-  const data = JSON.stringify(body);
-  const headers: Record<string, string> = {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-  };
-  if (origin) headers["access-control-allow-origin"] = origin;
-  res.writeHead(status, headers);
-  res.end(data);
-}
-
-function bearer(req: IncomingMessage): string | null {
-  const header = req.headers.authorization;
-  if (!header?.startsWith("Bearer ")) return null;
-  return header.slice(7);
-}
-
-export function redactState(state: LabState): LabState {
-  return {
-    ...state,
-    agents: state.agents.map((agent) => ({
-      ...agent,
-      threadId: agent.threadId ? "redacted" : null,
-    })),
-    milestones: state.milestones.map((milestone) => ({
-      ...milestone,
-      threadId: milestone.threadId ? "redacted" : null,
-      projectId: milestone.projectId ? "redacted" : null,
-      workflowRunId: milestone.workflowRunId ? "redacted" : null,
-      detail: milestone.detail.replace(/\b(thread|workflow|project)=[^\s·]+/g, "$1=redacted"),
-    })),
-    approvals: state.approvals.map((approval) => ({
-      ...approval,
-      command: approval.command.startsWith("click ") ? approval.command : "redacted",
-    })),
-  };
-}
-
-export function redactEvent(event: StudioEvent): StudioEvent {
-  if (event.type === "thread.milestone") {
-    return {
-      ...event,
-      payload: {
-        ...event.payload,
-        threadId: event.payload.threadId ? "redacted" : null,
-        projectId: event.payload.projectId ? "redacted" : null,
-        workflowRunId: event.payload.workflowRunId ? "redacted" : null,
-      },
-    };
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
   }
-  if (event.type === "agent.state") {
-    return {
-      ...event,
-      payload: { ...event.payload, threadId: event.payload.threadId ? "redacted" : event.payload.threadId },
-    };
-  }
-  return event;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(body));
+}
+
+function matches(token: string, presented: string): boolean {
+  if (!token || !presented) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(presented);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
+  let bytes = 0;
+  if (Number(req.headers["content-length"] ?? 0) <= MAX_BODY_BYTES) {
+    // Returning from the default async iterator destroys the underlying socket
+    // before a chunked sender can receive our 413. Drain without buffering.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      bytes += chunk.length;
+      if (bytes > MAX_BODY_BYTES) break;
+      chunks.push(chunk);
+    }
+    if (bytes <= MAX_BODY_BYTES) return Buffer.concat(chunks, bytes).toString("utf8");
+  }
+  req.resume();
+  throw new HttpError(413, "body too large");
 }
 
-function parseJson(raw: string): unknown {
-  if (!raw) return {};
-  return JSON.parse(raw) as unknown;
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const raw = await readBody(req);
+  const value: unknown = JSON.parse(raw);
+  if (!value || Array.isArray(value) || typeof value !== "object") {
+    throw new HttpError(400, "body must be a JSON object");
+  }
+  return value as Record<string, unknown>;
+}
+
+// Public producers cannot claim the signed adapter's identity or mutate T3 state.
+// Independent bots can still publish their own observations alongside live T3.
+function checkIngest(event: StudioEvent, bus: StudioBus) {
+  if (event.source === "t3-adapter" || event.id.startsWith("t3-")) {
+    throw new HttpError(403, "reserved T3 source or event id");
+  }
+  if (event.type === "agent.message" && event.payload.nudge) {
+    throw new HttpError(403, "use the nudge endpoint");
+  }
+  if (bus.store.mode === "simulator") return;
+  if (
+    event.source === "simulator" || event.source === "t3-thread" ||
+    (event.type !== "agent.message" && event.type !== "agent.state") ||
+    (event.type === "agent.state" && (event.payload.kind === "t3-thread" || event.payload.threadId)) ||
+    event.payload.agentId.startsWith("t3-") ||
+    bus.store.agents.get(event.payload.agentId)?.kind === "t3-thread"
+  ) {
+    throw new HttpError(409, "T3 is read-only");
+  }
 }
 
 export function startServer(options: ServerOptions) {
@@ -111,222 +98,154 @@ export function startServer(options: ServerOptions) {
   const fallback = options.token?.trim() ?? "";
   const readToken = options.readToken?.trim() || fallback;
   const writeToken = options.writeToken?.trim() || fallback;
-  const clients = new Set<ServerResponse>();
-
-  bus.subscribe((event, state) => {
-    const payload = studioFrame(event, state);
-    for (const client of clients) client.write(payload);
-  });
+  const snapshot = () => redactState(bus.snapshot(), options.display);
+  const streams = createStreams(bus, options.display);
 
   const server = createServer(async (req, res) => {
-    let origin: string | null = null;
+    res.setHeader("cache-control", "no-store");
+    res.setHeader("vary", "Origin");
+    res.setHeader("x-content-type-options", "nosniff");
     try {
-      const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
-      origin = corsOrigin(req, origins);
-      if (req.method === "OPTIONS") {
-        if (!origin) {
-          res.writeHead(403);
-          res.end();
-          return;
+      const path = new URL(req.url ?? "/", "http://localhost");
+      const origin = req.headers.origin;
+      if (origin !== undefined) {
+        if (!origins.includes(origin) || origin === "null" || origin === "*") {
+          throw new HttpError(403, "origin is not allowed");
         }
+        res.setHeader("access-control-allow-origin", origin);
+      }
+      if (req.method === "OPTIONS") {
+        if (!origin) throw new HttpError(403, "origin is required");
         res.writeHead(204, {
-          "access-control-allow-origin": origin,
           "access-control-allow-methods": "GET,POST,OPTIONS",
-          "access-control-allow-headers": "content-type,authorization,last-event-id,webhook-id,webhook-timestamp,webhook-signature,x-mcp-subscription-id",
+          "access-control-allow-headers": "content-type,authorization,last-event-id",
         });
         res.end();
         return;
       }
 
-      const publicHealth = req.method === "GET" && url.pathname === "/api/health";
-      const webhookIngress = req.method === "POST" && url.pathname === "/api/webhooks/t3";
-      if (!publicHealth && !webhookIngress) {
-        if (!readToken && !writeToken) {
-          sendJson(res, 401, { error: "auth is not configured" }, origin);
-          return;
-        }
-        const presented = bearer(req);
-        const write = req.method !== "GET" && req.method !== "HEAD";
-        if (write) {
-          if (!writeToken || presented !== writeToken) {
-            sendJson(res, presented && presented === readToken ? 403 : 401, { error: "write scope required" }, origin);
-            return;
-          }
-        } else if (presented !== readToken && presented !== writeToken) {
-          sendJson(res, 401, { error: "unauthorized" }, origin);
-          return;
-        }
-      }
-
-      if (req.method === "GET" && url.pathname === "/api/health") {
-        sendJson(res, 200, { ok: true, mode: bus.store.mode, updatedAt: bus.store.updatedAt }, origin);
+      if (req.method === "GET" && path.pathname === "/api/health") {
+        sendJson(res, 200, { ok: true, mode: bus.store.mode, updatedAt: bus.store.updatedAt });
         return;
       }
 
-      if (req.method === "GET" && url.pathname === "/api/state") {
-        sendJson(res, 200, redactState(bus.snapshot()), origin);
+      if (req.method === "POST" && path.pathname === "/api/webhooks/t3") {
+        if (!webhook.secret) throw new HttpError(401, "webhook secret is not configured");
+        if (bus.store.mode === "simulator") throw new HttpError(409, "T3 is not configured");
+        const result = handleT3Webhook({ rawBody: await readBody(req), headers: req.headers, config: webhook });
+        if (result.status === 200) {
+          if (result.events) bus.publishBatch(result.events);
+        }
+        sendJson(res, result.status, result.body);
         return;
       }
 
-      if (req.method === "GET" && url.pathname === "/api/events") {
-        const sseHeaders: Record<string, string> = {
+      const presented = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1] ?? "";
+      if (!matches(writeToken, presented)) {
+        if (!matches(readToken, presented)) throw new HttpError(401, "unauthorized");
+        if (req.method !== "GET") throw new HttpError(403, "write scope required");
+      }
+
+      if (req.method === "GET" && path.pathname === "/api/state") {
+        sendJson(res, 200, snapshot());
+        return;
+      }
+      if (req.method === "GET" && path.pathname === "/api/events") {
+        res.writeHead(200, {
           "content-type": "text/event-stream",
-          "cache-control": "no-cache",
-          connection: "keep-alive",
-        };
-        if (origin) sseHeaders["access-control-allow-origin"] = origin;
-        res.writeHead(200, sseHeaders);
-        res.write(`event: snapshot\ndata: ${JSON.stringify(redactState(bus.snapshot()))}\n\n`);
-        const lastEventId = typeof req.headers["last-event-id"] === "string" ? req.headers["last-event-id"] : null;
-        for (const missed of bus.eventsAfter(lastEventId)) {
-          res.write(studioFrame(missed, bus.snapshot()));
-        }
-        clients.add(res);
-        req.on("close", () => clients.delete(res));
+          "cache-control": "no-store, no-transform",
+          "x-accel-buffering": "no",
+        });
+        const cursor = req.headers["last-event-id"];
+        streams.open(res, typeof cursor === "string" ? cursor : null, path.searchParams.get("view") === "snapshot");
+        return;
+      }
+      if (req.method !== "POST") throw new HttpError(404, "not found");
+
+      if (path.pathname === "/api/ingest") {
+        const input = normalizeEvent(await readJson(req));
+        checkIngest(input, bus);
+        const event = bus.publish(input);
+        sendJson(res, 202, { event: redactEvent(event), state: snapshot() });
         return;
       }
 
-      if (req.method === "POST" && url.pathname === "/api/demo/burst") {
-        if (bus.store.mode !== "simulator") {
-          sendJson(res, 409, { error: "demo burst is simulator-only" }, origin);
-          return;
-        }
-        if (!demoBurst) {
-          sendJson(res, 409, { error: "demo burst is unavailable" }, origin);
-          return;
-        }
-        sendJson(res, 202, demoBurst(), origin)
+      if (bus.store.mode !== "simulator") throw new HttpError(409, "T3 is read-only");
+      if (path.pathname === "/api/demo/burst") {
+        if (!demoBurst) throw new HttpError(409, "demo burst is unavailable");
+        sendJson(res, 202, demoBurst());
         return;
       }
-
-      if (req.method === "POST" && url.pathname === "/api/mission/chain") {
-        if (bus.store.mode !== "simulator") {
-          sendJson(res, 409, { error: "mission chain is simulator-only" }, origin);
-          return;
-        }
+      if (path.pathname === "/api/mission/chain") {
         const result = await runMissionChain(bus);
-        sendJson(res, 202, { ...result, state: redactState(bus.snapshot()) }, origin);
+        sendJson(res, 202, { ...result, state: snapshot() });
+        return;
+      }
+      if (path.pathname === "/api/fleet/rebalance") {
+        const { nodeId } = await readJson(req);
+        const fleet = rebalanceFleet(bus, typeof nodeId === "string" ? nodeId : "");
+        sendJson(res, 200, { fleet, state: snapshot() });
         return;
       }
 
-      if (req.method === "POST" && url.pathname === "/api/fleet/rebalance") {
-        if (bus.store.mode !== "simulator") {
-          sendJson(res, 409, { error: "fleet rebalance is simulator-only" }, origin);
-          return;
-        }
-        const body = parseJson(await readBody(req)) as { nodeId?: string };
-        const nodeId = typeof body.nodeId === "string" ? body.nodeId : "";
-        const fleet = rebalanceFleet(bus, nodeId);
-        sendJson(res, 200, { fleet, state: redactState(bus.snapshot()) }, origin);
-        return;
-      }
-
-      if (req.method === "POST" && url.pathname === "/api/ingest") {
-        const body = parseJson(await readBody(req));
-        const event = bus.publish(body);
-        sendJson(res, 202, { event: redactEvent(event), state: redactState(bus.snapshot()) }, origin);
-        return;
-      }
-
-      const nudge = url.pathname.match(/^\/api\/agents\/([^/]+)\/nudge$/);
-      if (req.method === "POST" && nudge) {
+      const nudge = path.pathname.match(/^\/api\/agents\/([^/]+)\/nudge$/);
+      if (nudge) {
         const agentId = decodeURIComponent(nudge[1]!);
-        const body = parseJson(await readBody(req)) as { text?: string; channel?: string };
-        const text = typeof body.text === "string" ? body.text.trim() : "";
-        if (!text) {
-          sendJson(res, 400, { error: "text is required" }, origin);
-          return;
-        }
-        const agent = bus.nudge(agentId, text, body.channel === "voice" ? "voice" : "text");
-        sendJson(res, 200, { agent: { ...agent, threadId: agent.threadId ? "redacted" : null }, state: redactState(bus.snapshot()) }, origin);
+        const { text, channel = "text" } = await readJson(req);
+        if (typeof text !== "string" || !text.trim()) throw new HttpError(400, "text is required");
+        if (channel !== "voice" && channel !== "text") throw new HttpError(400, "unknown channel");
+        if (!bus.store.agents.has(agentId)) throw new HttpError(404, "unknown agent");
+        const agent = bus.nudge(agentId, text.trim(), channel);
+        sendJson(res, 200, { agent: publicAgent(agent), state: snapshot() });
         return;
       }
 
-      const approval = url.pathname.match(/^\/api\/approvals\/([^/]+)$/);
-      if (req.method === "POST" && approval) {
+      const approval = path.pathname.match(/^\/api\/approvals\/([^/]+)$/);
+      if (approval) {
         const approvalId = decodeURIComponent(approval[1]!);
-        const body = parseJson(await readBody(req)) as { decision?: ApprovalDecision };
-        if (body.decision !== "approve" && body.decision !== "deny") {
-          sendJson(res, 400, { error: "decision must be approve or deny" }, origin);
-          return;
-        }
+        const { decision } = await readJson(req);
+        if (decision !== "approve" && decision !== "deny") throw new HttpError(400, "decision must be approve or deny");
+        const current = bus.store.approvals.get(approvalId);
+        if (!current) throw new HttpError(404, "unknown approval");
+        if (current.status !== "pending") throw new HttpError(409, "approval already closed");
         bus.publish({
           type: "approval.resolved",
           source: "studio-bus",
-          payload: {
-            approvalId,
-            decision: body.decision,
-            resolution: body.decision === "approve" ? "approved" : "denied",
-            actor: "operator",
-          },
+          payload: { approvalId, decision, resolution: decision === "approve" ? "approved" : "denied", actor: "operator" },
         });
-        sendJson(res, 200, { state: redactState(bus.snapshot()) }, origin);
+        sendJson(res, 200, { state: snapshot() });
         return;
       }
 
-      const control = url.pathname.match(/^\/api\/computer\/([^/]+)\/control$/);
-      if (req.method === "POST" && control) {
+      const control = path.pathname.match(/^\/api\/computer\/([^/]+)\/control$/);
+      if (control) {
         const stationId = decodeURIComponent(control[1]!) as StationId;
-        if (!(STATION_IDS as readonly string[]).includes(stationId)) {
-          sendJson(res, 404, { error: "unknown station" }, origin);
-          return;
-        }
-        const body = parseJson(await readBody(req)) as { action?: ComputerControlAction };
-        const action = body.action;
+        if (!STATION_IDS.includes(stationId)) throw new HttpError(404, "unknown station");
+        const { action } = await readJson(req);
         if (action !== "pause" && action !== "takeover" && action !== "handback" && action !== "resume") {
-          sendJson(res, 400, { error: "unknown action" }, origin);
-          return;
+          throw new HttpError(400, "unknown action");
         }
-        bus.publish({
-          type: "computer.control",
-          source: "studio-bus",
-          payload: { stationId, action, actor: "operator" },
-        });
-        sendJson(res, 200, { state: redactState(bus.snapshot()) }, origin);
+        bus.publish({ type: "computer.control", source: "studio-bus", payload: { stationId, action, actor: "operator" } });
+        sendJson(res, 200, { state: snapshot() });
         return;
       }
-
-      if (req.method === "POST" && url.pathname === "/api/webhooks/t3") {
-        const raw = await readBody(req);
-        const result = handleT3Webhook({
-          rawBody: raw,
-          headers: req.headers,
-          config: webhook,
-        });
-        if (result.status !== 200) {
-          sendJson(res, result.status, result.body, origin)
-          return;
-        }
-        if (result.events) {
-          for (const event of result.events) bus.publish(event);
-        }
-        res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify(result.body));
-        return;
-      }
-
-      sendJson(res, 404, { error: "not found" }, origin);
+      throw new HttpError(404, "not found");
     } catch (error) {
-      if (error instanceof NormalizeError) {
-        sendJson(res, 400, { error: error.message }, origin);
-        return;
+      if (res.headersSent || res.destroyed) {
+        res.destroy();
+      } else if (error instanceof HttpError || error instanceof TransitionError) {
+        sendJson(res, error.status, { error: error.message });
+      } else if (error instanceof NormalizeError) {
+        sendJson(res, 400, { error: error.message });
+      } else if (error instanceof SyntaxError || error instanceof URIError || error instanceof TypeError) {
+        sendJson(res, 400, { error: "invalid request" });
+      } else {
+        console.error("Studio Bus request failed");
+        sendJson(res, 500, { error: "internal error" });
       }
-      if (error instanceof TransitionError) {
-        sendJson(res, error.status, { error: error.message }, origin);
-        return;
-      }
-      if (error instanceof SyntaxError) {
-        sendJson(res, 400, { error: "invalid JSON" }, origin);
-        return;
-      }
-      console.error(error);
-      sendJson(res, 500, { error: "internal error" }, origin);
     }
   });
-
-  server.listen(port, host, () => {
-    console.log(`studio-bus listening on http://${host}:${port} (${bus.store.mode})`);
-  });
-
+  server.once("close", streams.dispose);
+  server.listen(port, host);
   return server;
 }

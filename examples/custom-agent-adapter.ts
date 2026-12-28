@@ -1,4 +1,4 @@
-import type { StudioEvent } from "@r2-t3/shared";
+import type { LabState, StudioEvent } from "@r2-t3/shared";
 
 export interface CustomAgentAdapterOptions {
   busUrl?: string;
@@ -11,7 +11,7 @@ export interface CustomAgentAdapterOptions {
 
 export function customAgentPayload(options: CustomAgentAdapterOptions, text: string) {
   return {
-    id: `custom_${options.agentId}_${Date.now().toString(36)}`,
+    id: `custom_${crypto.randomUUID()}`,
     type: "agent.message" as const,
     source: options.source ?? "studio-bus",
     payload: { agentId: options.agentId, from: options.name, text },
@@ -36,13 +36,14 @@ export async function readStudioState(options: CustomAgentAdapterOptions) {
     headers: { authorization: `Bearer ${options.readToken}` },
   });
   if (!response.ok) throw new Error(`state failed (${response.status})`);
-  return response.json();
+  return (await response.json()) as LabState;
 }
 
 export async function subscribeStudio(
   options: CustomAgentAdapterOptions,
   onStudio: (event: StudioEvent) => void,
   lastEventId?: string,
+  onError: (error: unknown) => void = () => console.error("Studio Bus stream interrupted"),
 ) {
   const response = await fetch(`${options.busUrl ?? "http://127.0.0.1:8787"}/api/events`, {
     headers: {
@@ -54,7 +55,6 @@ export async function subscribeStudio(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  const seen = new Set<string>();
   void (async () => {
     while (true) {
       const { done, value } = await reader.read();
@@ -63,15 +63,12 @@ export async function subscribeStudio(
       const frames = buffer.split("\n\n");
       buffer = frames.pop() ?? "";
       for (const frame of frames) {
-        const id = frame.match(/^id: (.+)$/m)?.[1];
         const data = frame.match(/^data: (.+)$/m)?.[1];
-        if (!frame.includes("event: studio") || !data) continue;
-        if (id && seen.has(id)) continue;
-        if (id) seen.add(id);
+        if (!/^event: studio$/m.test(frame) || !data) continue;
         const payload = JSON.parse(data) as { event: StudioEvent };
         onStudio(payload.event);
       }
     }
-  })();
+  })().catch(onError);
   return () => reader.cancel();
 }
