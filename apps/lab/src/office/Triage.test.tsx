@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { LabState } from "@r2-t3/shared";
 import { Activity, Threads, triageQueue } from "./Live.tsx";
-import { copyThreadReference, threadReference } from "./Triage.tsx";
+import { copyThreadReference, threadReference, Triage } from "./Triage.tsx";
 import { sampleMonitor } from "./sample.ts";
 
 function fleet(): LabState {
@@ -117,4 +117,14 @@ it("keeps a mismatched event out of a different host's thread detail", () => {
   state.milestones[0]!.environmentId = "d";
   const queue = triageQueue(state, "a");
   expect(queue.threads[0]?.events.some(e => e.id === state.milestones[0]!.id)).toBe(false);
+});
+
+it("keeps fleet outages and journal alerts visible with a healthy host selected", () => {
+  const queue = triageQueue(fleet(), "a", true);
+  const html = renderToStaticMarkup(<Triage {...queue} only disconnected={false} select={() => {}} toggle={() => {}} />);
+  expect(html).toContain("FSD · stale");
+  expect(html).toContain("Egghead · degraded");
+  expect(html).toContain("exceeds its storage budget");
+  expect(html).toContain("damaged tail");
+  expect(html).not.toContain("private-value");
 });

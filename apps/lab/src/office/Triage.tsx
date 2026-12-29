@@ -20,7 +20,7 @@ export function Triage({ hosts, counts, selected, select, only, toggle, warnings
   warnings: string[];
   disconnected: boolean;
 }) {
-  const unhealthy = hosts.filter(h => (!selected || h.environmentId === selected) && h.status !== "live");
+  const unhealthy = hosts.filter(h => h.status !== "live");
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0) + warnings.length;
   return <>
     {hosts.length > 0 && <>
