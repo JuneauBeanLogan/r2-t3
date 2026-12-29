@@ -4,20 +4,21 @@
 
 ## 1. Check the Mac offline
 
-In Terminal, open the project folder. Use Node 24 and a matching lab build in `apps/lab/dist`. If that folder is missing and the workspace already has its dependencies, run `pnpm --filter @r2-t3/lab run bundle`. Then run
+In Terminal, open the project folder. Use Node 24, pnpm 10 and a prepared workspace with dependencies. Build the monitor and check it offline.
 
 ```sh
+VITE_STUDIO_BUS=true pnpm build
 node --test scripts/beta-smoke.test.mjs
-node scripts/beta-smoke.mjs
+pnpm beta:smoke
 ```
 
 Look for six passing tests and a JSON receipt with `"result":"PASS"`, four denied methods and `"upstreamWrites":0`. The six machines are local fakes. Four are live, one keeps its last thread after going stale, and one never connects. Even `t3-live` here describes the fixture. The check stops its servers automatically. If it fails, stop here and share only the receipt.
 
 ## 2. Open the Mac monitor only with separate read access
 
-Use a prepared workspace with pnpm 10 and its dependencies. Have the owner load the approved `T3_MCP_ENVIRONMENTS` array from private storage on the Mac, with **read-only** grants for each host. See [Monitor several machines](../README.md#monitor-several-machines). Keep titles off and leave other T3 connection settings unset. Never paste credentials into a URL, chat or phone.
+Have the owner load the approved `T3_MCP_ENVIRONMENTS` array from private storage on the Mac, with **read-only** grants for each host. See [Monitor several machines](../README.md#monitor-several-machines). Keep titles off and leave other T3 connection settings unset. Never paste credentials into a URL, chat or phone.
 
-Run `pnpm dev` and open `http://127.0.0.1:5173` on the Mac. Check for **T3 · Read only** and the expected machines. Simulator means rehearsal. Stale means last known data. Degraded means a current view is unavailable. Stop if the source or access level is wrong.
+Run `pnpm beta:preflight` and `pnpm beta:start --dry-run`. Resolve any failures before continuing. With separate approval for read-only access, run `pnpm beta:start` and open `http://127.0.0.1:5173` on the Mac. Check for **T3 · Read only** and the expected machines. Simulator means rehearsal. Stale means last known data. Degraded means a current view is unavailable. Stop if the source or access level is wrong.
 
 ## 3. View privately on iPhone
 

@@ -27,13 +27,13 @@ Run the available scripts with Node 24 from the project root.
 
 | Goal | Script or command |
 | --- | --- |
-| Prepare a private fleet file and check the machine | `fleet-init.mjs`, then `beta-preflight.mjs` |
-| Exercise six mock machines offline | `node scripts/beta-smoke.mjs` |
-| Preview the launch plan | `node scripts/beta-fleet-start.mjs --dry-run` |
-| Collect a sanitized support summary | `node scripts/beta-diagnose.mjs --json` |
-| Check a revision and compare timed trials | `beta-gate.mjs` and `beta-trials.mjs` |
-| Require every Beta suite | `node scripts/beta-release-check.mjs --require-all --json` |
-| Save and verify a file inventory | `node scripts/beta-release-manifest.mjs --out manifest.json`, then `node scripts/beta-release-manifest.mjs --verify manifest.json` |
+| Create a token-free template | `pnpm beta:init --input hosts.json` |
+| Exercise six mock machines offline | `pnpm beta:smoke` |
+| Check a privately configured fleet offline | `pnpm beta:preflight`, then `pnpm beta:start --dry-run` |
+| Collect a sanitized support summary | `pnpm --silent beta:diagnose --json` |
+| Check a revision and compare timed trials | `pnpm beta:gate "$EXPECTED_SHA"` and [timed trials](./BETA.md#timing-a-change) |
+| Require every Beta suite | `pnpm --silent beta:check --require-all --json` |
+| Save and verify a file inventory | `pnpm beta:manifest --out ../manifest.json`, then `pnpm beta:manifest --verify ../manifest.json` |
 
 Keep the original manifest unchanged in trusted storage. It records the revision, selected working files and HOLD policy. It does not authenticate the publisher or cover the compiled app.
 

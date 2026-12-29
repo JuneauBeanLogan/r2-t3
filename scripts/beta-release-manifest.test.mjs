@@ -10,8 +10,8 @@ const secret = "private-manifest-canary";
 const script = "scripts/beta-release-manifest.mjs";
 const verify = ["--verify", "manifest.json"];
 const files = [
-  "apps/lab/src/shared.ts", "docs/BETA-EXAMPLE.md", "packages/shared/src/types.ts",
-  "scripts/beta-a.test.mjs", script, "scripts/beta-z.mjs", "scripts/fleet-init.mjs",
+  "apps/lab/src/shared.ts", "docs/BETA-EXAMPLE.md", "package.json", "packages/shared/src/types.ts",
+  "scripts/beta-a.test.mjs", script, "scripts/beta-z.mjs", "scripts/fleet-init.mjs", "scripts/fleet-init.test.mjs",
 ];
 
 function fixture(t) {
@@ -22,7 +22,7 @@ function fixture(t) {
   const path = name => join(cwd, name);
   for (const file of [...files, "scripts/dev.mjs", "docs/BETA.md"]) {
     mkdirSync(dirname(path(file)), { recursive: true });
-    writeFileSync(path(file), secret + file + "\r\n");
+    writeFileSync(path(file), file === "package.json" ? "{}" : secret + file + "\r\n");
   }
   copyFileSync(new URL("./beta-release-manifest.mjs", import.meta.url), path(script));
   chmodSync(path("scripts/beta-z.mjs"), 0o755);

@@ -9,8 +9,8 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { parseEnv } from "node:util";
 import { phoneAccess, isOwner } from "../apps/lab/server/phone.ts";
 
-// Resolve the uninstalled workspace package and transform MCP's TS parameter
-// property with Node 24 so these tests exercise the actual M2 parser.
+// Resolve the uninstalled workspace package and transform MCP and Research Pulse
+// parameter properties with Node 24 so these tests exercise the actual M2 parser.
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "@r2-t3/shared") {
@@ -19,7 +19,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (!url.endsWith("/t3-adapter/src/mcp.ts")) return next(url, context);
+    if (!url.endsWith("/t3-adapter/src/mcp.ts") && !url.endsWith("/shared/src/types.ts")) return next(url, context);
     const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"), { mode: "transform" });
     return { format: "module", source, shortCircuit: true };
   },

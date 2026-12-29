@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const optional = ["fleet-init", "beta-smoke", "beta-fleet-start", "beta-preflight"];
+const optional = ["fleet-init", "beta-smoke", "beta-fleet-start", "beta-preflight",
+  "beta-diagnose", "beta-release-manifest", "beta-scripts", "beta-release-check"];
 const canary = "private-release-canary";
 const passing = `
   import test from "node:test";
@@ -26,6 +27,7 @@ function fixture(t) {
   }
   const write = (path, body) => writeFileSync(join(cwd, path), body);
   const suite = name => "scripts/" + name + ".test.mjs";
+  // Stub the gate suite as well so nested fixture runs terminate.
   for (const name of optional) write(suite(name), passing);
   function commit() {
     git("add", ".");
@@ -48,7 +50,7 @@ function fixture(t) {
   return { cwd, write, suite, commit, run };
 }
 
-test("strict full GO runs all five suites and returns repeatable evidence", t => {
+test("strict full GO runs every registered suite and returns repeatable evidence", t => {
   const f = fixture(t);
   f.commit();
   const checks = f.run("PASS");
@@ -64,6 +66,7 @@ test("missing optional suite skips by default and blocks strict GO", t => {
   f.commit();
   assert.equal(f.run("PASS", [])["beta-smoke.test.mjs"].status, "SKIP");
   assert.equal(f.run("FAIL")["beta-smoke.test.mjs"].reason, "missing");
+  assert.equal(f.run("FAIL", ["--", "--require-all"])["beta-smoke.test.mjs"].reason, "missing");
 });
 
 test("baseline is always required", t => {
@@ -101,7 +104,14 @@ test("a control override or missing bus read-only check prevents GO", t => {
   assert.equal(f.run("FAIL", [], { STUDIO_BUS_WRITE_TOKEN: canary }).liveControl.status, "FAIL");
   const server = "packages/studio-bus/src/server.ts";
   const text = readFileSync(join(f.cwd, server), "utf8");
-  f.write(server, text.replace('if (bus.store.mode !== "simulator") throw', 'if (false) throw'));
+  // The board GET route has its own identical guard. Break only the
+  // simulator boundary after the POST method check in the copied server.
+  const post = text.indexOf('if (req.method !== "POST")');
+  assert(post >= 0);
+  const routes = text.slice(post);
+  const broken = routes.replace('if (bus.store.mode !== "simulator") throw', 'if (false) throw');
+  assert.notEqual(broken, routes);
+  f.write(server, text.slice(0, post) + broken);
   f.commit();
   assert.equal(f.run("FAIL").liveControl.status, "FAIL");
 });
