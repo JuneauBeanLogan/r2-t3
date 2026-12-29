@@ -202,6 +202,7 @@ function normalizePayload(
       return {
         ...(source === "t3-adapter" && raw.environmentId !== undefined
           ? { environmentId: asString(raw.environmentId, "environmentId") } : {}),
+        ...((raw.outcome === "completed" || raw.outcome === "failed") && { outcome: raw.outcome }),
         source: asString(raw.source ?? raw.milestoneType ?? "thread.run_settled", "source"),
         threadId: raw.threadId === null || raw.threadId === undefined ? null : asString(raw.threadId, "threadId"),
         projectId: raw.projectId === null || raw.projectId === undefined ? null : asString(raw.projectId, "projectId"),

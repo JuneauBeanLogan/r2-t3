@@ -1,4 +1,5 @@
-import { FleetInsights } from "./FleetInsights.tsx";
+import { analyzeOps } from "@r2-t3/shared";
+import { FleetInsights, OpsEfficiency } from "./FleetInsights.tsx";
 import { CopyReference, journalWarnings, Triage } from "./Triage.tsx";
 import { sourceName } from "./environment.ts";
 import { memo, useMemo, useState } from "react";
@@ -139,6 +140,7 @@ function useQueue(lab: LiveProps["lab"], resetPage?: () => void) {
   function clear() { select(); setOnly(false); }
   const controls = <>
     {!!queue.hosts.length && <FleetInsights state={lab.state} disconnected={lab.link !== "live"} />}
+    {!queue.hosts.length && lab.state.mode !== "simulator" && <OpsEfficiency telemetry={analyzeOps(lab.state)} />}
     <Triage hosts={queue.hosts} counts={queue.counts} selected={queue.selected}
       select={select} only={only} toggle={toggle} warnings={queue.warnings} disconnected={lab.link !== "live"} />
   </>;

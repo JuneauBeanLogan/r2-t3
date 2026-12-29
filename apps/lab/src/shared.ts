@@ -213,6 +213,7 @@ export interface AgentMessage {
 }
 
 export interface ThreadMilestone {
+  outcome?: "completed" | "failed";
   environmentId?: string;
   id: string;
   source: MilestoneSource | string;
@@ -294,6 +295,7 @@ export interface StudioEventPayload {
     nudge?: Required<NudgeRequest>;
   };
   "thread.milestone": {
+    outcome?: ThreadMilestone["outcome"];
     environmentId?: string;
     source: string;
     threadId: string | null;
@@ -411,6 +413,7 @@ export interface JournalHealth {
 }
 
 export interface LabState {
+  opsTelemetry?: ReturnType<typeof analyzeOps>;
   board?: ReturnType<typeof boardSummary>;
   journal?: JournalHealth;
   environments?: EnvironmentHealth[];
@@ -553,4 +556,85 @@ export function groupCards(key: string, at: string): BoardCard[] {
     { ...base, type: "critique", id: key + "-review", replyToId: key + "-build",
       authorAgent: "duet", modelFamily: "anthropic", hop: 2, text: "Check narrow layouts before release" },
   ];
+}
+
+const publicHosts = ["Air", "FSD", "Egghead", "Rushbox", "Slapshot", "Zamboni"];
+export function publicHostLabel(label: string, index: number): string {
+  return publicHosts.find(name => typeof label === "string" && name.toLowerCase() === label.toLowerCase())
+    ?? "Host " + (index + 1);
+}
+
+function observation(m: ThreadMilestone) {
+  switch (m.source) {
+    case "thread.run_settled":
+    case "workflow.run_ended":
+      return m.outcome === "completed" || m.outcome === "failed" ? m.outcome : "unknown";
+    case "thread.needs_input":
+    case "workflow.needs_input":
+    case "workflow.run_paused": return "hold";
+    case "quota.wait": return "quota";
+    default: return "other";
+  }
+}
+
+// Match the retained Studio Bus feed. Durations describe host activity gaps,
+// never tool runtime. Legacy settlements without a structured outcome are neutral.
+export function analyzeOps(state: Pick<LabState, "milestones" | "environments" | "journal"> & { mode?: LabState["mode"] }) {
+  const rows = state.milestones.slice(-80)
+    .filter(m => typeof m.at === "string" && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(m.at))
+    .map(m => ({ m, time: Date.parse(m.at) }))
+    .filter(row => Number.isFinite(row.time))
+    .sort((a, b) => a.time - b.time);
+  const sources = state.environments?.length ? state.environments.slice(0, 64)
+    : Array.from(new Set(rows.map(row => row.m.environmentId)), environmentId =>
+        ({ environmentId, label: "", status: state.mode === "t3-degraded" ? "degraded" : "live" }));
+  let degradedRetries = false;
+  const hosts = sources.map((host, index) => {
+    const gaps: number[] = [];
+    const previous = new Map<string, ThreadMilestone>();
+    let last: number | undefined;
+    let completed = 0, stalls = 0, errors = 0;
+    const signals = { "retry-loop": 0, "stale-hold": 0, "quota-wait": 0 };
+    for (const { m, time } of rows) {
+      if (m.environmentId !== host.environmentId && !(m.environmentId == null && sources.length === 1)) continue;
+      if (last !== undefined) gaps.push(time - last);
+      last = time;
+      const kind = observation(m);
+      if (kind === "completed") completed++;
+      if (kind === "failed") errors++;
+      if (kind === "hold" || kind === "quota") stalls++;
+      if (kind === "quota") signals["quota-wait"]++;
+      const key = m.threadId ? "t:" + m.threadId : m.workflowRunId ? "w:" + m.workflowRunId : null;
+      if (!key || m.threadId === "redacted" || m.workflowRunId === "redacted") continue;
+      const prior = previous.get(key);
+      previous.set(key, m);
+      if (!prior || prior.source !== m.source || observation(prior) !== kind) continue;
+      if (kind === "hold") signals["stale-hold"]++;
+      if (kind === "failed" || kind === "other" || kind === "unknown") signals["retry-loop"]++;
+    }
+    if (host.status !== "live" && signals["retry-loop"]) degradedRetries = true;
+    gaps.sort((a, b) => a - b);
+    const n = gaps.length;
+    const total = completed + stalls + errors;
+    return {
+      label: publicHostLabel(host.label, index), completed, stalls, errors, signals,
+      completionRatio: total ? completed / total : null,
+      medianMs: n ? (gaps[Math.floor((n - 1) / 2)]! + gaps[Math.floor(n / 2)]!) / 2 : null,
+      p95Ms: n ? gaps[Math.ceil(n * .95) - 1]! : null,
+    };
+  });
+  const signals = {
+    "retry-loop": hosts.reduce((n, h) => n + h.signals["retry-loop"], 0),
+    "stale-hold": hosts.reduce((n, h) => n + h.signals["stale-hold"], 0),
+    "quota-wait": hosts.reduce((n, h) => n + h.signals["quota-wait"], 0),
+    "compaction-churn": Number(state.journal?.compactionFailed === true ||
+      (state.journal?.overBudget === true && (state.journal?.compactions ?? 0) > 1)),
+  };
+  const hints: string[] = [];
+  if (degradedRetries) hints.push("Pause retries while the host is unhealthy.");
+  if (signals["stale-hold"]) hints.push("Resolve waiting approvals before launching more work.");
+  if (signals["compaction-churn"]) hints.push("Check disk headroom for journal compaction.");
+  if (signals["quota-wait"]) hints.push("Wait for quota recovery before retrying.");
+  if (!degradedRetries && signals["retry-loop"]) hints.push("Review repeated steps before retrying.");
+  return { hosts, signals, hints: hints.slice(0, 3) };
 }

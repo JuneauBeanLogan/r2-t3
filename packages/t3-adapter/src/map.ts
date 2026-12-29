@@ -163,6 +163,8 @@ export function mapMilestone(
   const events: StudioEvent[] = [{
     id: eventId("ms"), type: "thread.milestone", at, source: "t3-adapter",
     payload: {
+      ...((milestone.type === "thread.run_settled" || milestone.type === "workflow.run_ended") &&
+        (milestone.outcome === "completed" || milestone.outcome === "failed") && { outcome: milestone.outcome }),
       source: milestone.type, threadId, workflowRunId, title, detail,
       projectId: milestone.projectId ? reference("project", environmentId, milestone.projectId) : null,
     },

@@ -1,4 +1,4 @@
-import { boardSummary } from "@r2-t3/shared";
+import { analyzeOps, boardSummary } from "@r2-t3/shared";
 import { nextBoardCard, type ResetCard } from "./board.ts";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync,
@@ -283,6 +283,7 @@ export class StudioBus {
     if (this.cards.length) state.board = boardSummary(this.cards);
     if (this.logPath && (this.reportJournal || this.metrics.compactions)) state.journal = this.journalHealth;
     if (this.environments) state.environments = structuredClone(this.environments);
+    if (state.mode !== "simulator") state.opsTelemetry = analyzeOps(state);
     return state;
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { LabState } from "@r2-t3/shared";
+import { analyzeOps, publicHostLabel, type LabState } from "@r2-t3/shared";
 import "./insights.css";
 
 export function freshness(at: string | undefined, now: number) {
@@ -14,7 +14,6 @@ export function freshness(at: string | undefined, now: number) {
 
 // Only constants and derived primitives cross the clipboard boundary. Even
 // display labels are operator input and can contain arbitrary private text.
-const publicNames = ["Air", "FSD", "Egghead", "Rushbox", "Slapshot", "Zamboni"];
 export function fleetSnapshot(state: LabState, now: number, disconnected = false) {
   const pending = new Set(state.approvals.filter(a => a.status === "pending").map(a => a.agentId));
   const threads = state.agents.filter(a => a.kind === "t3-thread");
@@ -24,7 +23,7 @@ export function fleetSnapshot(state: LabState, now: number, disconnected = false
     const attention = threads.filter(a => a.environmentId === host.environmentId &&
       (pending.has(a.id) || a.status === "waiting" || a.status === "blocked" || (!a.threadId && a.status === "paused")));
     return {
-      label: publicNames.find(name => typeof host.label === "string" && name.toLowerCase() === host.label.toLowerCase()) ?? "Host " + (index + 1),
+      label: publicHostLabel(host.label, index),
       status, freshness: freshness(host.lastSyncAt, now),
       attention: attention.length + Number(status !== "live"),
     };
@@ -37,6 +36,7 @@ export function fleetSnapshot(state: LabState, now: number, disconnected = false
   } : null;
   return {
     hosts,
+    opsTelemetry: analyzeOps(state),
     summary: {
       live: hosts.filter(h => h.status === "live").length,
       stale: hosts.filter(h => h.status === "stale").length,
@@ -67,7 +67,7 @@ export function FleetInsights({ state, disconnected }: { state: LabState; discon
     const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
-  const { hosts, summary: s } = fleetSnapshot(state, now, disconnected);
+  const { hosts, summary: s, opsTelemetry } = fleetSnapshot(state, now, disconnected);
   async function copy() {
     setResult(await copyFleetSnapshot(state, Date.now(), disconnected));
   }
@@ -75,8 +75,36 @@ export function FleetInsights({ state, disconnected }: { state: LabState; discon
     <strong>{disconnected ? s.disconnected + " disconnected" : `${s.live} live · ${s.stale} stale · ${s.degraded} degraded`}</strong>
     <span>{s.active} active · {s.approvals} awaiting approval · {s.failed} failed</span>
     <div>{hosts.map((h, i) => <span key={i}>{h.label} · {h.freshness}</span>)}</div>
+    <OpsEfficiency telemetry={opsTelemetry} />
     <button type="button" onClick={copy}>Copy sanitized fleet snapshot</button>
     {result === "done" ? <span role="status">Fleet receipt copied</span> : result &&
       <textarea aria-label="Select fleet receipt to copy" readOnly onFocus={e => e.currentTarget.select()} value={result} />}
+  </section>;
+}
+
+function duration(ms: number | null) {
+  if (ms === null) return "—";
+  if (ms < 1000) return Math.round(ms) + "ms";
+  if (ms < 60000) return (ms / 1000).toFixed(1) + "s";
+  return (ms / 60000).toFixed(1) + "m";
+}
+
+export function OpsEfficiency({ telemetry }: { telemetry: ReturnType<typeof analyzeOps> }) {
+  const { hosts, signals, hints } = telemetry;
+  const count = Object.values(signals).reduce((sum, n) => sum + n, 0);
+  return <section aria-label="Ops Efficiency" className="ops-efficiency">
+    <strong className="ops-title">Ops Efficiency · {count} {count === 1 ? "signal" : "signals"}</strong>
+    <p>Recent milestone gaps · median / p95. Completion share excludes unknown outcomes.</p>
+    {!hosts.length && <p>No milestones observed yet.</p>}
+    <ol aria-label="Host efficiency" tabIndex={0}>
+      {hosts.map((h, index) => <li key={index}>
+        <strong>{h.label} · {duration(h.medianMs)} / {duration(h.p95Ms)}</strong><br />
+        {h.completionRatio === null ? "—" : Math.round(h.completionRatio * 100) + "%"} complete
+        {" · "}{h.stalls} stalls · {h.errors} errors
+      </li>)}
+    </ol>
+    {count > 0 && <p>{signals["retry-loop"]} retries · {signals["stale-hold"]} repeated holds
+      {" · "}{signals["quota-wait"]} quota waits · {signals["compaction-churn"]} compaction alerts</p>}
+    {hints.length > 0 && <ul>{hints.map(hint => <li key={hint}>{hint}</li>)}</ul>}
   </section>;
 }
