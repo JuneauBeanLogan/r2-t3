@@ -74,7 +74,7 @@ export function CopyReference({ id }: { id: string | null }) {
   const ref = threadReference(id);
   if (!ref) return null;
   return <div className="triage-reference">
-    <span>Thread {ref.slice(-6).toUpperCase()}</span>
+    <span>Ref #{ref.slice(-6).toUpperCase()}</span>
     <button type="button" onClick={async () => setResult(await copyThreadReference(id))}>Copy thread reference</button>
     <span role="status">{result === "copied" ? "Copied" : result === "manual" && <>Select to copy <code>{ref}</code></>}</span>
   </div>;
