@@ -163,3 +163,17 @@ it("serializes competing third-hop submissions and never trusts supplied counter
   expect(replies.map(r => r.status).sort()).toEqual([201, 409]);
   expect(bus.boardCards().map(c => c.hop)).toEqual([1, 2, 3]);
 });
+
+it("streams only the sanitized board projection and restores its review after compaction", async () => {
+  const { groupCards } = await import("@r2-t3/shared");
+  const logPath = path();
+  const bus = new StudioBus({ logPath });
+  const counts: number[] = [];
+  bus.subscribeMode(state => counts.push(state.board!.count));
+  for (const card of groupCards("private-topic", base.at)) bus.postBoardCard(card);
+  expect(counts).toEqual([1, 2]);
+  expect(bus.snapshot().board?.projects[0]).toMatchObject({ reviewed: true, remaining: 1 });
+  expect(JSON.stringify(bus.snapshot())).not.toContain("private-topic");
+  bus.compact();
+  expect(new StudioBus({ logPath }).snapshot().board).toEqual(bus.snapshot().board);
+});

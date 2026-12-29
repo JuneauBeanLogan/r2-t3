@@ -1,3 +1,4 @@
+import { boardSummary } from "@r2-t3/shared";
 import { nextBoardCard, type ResetCard } from "./board.ts";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync,
@@ -167,6 +168,7 @@ export class StudioBus {
     this.append({ id: card.id, at: card.at, type: "board.card", card });
     this.cards.push(card);
     this.maintain();
+    this.refreshView();
     return structuredClone(card);
   }
 
@@ -278,6 +280,7 @@ export class StudioBus {
 
   snapshot(): LabState {
     const state = this.store.snapshot();
+    if (this.cards.length) state.board = boardSummary(this.cards);
     if (this.logPath && (this.reportJournal || this.metrics.compactions)) state.journal = this.journalHealth;
     if (this.environments) state.environments = structuredClone(this.environments);
     return state;

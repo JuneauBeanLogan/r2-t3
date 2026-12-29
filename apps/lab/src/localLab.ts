@@ -1,3 +1,4 @@
+import { boardSummary, groupCards, type BoardCard } from "@r2-t3/shared";
 import type { Agent, AgentKind, LabState, ModelFamily, StationId, StudioEvent } from "@r2-t3/shared";
 import { DEFAULT_FLEET, STATIONS } from "@r2-t3/shared";
 
@@ -129,6 +130,14 @@ function seed(): LabState {
 
 class LocalLab {
   private state = seed();
+  private cards: BoardCard[] = [];
+
+  formGroup() {
+    if (this.cards.length >= 1024) throw new Error("Board full");
+    this.cards.push(...groupCards("project-" + this.cards.length, new Date().toISOString()));
+    this.state = { ...this.state, board: boardSummary(this.cards) };
+    this.commit();
+  }
   private stateListeners = new Set<StateListener>();
   private eventListeners = new Set<EventListener>();
   private timer: number | null = null;
