@@ -1,3 +1,4 @@
+import { ResearchError } from "@r2-t3/shared";
 import { BoardError } from "./board.ts";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -161,6 +162,10 @@ export function startServer(options: ServerOptions) {
         streams.open(res, typeof cursor === "string" ? cursor : null, path.searchParams.get("view") === "snapshot");
         return;
       }
+      if (path.pathname === "/api/research/digests" && req.method === "GET") {
+        sendJson(res, 200, { digests: bus.researchDigests() });
+        return;
+      }
       if (path.pathname === "/api/board/cards" && req.method === "GET") {
         if (bus.store.mode !== "simulator") throw new HttpError(409, "T3 is read-only");
         sendJson(res, 200, { cards: bus.boardCards() });
@@ -177,6 +182,19 @@ export function startServer(options: ServerOptions) {
       }
 
       if (bus.store.mode !== "simulator") throw new HttpError(409, "T3 is read-only");
+      if (path.pathname === "/api/research/digests") {
+        sendJson(res, 201, bus.updateResearch("add", undefined, await readJson(req)));
+        return;
+      }
+      const research = /^\/api\/research\/digests\/([a-zA-Z0-9_-]+)\/(status|pitch)$/.exec(path.pathname);
+      if (research) {
+        const action = research[2] === "pitch" ? "pitch" : (await readJson(req)).status;
+        if (research[2] === "status" && action !== "reviewed" && action !== "dismissed") {
+          throw new HttpError(400, "Invalid digest status");
+        }
+        sendJson(res, action === "pitch" ? 201 : 200, bus.updateResearch(action as "pitch" | "reviewed" | "dismissed", research[1]));
+        return;
+      }
       if (path.pathname === "/api/board/cards") {
         sendJson(res, 201, { card: bus.postBoardCard(await readJson(req)) });
         return;
@@ -243,7 +261,7 @@ export function startServer(options: ServerOptions) {
     } catch (error) {
       if (res.headersSent || res.destroyed) {
         res.destroy();
-      } else if (error instanceof HttpError || error instanceof TransitionError || error instanceof BoardError) {
+      } else if (error instanceof HttpError || error instanceof TransitionError || error instanceof BoardError || error instanceof ResearchError) {
         sendJson(res, error.status, { error: error.message });
       } else if (error instanceof NormalizeError) {
         sendJson(res, 400, { error: error.message });

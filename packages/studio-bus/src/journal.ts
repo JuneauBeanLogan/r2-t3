@@ -1,4 +1,4 @@
-import type { BoardCard } from "@r2-t3/shared";
+import type { BoardCard, ResearchDigest } from "@r2-t3/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -37,6 +37,7 @@ export interface JournalImage {
   compactedAt: string;
   seen: string[];
   board?: BoardCard[];
+  research?: ResearchDigest[];
   store: ReturnType<LabStore["image"]>;
 }
 

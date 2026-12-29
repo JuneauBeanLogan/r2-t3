@@ -1,4 +1,4 @@
-import { analyzeOps, boardSummary } from "@r2-t3/shared";
+import { analyzeOps, boardSummary, changeResearch, researchSummary, type ResearchAction, type ResearchDigest } from "@r2-t3/shared";
 import { nextBoardCard, type ResetCard } from "./board.ts";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync,
@@ -11,6 +11,14 @@ import type { Agent, BoardCard, JournalHealth, LabState, StudioEvent } from "@r2
 import { LabStore, TransitionError } from "./store.ts";
 import { newId, nowIso } from "./ids.ts";
 import { normalizeEvent } from "./normalize.ts";
+
+interface ResearchRecord {
+  type: "research.change";
+  id: string;
+  at: string;
+  action: ResearchAction;
+  input?: ResearchDigest;
+}
 
 export type BusListener = (event: StudioEvent, state: LabState) => void;
 type EventListener = (event: StudioEvent, getSnapshot: () => LabState) => void;
@@ -30,6 +38,7 @@ interface VisibilityRecord {
 export class StudioBus {
   readonly store: LabStore;
   environments?: LabState["environments"];
+  private digests: ResearchDigest[] = [];
   private readonly cards: BoardCard[] = [];
   private readonly evidence: readonly ResetCard[];
   private readonly listeners = new Set<BusListener>();
@@ -105,6 +114,7 @@ export class StudioBus {
         recoveredTails: this.metrics.recoveredTails,
         seen: limit ? [...this.seen].slice(-limit) : [],
         store: this.store.image(limit, cutoff),
+        ...(this.digests.length && { research: this.digests }),
         ...(this.cards.length && { board: this.cards }),
       };
       contents = encodeImage(data);
@@ -119,6 +129,7 @@ export class StudioBus {
 
   private loadImage(data: JournalImage) {
     this.store.restore(data.store);
+    this.digests = data.research ?? [];
     if (data.board && data.board !== this.cards) this.cards.push(...data.board);
     this.position = data.logicalBytes;
     this.metrics.compactions = data.compactions;
@@ -158,6 +169,31 @@ export class StudioBus {
 
   refreshView(): void {
     if (this.modeListeners.size) notify(this.modeListeners, this.snapshot());
+  }
+
+  researchDigests() {
+    if (this.store.mode !== "simulator") throw new TransitionError("T3 is read-only");
+    return structuredClone(this.digests);
+  }
+
+  updateResearch(action: ResearchAction, id = newId("digest"), input: Record<string, unknown> = {}) {
+    return this.applyResearch({ action, id, at: nowIso(), type: "research.change" }, input);
+  }
+
+  private applyResearch(record: ResearchRecord, input?: Record<string, unknown>) {
+    if (this.store.mode !== "simulator") throw new TransitionError("T3 is read-only");
+    const { items, digest, card } = changeResearch(this.digests, record.id, record.action, record.at,
+      input ?? { ...record.input });
+    const pitch = card && nextBoardCard(this.cards, card);
+    // Persist a single transition. Replay reconstructs the same pitch under Board Law.
+    if (input) this.append({ ...record, ...(record.action === "add" && { input: digest }) });
+    this.digests = items;
+    if (pitch) this.cards.push(pitch);
+    if (input) {
+      this.maintain();
+      this.refreshView();
+    }
+    return structuredClone({ digest, card: pitch });
   }
 
   boardCards() { return structuredClone(this.cards); }
@@ -280,6 +316,7 @@ export class StudioBus {
 
   snapshot(): LabState {
     const state = this.store.snapshot();
+    state.researchPulse = researchSummary(this.digests);
     if (this.cards.length) state.board = boardSummary(this.cards);
     if (this.logPath && (this.reportJournal || this.metrics.compactions)) state.journal = this.journalHealth;
     if (this.environments) state.environments = structuredClone(this.environments);
@@ -325,7 +362,9 @@ export class StudioBus {
           if (!record || typeof record !== "object" || !("id" in record) || !("at" in record)) {
             throw new Error("missing journal identity");
           }
-          if (record.type === "board.card") {
+          if (record.type === "research.change") {
+            this.applyResearch(record);
+          } else if (record.type === "board.card") {
             if (this.store.mode !== "simulator") throw new TransitionError("Invalid board journal");
             // The journal contains already committed evidence. Recheck all
             // structural and sequence rules without requiring a live verifier.
@@ -375,7 +414,7 @@ export class StudioBus {
     if (this.recent.length > MAX_RECENT) this.recent.shift();
   }
 
-  private append(event: StudioEvent | VisibilityRecord | { id: string; at: string; type: "board.card"; card: BoardCard }): void {
+  private append(event: StudioEvent | ResearchRecord | VisibilityRecord | { id: string; at: string; type: "board.card"; card: BoardCard }): void {
     if (!this.logPath) return;
     mkdirSync(dirname(this.logPath), { recursive: true, mode: 0o700 });
     const fd = openSync(this.logPath, "a", 0o600);

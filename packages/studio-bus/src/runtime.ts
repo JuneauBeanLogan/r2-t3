@@ -1,3 +1,4 @@
+import { researchExamples } from "@r2-t3/shared";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { environmentIdFromUrl, startAdapter, parseEnvironments, type AdapterHandle, type EnvironmentConfig } from "@r2-t3/t3-adapter";
@@ -60,6 +61,9 @@ export async function startStudio(env: NodeJS.ProcessEnv) {
   });
   if (fleet) bus.environments = monitors.map(m => m.health);
   const simulator = sources.length ? undefined : new Simulator(bus);
+  if (simulator && !bus.researchDigests().length) {
+    for (const digest of researchExamples()) bus.updateResearch("add", digest.id, { ...digest });
+  }
   const server = startServer({
     port, host, bus, display,
     token: env.STUDIO_BUS_TOKEN,

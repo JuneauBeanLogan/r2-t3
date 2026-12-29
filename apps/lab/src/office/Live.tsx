@@ -1,3 +1,4 @@
+import { ResearchPulse } from "../ResearchPulse.tsx";
 import { analyzeOps } from "@r2-t3/shared";
 import { FleetInsights, OpsEfficiency } from "./FleetInsights.tsx";
 import { CopyReference, journalWarnings, Triage } from "./Triage.tsx";
@@ -141,6 +142,7 @@ function useQueue(lab: LiveProps["lab"], resetPage?: () => void) {
   const controls = <>
     {!!queue.hosts.length && <FleetInsights state={lab.state} disconnected={lab.link !== "live"} />}
     {!queue.hosts.length && lab.state.mode !== "simulator" && <OpsEfficiency telemetry={analyzeOps(lab.state)} />}
+    {lab.state.mode !== "simulator" && <ResearchPulse state={lab.state} link={lab.link} />}
     <Triage hosts={queue.hosts} counts={queue.counts} selected={queue.selected}
       select={select} only={only} toggle={toggle} warnings={queue.warnings} disconnected={lab.link !== "live"} />
   </>;
@@ -215,6 +217,7 @@ function EmptyActivity({ lab, sample }: LiveProps) {
     <div className="live-empty">
       <Orbits counts={{ request: 0, blocked: 0, working: 0, quiet: 0 }} />
       <h2>{connected ? "Connected to T3 Code" : "Waiting for T3 Code"}</h2>
+      <ResearchPulse state={lab.state} link={lab.link} />
       <p>{connected
         ? "Start a thread in T3 Code. Its status and requests for input will appear here."
         : "Check that T3 Code is running and that R2-T3 has read access. We’ll keep trying."}</p>

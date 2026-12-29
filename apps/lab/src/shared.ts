@@ -413,6 +413,7 @@ export interface JournalHealth {
 }
 
 export interface LabState {
+  researchPulse?: ReturnType<typeof researchSummary>;
   opsTelemetry?: ReturnType<typeof analyzeOps>;
   board?: ReturnType<typeof boardSummary>;
   journal?: JournalHealth;
@@ -637,4 +638,101 @@ export function analyzeOps(state: Pick<LabState, "milestones" | "environments" |
   if (signals["quota-wait"]) hints.push("Wait for quota recovery before retrying.");
   if (!degradedRetries && signals["retry-loop"]) hints.push("Review repeated steps before retrying.");
   return { hosts, signals, hints: hints.slice(0, 3) };
+}
+
+export const RESEARCH_CATEGORIES = ["agents", "tooling", "prompting", "languages", "evals"] as const;
+export interface ResearchDigest {
+  id: string;
+  canonicalUrl: string;
+  domain: string;
+  category: typeof RESEARCH_CATEGORIES[number];
+  title: string;
+  takeaway: string;
+  status: "new" | "reviewed" | "pitched" | "dismissed";
+  observedAt: string;
+}
+
+export class ResearchError extends Error {
+  constructor(readonly status: 400 | 409, message: string) { super(message); }
+}
+
+const researchHosts = new Set(["arxiv.org", "github.com", "openai.com", "www.anthropic.com",
+  "anthropic.com", "deepmind.google", "research.google", "huggingface.co", "blog.rust-lang.org",
+  "devblogs.microsoft.com", "www.microsoft.com", "simonwillison.net", "martinfowler.com"]);
+
+export function researchUrl(value: unknown) {
+  const invalid = () => new ResearchError(400, "Invalid research URL");
+  if (typeof value !== "string" || value.length > 2048 || /[\s\\\x00-\x1f\x7f]/.test(value) ||
+      !/^https:\/\/[a-z0-9.-]+(?::443)?(?:[/?#]|$)/i.test(value) || !URL.canParse(value)) throw invalid();
+  const url = new URL(value);
+  if (!researchHosts.has(url.hostname)) throw invalid();
+  url.hash = "";
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(utm_|s$|t$)/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  if (url.href.length > 2048) throw invalid();
+  return url;
+}
+
+export function researchSummary(items: readonly ResearchDigest[]) {
+  const categories = { agents: 0, tooling: 0, prompting: 0, languages: 0, evals: 0 };
+  for (const item of items) if (RESEARCH_CATEGORIES.includes(item.category)) categories[item.category]++;
+  return { total: items.length, unread: items.filter(d => d.status === "new").length,
+    pitched: items.filter(d => d.status === "pitched").length, categories };
+}
+
+// Rebuild the receipt from fixed keys even when the incoming snapshot is untrusted.
+export function safePulse(pulse: LabState["researchPulse"]) {
+  const count = (n = 0) => Number.isSafeInteger(n) && n >= 0 && n <= 128 ? n : 0;
+  const categories: Partial<Record<ResearchDigest["category"], number>> = {};
+  for (const key of RESEARCH_CATEGORIES) {
+    const n = count(pulse?.categories?.[key]);
+    if (n) categories[key] = n;
+  }
+  return { total: count(pulse?.total), unread: count(pulse?.unread), pitched: count(pulse?.pitched), categories };
+}
+
+export type ResearchAction = "add" | "reviewed" | "dismissed" | "pitch";
+export function changeResearch(items: readonly ResearchDigest[], id: string, action: ResearchAction,
+  at: string, input: Record<string, unknown> = {}) {
+  const invalid = () => new ResearchError(400, "Invalid research digest");
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !Number.isFinite(Date.parse(at))) throw invalid();
+  const current = items.find(d => d.id === id);
+  let digest: ResearchDigest;
+  let card: BoardCard | undefined;
+  if (action === "add") {
+    const url = researchUrl(input.canonicalUrl ?? input.url);
+    const category = RESEARCH_CATEGORIES.find(c => c === input.category);
+    const field = (value: unknown, limit: number) => {
+      if (typeof value !== "string" || !value.trim() || value.length > limit) throw invalid();
+      return value.trim();
+    };
+    if (!category) throw invalid();
+    if (current || items.some(d => d.canonicalUrl === url.href)) throw new ResearchError(409, "Duplicate digest");
+    if (items.length >= 128) throw new ResearchError(409, "Research inbox is full");
+    digest = { id, canonicalUrl: url.href, domain: url.hostname, category, title: field(input.title, 160),
+      takeaway: field(input.takeaway, 1000), observedAt: at, status: "new" };
+  } else {
+    if (!current || (action !== "reviewed" && action !== "dismissed" && action !== "pitch")) throw invalid();
+    if (current.status === "pitched" || current.status === "dismissed") throw new ResearchError(409, "Digest closed");
+    digest = { ...current, status: action === "pitch" ? "pitched" : action };
+    if (action === "pitch") {
+      card = { type: "pitch", id: "research-" + id, topicId: "research-" + id, source: "simulator",
+        authorAgent: "dot", modelFamily: "openai", url: current.canonicalUrl, hop: 1, at,
+        text: current.title + " — " + current.takeaway };
+    }
+  }
+  return { digest, card, items: current ? items.map(d => d === current ? digest : d) : [...items, digest] };
+}
+
+// Offline examples are discussion prompts, never fetched or presented as live findings.
+export function researchExamples() {
+  const examples = [
+    ["agents", "https://arxiv.org/abs/2305.14325", "Multi-agent verification", "Compare independent critiques with a single review on the same tasks."],
+    ["tooling", "https://github.com/stryker-mutator/stryker-js", "Shift-left mutation testing", "Try mutation checks on changed modules before a full run."],
+    ["prompting", "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents", "Structured context engineering", "Measure how a short evidence summary changes handoff quality."],
+  ] as const;
+  return examples.map(([category, url, title, takeaway]) =>
+    changeResearch([], "example-" + category, "add", "2026-12-29T00:00:00Z", { category, url, title, takeaway }).digest);
 }
