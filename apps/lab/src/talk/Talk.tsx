@@ -1,3 +1,4 @@
+import { ResearchPulse } from "../ResearchPulse.tsx";
 import { BotDock } from "./BotDock.tsx";
 import { Fragment, memo, useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
@@ -176,6 +177,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
         </div>
       )}
       <Stream
+        lab={lab}
         entries={conversation.entries}
         thinking={conversation.thinking}
         approvals={lab.approvals}
@@ -213,6 +215,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
 
 /** The messages. Kept apart from the field so that typing never redraws them. */
 const Stream = memo(function Stream({
+  lab,
   entries,
   thinking,
   approvals,
@@ -222,6 +225,7 @@ const Stream = memo(function Stream({
   greeting,
   onExample,
 }: {
+  lab: Lab;
   entries: Entry[];
   thinking: boolean;
   approvals: BotApproval[];
@@ -278,6 +282,7 @@ const Stream = memo(function Stream({
           <Observatory tuned={tuned ?? speaker} visit={onVisit} />
           {!count && <Welcome greeting={greeting} onExample={onExample} />}
         </div>
+        <ResearchPulse state={lab.state} link={lab.link} />
         <div role="log" aria-label="Messages">
           <ol className="messages">
             {entries.map((entry, index) => {

@@ -1,3 +1,4 @@
+import type { ResearchDigest, ResearchAction } from "@r2-t3/shared";
 import { groupCards } from "@r2-t3/shared";
 import { AGENT_KINDS, MODEL_FAMILIES, STATION_IDS, STUDIO_EVENT_TYPES } from "@r2-t3/shared";
 import type {
@@ -145,4 +146,16 @@ export async function postSimulatorGroup() {
   for (const card of groupCards(crypto.randomUUID(), new Date().toISOString())) {
     await post("/api/board/cards", card);
   }
+}
+
+export async function readDigests(): Promise<ResearchDigest[]> {
+  const response = await fetch("/api/research/digests", { cache: "no-store", redirect: "error" });
+  if (!response.ok) throw new Error("Research unavailable");
+  return (await response.json()).digests;
+}
+
+export function updateDigest(id: string, action: Exclude<ResearchAction, "add">) {
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid digest");
+  const path = "/api/research/digests/" + id;
+  return action === "pitch" ? post(path + "/pitch", {}) : post(path + "/status", { status: action });
 }

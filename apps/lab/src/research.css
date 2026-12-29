@@ -1,0 +1,28 @@
+.pulse-counts { margin: 8px 0; font-size: 14px; color: var(--soft); }
+.pulse-open, .pulse-dialog :is(button, select) {
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--ink);
+  border-radius: 12px;
+  background: #173549;
+  border: 1px solid var(--line);
+  font: inherit;
+  cursor: pointer;
+}
+.pulse-open { align-self: center; margin-top: 8px; color: var(--mint); }
+.pulse-dialog {
+  width: min(440px, 92vw);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 16px;
+  background: #102331;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.pulse-dialog::backdrop { background: #020e19ba; }
+.pulse-dialog header, .pulse-dialog footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.pulse-dialog select { width: 100%; margin-top: 12px; font-size: 16px; }
+.pulse-dialog p { margin-block: 12px; line-height: 1.45; }
+.pulse-dialog footer button:last-child { width: 100%; background: var(--mint); color: #102331; }

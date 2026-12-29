@@ -26,7 +26,7 @@ export function BoardWall({ state, link, visiting }: { state: LabState; link: Li
     finally { setPending(false); }
   }
   return <aside className="board-wall" aria-label="Shared Studio Board Wall">
-    <small>{simulation ? "SIMULATOR" : "READ ONLY"} · {board?.count ?? 0} cards</small>
+    <small>{simulation ? "SIMULATOR" : "READ ONLY"} · {board?.count ?? 0} {board?.count === 1 ? "card" : "cards"}</small>
     <h2>Shared Studio Board Wall</h2>
     <div className="wall-roster">{families.map(f => <span key={f} data-family={f}>{f}</span>)}</div>
     {!simulation && <p>{state.environments?.map((host, index) =>

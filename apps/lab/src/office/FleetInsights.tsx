@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { analyzeOps, publicHostLabel, type LabState } from "@r2-t3/shared";
+import { analyzeOps, safePulse, publicHostLabel, type LabState } from "@r2-t3/shared";
 import "./insights.css";
 
 export function freshness(at: string | undefined, now: number) {
@@ -37,6 +37,7 @@ export function fleetSnapshot(state: LabState, now: number, disconnected = false
   return {
     hosts,
     opsTelemetry: analyzeOps(state),
+    researchPulse: safePulse(state.researchPulse),
     summary: {
       live: hosts.filter(h => h.status === "live").length,
       stale: hosts.filter(h => h.status === "stale").length,

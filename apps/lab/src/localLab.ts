@@ -1,3 +1,4 @@
+import { changeResearch, researchExamples, researchSummary, type ResearchAction } from "@r2-t3/shared";
 import { boardSummary, groupCards, type BoardCard } from "@r2-t3/shared";
 import type { Agent, AgentKind, LabState, ModelFamily, StationId, StudioEvent } from "@r2-t3/shared";
 import { DEFAULT_FLEET, STATIONS } from "@r2-t3/shared";
@@ -129,11 +130,25 @@ function seed(): LabState {
 }
 
 class LocalLab {
-  private state = seed();
+  private digests = researchExamples();
+  private state: LabState = { ...seed(), researchPulse: researchSummary(this.digests) };
   private cards: BoardCard[] = [];
 
+  researchDigests() { return structuredClone(this.digests); }
+
+  research(id: string, action: Exclude<ResearchAction, "add">) {
+    const { items, card } = changeResearch(this.digests, id, action, new Date().toISOString());
+    if (card) {
+      if (this.cards.length >= 1024) throw new Error("Board full");
+      this.cards.push(card);
+    }
+    this.digests = items;
+    this.state = { ...this.state, researchPulse: researchSummary(items), board: boardSummary(this.cards) };
+    this.commit();
+  }
+
   formGroup() {
-    if (this.cards.length >= 1024) throw new Error("Board full");
+    if (this.cards.length + 2 > 1024) throw new Error("Board full");
     this.cards.push(...groupCards("project-" + this.cards.length, new Date().toISOString()));
     this.state = { ...this.state, board: boardSummary(this.cards) };
     this.commit();
