@@ -68,3 +68,8 @@
 @container (max-width: 189px) {
   .identity:has(.flow-ticket) .guide-trigger { min-width: 76px; font-size: 14px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .guide-trigger, .beta-guide, .beta-guide *, .beta-guide::backdrop {
+    animation: none; transition: none; scroll-behavior: auto;
+  }
+}
