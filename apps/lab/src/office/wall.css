@@ -33,10 +33,13 @@
 }
 .wall-paper { margin: 16px 0; padding: 14px; background: #ffe6ae; color: #30261f; transform: rotate(-1deg); box-shadow: 1px 4px 0 #0004; }
 .wall-paper strong { font-size: 18px; }
-.board-wall button { width: 100%; background: #a1efd3; color: #062926; padding: 9px; font-weight: 650; }
+.board-wall button { min-height: 44px; width: 100%; background: #a1efd3; color: #062926; padding: 9px; font-weight: 650; }
 .board-wall article { padding: 10px 0; border-top: 1px dashed #91c2bb66; }
 @media (prefers-reduced-motion: no-preference) {
   .wall-paper { animation: pin-paper .8s ease-out; }
   @keyframes pin-paper { from { transform: translateY(-6px) rotate(2deg); box-shadow: 0 0 24px #ffd08a; } }
 }
 .wall-previous { padding-block: 4px; border-top: 1px dashed #795d38; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .board-wall, .board-wall * { animation: none; transition: none; scroll-behavior: auto; }
+}
