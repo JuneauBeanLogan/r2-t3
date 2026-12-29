@@ -1,3 +1,4 @@
+import { probeFixture } from "./beta-live-probe.fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -17,6 +18,7 @@ function fixture(t, simulator = false) {
   git("init", "-q");
   const script = "scripts/beta-diagnose.mjs";
   mkdirSync(join(cwd, "scripts"));
+  copyFileSync(new URL("./beta-live-probe.mjs", import.meta.url), join(cwd, "scripts/beta-live-probe.mjs"));
   copyFileSync(new URL("./beta-diagnose.mjs", import.meta.url), join(cwd, script));
   const dist = join(cwd, "apps/lab/dist");
   mkdirSync(join(dist, "assets"), { recursive: true });
@@ -117,4 +119,24 @@ test("busy loopback port warns without connecting and becomes available after cl
     await new Promise(resolve => listener.close(resolve));
   }
   assert.equal(run([], { lab }).ports.lab.state, "available");
+});
+
+test("diagnostics expose only synthetic aliases, buckets and codes with explicit opt-in", async t => {
+  const { run, calls, entries } = await probeFixture(t, fixture(t).cwd, "beta-diagnose");
+  assert.equal((await run({ live: false })).liveProbe, undefined);
+  assert.equal(calls.length, 0);
+  const report = await run();
+  assert.equal(report.status, "WARN");
+  assert.deepEqual(report.liveProbe, [
+    { alias: "host-1", status: "READY", code: 200 },
+    { alias: "host-2", status: "AUTH_REQUIRED", code: 401 },
+    { alias: "host-3", status: "AUTH_REQUIRED", code: 403 },
+    { alias: "host-4", status: "HTTP_ERROR", code: 302 },
+    { alias: "host-5", status: "HTTP_ERROR", code: 503 },
+    { alias: "host-6", status: "UNREACHABLE", errno: "ECONNREFUSED" },
+  ]);
+  assert.equal(calls.length, 5);
+  const text = await run({ json: false, targets: entries.slice(1), exit: 1 });
+  assert.match(text, /AUTH_REQUIRED/);
+  assert.match(text, /ECONNREFUSED/);
 });

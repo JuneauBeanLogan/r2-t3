@@ -1,5 +1,6 @@
-// node scripts/beta-diagnose.mjs [--json] [--journal FILE] [--lab-port N] [--bus-port N]
+// node scripts/beta-diagnose.mjs [--json] [--live-probe] [--journal FILE] [--lab-port N] [--bus-port N]
 // Only emit fixed labels, booleans, numbers and validated revision/version fields.
+import { hold, parseFleet, probeFleet, printTable } from "./beta-live-probe.mjs";
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { constants, closeSync, fstatSync, openSync, readFileSync, readSync, realpathSync, statfsSync } from "node:fs";
@@ -110,7 +111,8 @@ function port(raw) {
 }
 
 async function diagnose() {
-  const { values, tokens } = parseArgs({ tokens: true, options: {
+  const { values, tokens } = parseArgs({ args: process.argv.slice(process.argv[2] === "--" ? 3 : 2), tokens: true, options: {
+    "live-probe": { type: "boolean" },
     json: { type: "boolean" }, journal: { type: "string" },
     "lab-port": { type: "string", default: "5173" }, "bus-port": { type: "string", default: "8787" },
   } });
@@ -141,6 +143,17 @@ async function diagnose() {
       report.freeGiB === null || Object.values(report.ports).some(item => item.state !== "available")) {
     report.status = "WARN";
   }
+  if (values["live-probe"]) {
+    try {
+      hold();
+      const { hosts, status } = await probeFleet(parseFleet(process.env.T3_MCP_ENVIRONMENTS));
+      report.liveProbe = hosts;
+      if (status !== "PASS") report.status = status;
+    } catch {
+      report.status = "FAIL";
+      report.liveProbe = [];
+    }
+  }
   if (report.journal && report.journal.health !== "clean") report.status = "FAIL";
   return report;
 }
@@ -151,6 +164,8 @@ function summary(r) {
   console.log(`Node ${r.node} on ${r.os.platform}, kernel ${r.os.kernel}. Free space ${r.freeGiB ?? "unknown"} GiB.`);
   console.log(`Git ${r.git.head ?? "unknown"}, tree ${r.git.dirty === null ? "unknown" : r.git.dirty ? "dirty" : "clean"}.`);
   console.log(`Lab build is ${r.lab}. Loopback lab port ${r.ports.lab.port} is ${r.ports.lab.state}, bus port ${r.ports.bus.port} is ${r.ports.bus.state}.`);
+  if (r.liveProbe?.length) printTable(r.liveProbe);
+  else if (r.liveProbe) console.log("Check read-only T3_MCP_ENVIRONMENTS settings.");
   const j = r.journal;
   console.log(!j ? "Journal not checked." : j.bytes === undefined ? "Journal unavailable." :
     `Journal is ${j.health} with ${j.bytes} bytes and ${j.lines} lines.`);
