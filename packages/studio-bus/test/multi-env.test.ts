@@ -1,0 +1,186 @@
+import { once } from "node:events";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { LabState } from "@r2-t3/shared";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { startStudio } from "../src/runtime.ts";
+
+const hosts = ["air", "fsd", "egghead", "rushbox", "slapshot", "zamboni"];
+const at = "2026-12-28T10:00:00Z";
+const name = "thread.needs_input";
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), "r2-fleet-"));
+  const localFetch = globalThis.fetch;
+  const faults = new Set<string>();
+  const empty = new Set<string>();
+  const stalled = new Map<string, Promise<Response>>();
+  const cursors = new Map<string, string | null>();
+  const counts = new Map<string, number>();
+  const unexpected: string[] = [];
+  let studio: Awaited<ReturnType<typeof startStudio>> | undefined;
+
+  vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+    const host = url.hostname.split(".")[0]!;
+    const { id, method, params } = JSON.parse(String(init.body));
+    if (new Headers(init.headers).get("authorization") !== "Bearer private-" + host) {
+      unexpected.push("credential");
+    }
+    if (stalled.has(host)) return stalled.get(host);
+    if (faults.has(host)) return new Response("private-upstream", { status: 503 });
+    let result;
+    if (method === "events/list") result = { events: [{ name, delivery: ["poll"] }] };
+    else if (method === "events/poll" && params.name === name) {
+      cursors.set(host, params.cursor);
+      const count = counts.get(host) ?? 0;
+      const start = params.cursor ? Number(params.cursor.split(".")[1]) : 0;
+      const events = Array.from({ length: count - start }, (_, i) => ({
+        eventId: "e" + (i + start), name, timestamp: at,
+        data: {
+          type: name, id: "id" + (i + start), occurredAt: at, threadId: "shared",
+          requestId: "request" + (i + start), kind: "approval", actor: { type: "agent" },
+        },
+      }));
+      result = { events, cursor: host + "." + count, hasMore: false, truncated: false, nextPollMs: 60000 };
+    } else if (method === "tools/call" && params.name === "t3_thread_list") {
+      const threads = empty.has(host) ? [] : [{
+        threadId: "shared", title: "Title " + host, status: "running", updatedAt: at,
+      }];
+      result = { structuredContent: { threads, total: threads.length, nextCursor: null } };
+    } else unexpected.push(method);
+    return Response.json({ jsonrpc: "2.0", id, result });
+  });
+  async function stop() {
+    if (!studio) return;
+    const closed = once(studio.server, "close");
+    studio.close();
+    await closed;
+    studio = undefined;
+  }
+  onTestFinished(async () => {
+    await stop();
+    vi.unstubAllGlobals();
+    rmSync(dir, { recursive: true, force: true });
+    expect(unexpected).toEqual([]);
+  });
+  async function start(order = hosts.slice(0, 3), maxEvents?: string) {
+    studio = await startStudio({
+      STUDIO_BUS_MAX_JOURNAL_EVENTS: maxEvents,
+      STUDIO_BUS_PORT: "0", STUDIO_BUS_LOG: join(dir, "bus"), STUDIO_BUS_READ_TOKEN: "viewer",
+      T3_SHOW_TITLES: "1",
+      T3_MCP_ENVIRONMENTS: JSON.stringify(order.map(host => ({
+        environmentId: host, label: host.toUpperCase(), url: "https://" + host + ".invalid/mcp", token: "private-" + host,
+      }))),
+    });
+    return studio;
+  }
+  async function state(): Promise<LabState> {
+    const port = (studio!.server.address() as AddressInfo).port;
+    const response = await localFetch("http://127.0.0.1:" + port + "/api/state", {
+      headers: { authorization: "Bearer viewer" },
+    });
+    const body = await response.text();
+    expect(body).not.toMatch(/private-|\.invalid|shared/);
+    return JSON.parse(body);
+  }
+  const probe = (...ids: string[]) => Promise.all(ids.map(id => studio!.adapters.get(id)!.probe()));
+  return { start, stop, state, probe, faults, stalled, empty, cursors, counts, dir };
+}
+
+it("continues accepting milestones during a stalled discovery, then recovers independently", async () => {
+  const f = fixture();
+  let release!: (r: Response) => void;
+  f.stalled.set("fsd", new Promise(resolve => { release = resolve; }));
+  await f.start();
+  expect(await f.probe("air", "egghead")).toEqual([true, true]);
+  f.counts.set("air", 1);
+  f.counts.set("egghead", 1);
+  await f.probe("air", "egghead");
+  const live = await f.state();
+  expect(live.mode).toBe("t3-live");
+  expect(live.environments?.map(h => h.status)).toEqual(["live", "degraded", "live"]);
+  expect(live.milestones.map(m => m.environmentId).sort()).toEqual(["air", "egghead"]);
+  expect(new Set(live.approvals.map(a => a.id)).size).toBe(2);
+  release(new Response("private-error", { status: 503 }));
+  expect(await f.probe("fsd")).toEqual([false]);
+  expect((await f.state()).environments?.[1]?.lastError).toBe("Event discovery failed");
+  f.stalled.clear();
+  expect(await f.probe("fsd")).toEqual([true]);
+  const recovered = await f.state();
+  expect(recovered.environments?.[1]?.lastError).toBeUndefined();
+  expect(recovered.agents.map(a => a.name).sort()).toEqual(["Title air", "Title egghead", "Title fsd"]);
+});
+
+it("retains stale rows and limits empty recovery lists and title eviction to their source", async () => {
+  const f = fixture();
+  await f.start();
+  await f.probe("air", "fsd", "egghead");
+  f.faults.add("air");
+  await f.probe("air");
+  expect((await f.state()).environments?.[0]).toMatchObject({ status: "stale", lastError: "Event polling failed" });
+  expect((await f.state()).agents).toHaveLength(3);
+  f.faults.clear();
+  f.empty.add("air");
+  await f.probe("air");
+  expect((await f.state()).agents.map(a => a.name).sort()).toEqual(["Title egghead", "Title fsd"]);
+  f.faults.add("air");
+  await f.probe("air");
+  f.faults.clear();
+  f.empty.clear();
+  await f.probe("air");
+  expect((await f.state()).agents).toHaveLength(3);
+});
+
+it("replays a seeded six-host journal with independent cursors after reordering", async () => {
+  const f = fixture();
+  await f.start(hosts);
+  await f.probe(...hosts);
+  let seed = 42;
+  for (let i = 0; i < 24; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const host = hosts[seed % hosts.length]!;
+    f.counts.set(host, (f.counts.get(host) ?? 0) + 1);
+    await f.probe(host);
+  }
+  const before = await f.state();
+  expect(before.milestones).toHaveLength(24);
+  expect(new Set(before.agents.map(a => a.id)).size).toBe(6);
+  await f.stop();
+  for (const file of readdirSync(f.dir)) {
+    expect(readFileSync(join(f.dir, file), "utf8")).not.toMatch(/private-|Title |\.invalid/);
+  }
+  f.cursors.clear();
+  await f.start([...hosts].reverse());
+  await f.probe(...hosts);
+  for (const host of hosts) expect(f.cursors.get(host)).toBe(host + "." + (f.counts.get(host) ?? 0));
+  const after = await f.state();
+  expect(after.milestones).toEqual(before.milestones);
+  expect(after.agents).toEqual(before.agents);
+  expect(after.approvals).toEqual(before.approvals);
+  await f.stop();
+  await f.start(["air"]);
+  await f.probe("air");
+  expect((await f.state()).agents.map(a => a.environmentId)).toEqual(["air"]);
+});
+
+it("resumes all six checkpoints and pending requests across repeated automatic compactions", async () => {
+  const f = fixture();
+  await f.start(hosts, "5");
+  await f.probe(...hosts);
+  for (const [i, host] of hosts.entries()) f.counts.set(host, i + 1);
+  await f.probe(...hosts);
+  const before = await f.state();
+  expect(before.journal!.compactions).toBeGreaterThan(2);
+  expect(before.approvals).toHaveLength(21);
+  await f.stop();
+  f.cursors.clear();
+  await f.start([...hosts].reverse(), "5");
+  await f.probe(...hosts);
+  const after = await f.state();
+  expect(after.historyGapAt).toBeUndefined();
+  expect(after.agents).toEqual(before.agents);
+  expect(after.approvals).toEqual(before.approvals);
+  for (const [i, host] of hosts.entries()) expect(f.cursors.get(host)).toBe(host + "." + (i + 1));
+});

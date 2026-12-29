@@ -49,7 +49,7 @@ export interface EventPage {
 class McpError extends Error {}
 
 export function validateMcpUrl(mcpUrl: string): URL {
-  if (!URL.canParse(mcpUrl)) throw new McpError("Invalid T3 MCP URL");
+  if (!/^https?:\/\/[^/\\\s@?#]+\/mcp\/?$/i.test(mcpUrl) || !URL.canParse(mcpUrl)) throw new McpError("Invalid T3 MCP URL");
   const url = new URL(mcpUrl);
   if (url.username || url.password || url.href.includes("?") || url.href.includes("#")) {
     throw new McpError("Invalid T3 MCP URL. Remove credentials, query parameters and fragments.");

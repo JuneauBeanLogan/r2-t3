@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
+import { castThreads } from "./cast.ts";
 import { Activity, Threads } from "./Live.tsx";
 import { selectedModel } from "./model.ts";
 import { sampleMonitor } from "./sample.ts";
@@ -190,4 +191,22 @@ describe("T3 observer", () => {
       expect(html).toContain("Time unknown");
     }
   });
+});
+
+it("shows source and stale status across Activity, Threads and Office, including archived activity", () => {
+  const fleet: LabState = {
+    ...state,
+    environments: [
+      { environmentId: "a", label: "Air", status: "stale" },
+      { environmentId: "b", label: "FSD", status: "live" },
+    ],
+    agents: [{ ...agent, environmentId: "a" }],
+    milestones: [{ ...event, environmentId: "b", threadId: "archived" }],
+  };
+  const lab = { state: fleet, link: "live" as const };
+  const activity = renderToStaticMarkup(<Activity lab={lab} />);
+  expect(activity).toContain("FSD");
+  expect(activity).toContain("Air (stale) · Thread 98DACF");
+  expect(renderToStaticMarkup(<Threads lab={lab} />)).toContain("Air (stale) · Thread 98DACF");
+  expect(castThreads(fleet)[0]?.bot.name).toBe("Air (stale) · Thread 98DACF");
 });

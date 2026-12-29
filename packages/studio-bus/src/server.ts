@@ -125,7 +125,7 @@ export function startServer(options: ServerOptions) {
       }
 
       if (req.method === "GET" && path.pathname === "/api/health") {
-        sendJson(res, 200, { ok: true, mode: bus.store.mode, updatedAt: bus.store.updatedAt });
+        sendJson(res, 200, { ok: true, mode: bus.store.mode, updatedAt: bus.store.updatedAt, journal: bus.journalHealth });
         return;
       }
 

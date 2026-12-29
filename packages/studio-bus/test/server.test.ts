@@ -1,4 +1,7 @@
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { LabState } from "@r2-t3/shared";
 import { mapOccurrence, mapThreadSnapshot, signWebhook } from "@r2-t3/t3-adapter";
@@ -57,6 +60,21 @@ async function serve({ bus = new StudioBus(), ...options }: Partial<ServerOption
 }
 
 describe("HTTP access", () => {
+  it("exposes only journal counters on health and reports the same metrics on state", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "r2-journal-health-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const bus = new StudioBus({ logPath: join(dir, "events"), reportJournal: true });
+    const { request } = await serve({ bus });
+    bus.publish(message);
+    bus.compact();
+    const health = await (await request("/health")).json();
+    const state = await (await request("/state", { headers: read })).json();
+    expect(health.journal).toMatchObject({ events: 0, compactions: 1, recoveredTails: 0, overBudget: false });
+    expect(health.journal).toEqual(state.journal);
+    expect(JSON.stringify(health)).not.toContain(dir);
+    expect(JSON.stringify(health)).not.toContain("Ready");
+  });
+
   it("fails closed with no tokens configured", async () => {
     const { request } = await serve({ readToken: "", writeToken: "" });
     expect((await request("/state")).status).toBe(401);

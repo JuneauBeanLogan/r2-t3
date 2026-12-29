@@ -21,7 +21,7 @@ async function main() {
   process.on("SIGTERM", shutdown);
   process.on("disconnect", shutdown);
   let session: ReadSession | undefined;
-  let signingIn = process.argv.includes("--t3");
+  let signingIn = process.argv.includes("--t3") && env.T3_MCP_ENVIRONMENTS === undefined && env.T3_MCP_URLS === undefined;
   try {
     if (signingIn) {
       if (!env.T3_MCP_URL?.trim() && env.T3_MCP_TOKEN?.trim()) {

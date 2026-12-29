@@ -19,6 +19,7 @@ export interface AdapterOptions {
   onEvents: (events: StudioEvent[]) => void;
   /** Replaces onEvents for complete lists of active threads, including empty lists. */
   onSnapshot?: (rows: StudioEvent<"agent.state">[]) => void;
+  onFailure?: (summary: string) => void;
   onStatus: (status: "live" | "degraded" | "stale") => void;
 }
 
@@ -122,12 +123,14 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
 
   async function tick(): Promise<boolean> {
     let delay: number;
+    let failure = "Event discovery failed";
     try {
       const refresh = failures > 0 || Date.now() >= discoverAt;
       if (refresh) {
         names = await client.listEvents();
         discoverAt = Date.now() + 5 * 60_000;
       }
+      failure = "Event polling failed";
       const results = await Promise.allSettled(names.map(drain));
       if (signal.aborted) return false;
       const pages = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
@@ -153,6 +156,7 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
       // There is no thread.run_started milestone. Ask for live statuses
       // between full scans so starting a turn is visible without rereading
       // the entire history every poll.
+      failure = "Thread reconciliation failed";
       await reconcile(!refresh && gaps.length === 0);
       if (signal.aborted) return false;
 
@@ -163,6 +167,7 @@ export function startAdapter(options: AdapterOptions): AdapterHandle {
     } catch {
       if (signal.aborted) return false;
       // Never log URLs, bearer tokens, remote error messages or response data.
+      options.onFailure?.(failure);
       options.onStatus(wasLive ? "stale" : "degraded");
       delay = Math.min(60_000, 2_500 * 2 ** failures);
       failures += 1;

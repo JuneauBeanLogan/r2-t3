@@ -85,3 +85,15 @@ describe("doctor", () => {
     expect(redactSecrets("Bearer super-secret-bus-token", env)).toContain("[redacted]");
   });
 });
+
+it("checks the entire fleet without echoing configuration or probing invalid lists", async () => {
+  const probeT3 = vi.fn(async (url: string) => url.includes("air"));
+  const deps = { probeT3, pnpmVersion: "10", tailscalePath: null, nodeVersion: "24.0.0" };
+  const env = { T3_MCP_URLS: "https://air.invalid/mcp,https://fsd.invalid/mcp" };
+  const report = await runDoctor(env, deps);
+  expect(report.ok).toBe(false);
+  expect(formatDoctor(report)).toContain("1/2 T3 environments readable");
+  expect(formatDoctor(report)).not.toContain(".invalid");
+  expect((await runDoctor({ T3_MCP_ENVIRONMENTS: "[]" }, deps)).ok).toBe(false);
+  expect(probeT3).toHaveBeenCalledTimes(2);
+});

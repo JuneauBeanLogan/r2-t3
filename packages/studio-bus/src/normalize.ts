@@ -157,6 +157,8 @@ function normalizePayload(
       }
       return {
         agentId: asString(raw.agentId, "agentId"),
+        ...(source === "t3-adapter" && raw.environmentId !== undefined
+          ? { environmentId: asString(raw.environmentId, "environmentId") } : {}),
         kind: asKind(raw.kind),
         ...(raw.snapshot === true ? { snapshot: true as const } : {}),
         ...(source === "t3-adapter" && raw.approvalId !== undefined
@@ -198,6 +200,8 @@ function normalizePayload(
     }
     case "thread.milestone":
       return {
+        ...(source === "t3-adapter" && raw.environmentId !== undefined
+          ? { environmentId: asString(raw.environmentId, "environmentId") } : {}),
         source: asString(raw.source ?? raw.milestoneType ?? "thread.run_settled", "source"),
         threadId: raw.threadId === null || raw.threadId === undefined ? null : asString(raw.threadId, "threadId"),
         projectId: raw.projectId === null || raw.projectId === undefined ? null : asString(raw.projectId, "projectId"),

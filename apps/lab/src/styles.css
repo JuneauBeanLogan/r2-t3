@@ -458,3 +458,24 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+.app:has(> .host-health) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "brand status" "hosts hosts" "main main";
+}
+
+.host-health {
+  grid-area: hosts;
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  padding: 4px var(--gutter) 10px;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.host-health [data-live="true"] { color: #94e8ce; }
+.host-health bdi { font-weight: 650; }

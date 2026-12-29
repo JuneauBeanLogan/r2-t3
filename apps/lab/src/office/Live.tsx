@@ -1,3 +1,5 @@
+import { CopyReference, journalWarnings, Triage } from "./Triage.tsx";
+import { sourceName } from "./environment.ts";
 import { memo, useMemo, useState } from "react";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
@@ -12,6 +14,7 @@ interface Thread {
   agent: Agent;
   pending: Approval[];
   events: ThreadMilestone[];
+  copyId?: string;
 }
 
 const STATUS: Record<Agent["status"], string> = {
@@ -73,7 +76,11 @@ function reference(id: string) {
 function readThreads(state: LabState) {
   const threads: Thread[] = state.agents
     .filter((agent) => agent.kind === "t3-thread")
-    .map((agent) => ({ agent, pending: [], events: [] }));
+    .map((agent) => ({
+      agent: { ...agent, name: sourceName(state, agent.environmentId, agent.name)! },
+      pending: [], events: [],
+      copyId: state.mode !== "simulator" && agent.threadId === agent.id ? agent.id : undefined,
+    }));
   const byId = new Map(threads.map((thread) => [thread.agent.id, thread]));
   for (const request of state.approvals) {
     if (isPending(request)) byId.get(request.agentId)?.pending.push(request);
@@ -85,14 +92,53 @@ function readThreads(state: LabState) {
   const activity = events.map((event) => {
     const ref = event.threadId ?? event.workflowRunId;
     const visibleRef = ref && ref !== "redacted" ? ref : undefined;
-    const thread = visibleRef ? byRef.get(visibleRef) : undefined;
+    const candidate = visibleRef ? byRef.get(visibleRef) : undefined;
+    const thread = event.environmentId && candidate?.agent.environmentId !== event.environmentId
+      ? undefined : candidate;
     thread?.events.push(event);
-    return { event, label: thread?.agent.name ?? (visibleRef && reference(visibleRef)) };
+    return { event, thread, label: thread?.agent.name ?? sourceName(state, event.environmentId, visibleRef && reference(visibleRef)) };
   });
   threads.sort((a, b) =>
     Number(needsAttention(b)) - Number(needsAttention(a)) || timestamp(b.agent.updatedAt) - timestamp(a.agent.updatedAt),
   );
   return { threads, activity };
+}
+
+export function triageQueue(state: LabState, hostId?: string, only = false) {
+  const { threads, activity } = readThreads(state);
+  const hosts = state.environments ?? [];
+  const selected = hosts.find(h => h.environmentId === hostId)?.environmentId;
+  const unhealthy = new Set(hosts.filter(h => h.status !== "live").map(h => h.environmentId));
+  const counts = new Map(hosts.map(h => [h.environmentId, Number(unhealthy.has(h.environmentId))]));
+  for (const thread of threads) {
+    const id = thread.agent.environmentId;
+    if (id && needsAttention(thread)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const matches = (id?: string) => !selected || selected === id;
+  const affected = (id?: string) => !!id && unhealthy.has(id);
+  return {
+    hosts, selected, counts, warnings: journalWarnings(state.journal),
+    total: threads.length,
+    threads: threads.filter(t => matches(t.agent.environmentId) &&
+      (!only || needsAttention(t) || affected(t.agent.environmentId))),
+    activity: activity.filter(({ event, thread }) => {
+      const id = event.environmentId ?? thread?.agent.environmentId;
+      return matches(id) && (!only || affected(id) || (thread && needsAttention(thread)) ||
+        (event.source === "thread.run_settled" && event.title === "Thread turn failed"));
+    }),
+  };
+}
+
+function useQueue(lab: LiveProps["lab"], resetPage?: () => void) {
+  const [host, setHost] = useState<string>();
+  const [only, setOnly] = useState(false);
+  const queue = useMemo(() => triageQueue(lab.state, host, only), [lab.state, host, only]);
+  function select(id?: string) { setHost(id); resetPage?.(); }
+  function toggle() { setOnly(value => !value); resetPage?.(); }
+  function clear() { select(); setOnly(false); }
+  const controls = <Triage hosts={queue.hosts} counts={queue.counts} selected={queue.selected}
+    select={select} only={only} toggle={toggle} warnings={queue.warnings} disconnected={lab.link !== "live"} />;
+  return { ...queue, controls, only, toggle, clear };
 }
 
 const clock = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -246,6 +292,7 @@ function ThreadRow({ thread, showContext = false, onFollow }: { thread: Thread; 
           {showContext && <ThreadContext thread={thread} />}
         </summary>
         {!showContext && <ThreadContext thread={thread} />}
+        {thread.copyId && <CopyReference id={thread.copyId} />}
         {onFollow && (
           <button type="button" className="follow-thread" onClick={() => onFollow(thread.agent.id)}>
             <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
@@ -268,11 +315,11 @@ function ThreadRow({ thread, showContext = false, onFollow }: { thread: Thread; 
 }
 
 export const Activity = memo(function Activity({ lab, sample, onFollow }: LiveProps) {
-  const { threads, activity } = useMemo(() => readThreads(lab.state), [lab.state]);
+  const { threads, activity, hosts, controls, warnings, only, toggle, total } = useQueue(lab);
   const attention = threads.filter(needsAttention);
   // A new connection starts at the current cursor. Show the snapshot until the first event arrives.
   const recent = activity.length ? [] : threads.slice(attention.length, attention.length + 5);
-  if (!activity.length && !threads.length && !lab.state.historyGapAt) {
+  if (!only && !activity.length && !threads.length && !lab.state.historyGapAt && !hosts.length && !warnings.length) {
     return (
       <div className="live-view" role="region" aria-label="T3 activity" tabIndex={0}>
         <EmptyActivity lab={lab} sample={sample} />
@@ -283,6 +330,12 @@ export const Activity = memo(function Activity({ lab, sample, onFollow }: LivePr
     <div className="live-view" role="region" aria-label="T3 activity" tabIndex={0}>
       <div className="live-content">
         <Overview lab={lab} threads={threads} sample={sample} />
+        {controls}
+        {!sample && !hosts.length && total > 0 && (
+          <label className="single-attention">
+            <input type="checkbox" checked={only} onChange={toggle} /> Needs attention only
+          </label>
+        )}
         <h3>Needs attention <span>{attention.length}</span></h3>
         {attention.length ? (
           <ol className="live-list needs-attention">
@@ -298,7 +351,7 @@ export const Activity = memo(function Activity({ lab, sample, onFollow }: LivePr
             {recent.map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} />)}
           </ol>
         ) : (
-          <p>New thread and workflow events will appear here.</p>
+          <p>{only ? "No matching activity." : "New thread and workflow events will appear here."}</p>
         )}
       </div>
     </div>
@@ -308,15 +361,13 @@ export const Activity = memo(function Activity({ lab, sample, onFollow }: LivePr
 const PAGE_SIZE = 30;
 
 export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProps) {
-  const { threads } = useMemo(() => readThreads(lab.state), [lab.state]);
   const [search, setSearch] = useState("");
-  const [attentionOnly, setAttentionOnly] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
 
+  const { threads, total, selected, hosts, controls, only, toggle, clear } = useQueue(lab, () => setLimit(PAGE_SIZE));
   const query = search.trim().toLowerCase();
-  const filtered = !!query || attentionOnly;
+  const filtered = !!query || only || !!selected;
   const results = threads.filter((thread) => {
-    if (attentionOnly && !needsAttention(thread)) return false;
     const { agent } = thread;
     return !query || [agent.name, agent.id, agent.task, selectedModel(agent), agent.modelFamily, statusLabel(thread), agent.threadId ? undefined : "workflow"]
       .some((value) => value?.toLowerCase().includes(query));
@@ -325,8 +376,9 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
   return (
     <div className="live-view" role="region" aria-label="T3 threads" tabIndex={0}>
       <div className="live-content">
-        <Overview lab={lab} threads={results} total={threads.length} filtered={filtered} sample={sample} />
-        {threads.length ? (
+        <Overview lab={lab} threads={results} total={total} filtered={filtered} sample={sample} />
+        {controls}
+        {total ? (
           <div className="live-filters">
             <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
               <circle cx="10" cy="10" r="6.8" />
@@ -345,29 +397,25 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
                 setLimit(PAGE_SIZE);
               }}
             />
-            <label>
+            {!hosts.length && <label>
               <input
                 type="checkbox"
-                checked={attentionOnly}
-                onChange={(event) => {
-                  setAttentionOnly(event.target.checked);
-                  setLimit(PAGE_SIZE);
-                }}
+                checked={only}
+                onChange={toggle}
               />
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                 <path d="M9 1 16 9 9 17 2 9Z" />
                 <path d="m6 9 2 2 4-4" />
               </svg>
               <span><span className="visually-hidden">Needs </span>attention<span className="visually-hidden"> only</span></span>
-            </label>
+            </label>}
             {filtered && (
               <button
                 type="button"
                 aria-label="Clear filters"
                 onClick={() => {
                   setSearch("");
-                  setAttentionOnly(false);
-                  setLimit(PAGE_SIZE);
+                  clear();
                 }}
               >
                 <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -382,7 +430,7 @@ export const Threads = memo(function Threads({ lab, sample, onFollow }: LiveProp
             {results.slice(0, limit).map((thread) => <ThreadRow key={thread.agent.id} thread={thread} onFollow={onFollow} />)}
           </ol>
         ) : (
-          <p role="status">{threads.length ? "No matching threads or workflows." : sample ? "No sample threads." : "No threads received yet."}</p>
+          <p role="status">{total ? "No matching threads or workflows." : sample ? "No sample threads." : "No threads received yet."}</p>
         )}
         {results.length > limit ? (
           <button type="button" onClick={() => setLimit(limit + PAGE_SIZE)}>

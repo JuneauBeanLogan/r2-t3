@@ -93,19 +93,72 @@ export class LabStore {
     if (mode === "simulator") this.computers.set("computer-rig", emptyComputer("computer-rig"));
   }
 
+  // Persist the reducer, not its public projection. Hidden threads, early
+  // answers and inferred decisions all influence subsequent transitions.
+  image(limit: number, cutoff: number) {
+    const recent = (at: string) => limit > 0 && Date.parse(at) >= cutoff;
+    const closed = new Set([...this.approvals.values()]
+      .filter(a => a.resolvedAt && recent(a.resolvedAt)).slice(-limit).map(a => a.id));
+    const approvals = [...this.approvals].filter(([id, a]) => a.status === "pending" || closed.has(id));
+    const pinned = new Set(approvals.map(([, a]) => a.agentId));
+    const archived = new Set([...this.hiddenThreads].slice(-limit));
+    const ended = new Map([...this.endedWorkflows].filter(([, at]) => recent(at)).slice(-limit));
+    const agents = [...this.agents].filter(([id, a]) => {
+      if (pinned.has(id)) return true;
+      if (this.hiddenThreads.has(id)) return archived.has(id) && recent(a.updatedAt);
+      return !this.endedWorkflows.has(id) || ended.has(id);
+    });
+    const kept = new Set(agents.map(([id]) => id));
+    return {
+      agents, approvals, computers: [...this.computers], fleet: this.fleet,
+      messages: this.messages.filter(m => recent(m.at)).slice(-limit),
+      milestones: this.milestones.filter(m => recent(m.at)).slice(-limit),
+      earlyResolutions: [...this.earlyResolutions].filter(([, a]) => recent(a.resolvedAt)).slice(-limit),
+      inferredResolutions: [...this.inferredResolutions].filter(id => closed.has(id)),
+      endedWorkflows: [...this.endedWorkflows].filter(([id]) => ended.has(id) || pinned.has(id)),
+      workflowPauses: [...this.workflowPauses].filter(([id]) => kept.has(id)),
+      listedAt: [...this.listedAt].filter(([id]) => kept.has(id)),
+      hiddenThreads: [...this.hiddenThreads].filter(id => kept.has(id)),
+      lastEventAt: this.lastEventAt,
+    };
+  }
+
+  restore(image: ReturnType<LabStore["image"]>) {
+    function replace<K, V>(map: Map<K, V>, entries: [K, V][]) {
+      map.clear();
+      for (const [key, value] of entries) map.set(key, value);
+    }
+    replace(this.agents, image.agents);
+    replace(this.approvals, image.approvals);
+    replace(this.computers, image.computers);
+    replace(this.earlyResolutions, image.earlyResolutions);
+    replace(this.endedWorkflows, image.endedWorkflows);
+    replace(this.workflowPauses, image.workflowPauses);
+    replace(this.listedAt, image.listedAt);
+    this.hiddenThreads.clear();
+    for (const id of image.hiddenThreads) this.hiddenThreads.add(id);
+    this.inferredResolutions.clear();
+    for (const id of image.inferredResolutions) this.inferredResolutions.add(id);
+    this.messages.splice(0, this.messages.length, ...image.messages);
+    this.milestones.splice(0, this.milestones.length, ...image.milestones);
+    if (this.fleet !== image.fleet) this.fleet.splice(0, this.fleet.length, ...image.fleet);
+    this.lastEventAt = image.lastEventAt;
+  }
+
   get updatedAt(): string {
     return this.lastEventAt ?? this.openedAt;
   }
 
   // Retain the journal projection so an unarchived, byte-identical snapshot
   // can reappear without defeating event-ID deduplication.
-  visibilityChanges(rows: ReadonlyMap<string, StudioEvent<"agent.state">>, complete: boolean) {
+  visibilityChanges(rows: ReadonlyMap<string, StudioEvent<"agent.state">>, complete: boolean, environmentId?: string) {
     const show = [...rows.keys()].filter((id) => this.hiddenThreads.has(id));
     const hide: string[] = [];
     // T3 deliberately excludes side chats and workflow steps from its list.
     // A thread known only from milestones cannot be inferred to be archived.
     if (complete) {
       for (const id of this.listedAt.keys()) {
+        if (this.agents.get(id)?.environmentId !== environmentId) continue;
         if (!rows.has(id) && !this.hiddenThreads.has(id)) {
           hide.push(id);
         }
@@ -367,6 +420,7 @@ export class LabStore {
     const modelLine = p.modelLine ?? priorModel?.modelLine;
     const next: Agent = {
       id: p.agentId,
+      ...(p.environmentId && { environmentId: p.environmentId }),
       kind: p.kind,
       modelFamily: p.modelFamily ?? priorModel?.modelFamily ?? defaultFamily(p.kind),
       ...(modelLine ? { modelLine } : {}),

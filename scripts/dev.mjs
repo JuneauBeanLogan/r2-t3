@@ -74,7 +74,7 @@ for (const key of ["ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) {
 for (const key of Object.keys(labEnv)) {
   if (key.startsWith("T3_") || key === "STUDIO_BUS_TOKEN") delete labEnv[key];
 }
-if (interactive || busEnv.T3_MCP_URL?.trim()) delete labEnv.STUDIO_BUS_WRITE_TOKEN;
+if (interactive || busEnv.T3_MCP_URL?.trim() || busEnv.T3_MCP_ENVIRONMENTS !== undefined || busEnv.T3_MCP_URLS !== undefined) delete labEnv.STUDIO_BUS_WRITE_TOKEN;
 
 const labRequire = createRequire(new URL("../apps/lab/package.json", import.meta.url));
 const vite = join(dirname(labRequire.resolve("vite/package.json")), "bin/vite.js");

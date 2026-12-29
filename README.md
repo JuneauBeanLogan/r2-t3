@@ -1,7 +1,7 @@
 # R2-T3:
 **One Step Closer to JARVIS**
 
-See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 runs alongside one T3 environment and uses its public MCP endpoint. It never launches, messages or stops a T3 thread.
+See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 monitors one or more T3 environments through their public MCP endpoints. It never launches, messages or stops a T3 thread.
 
 **Activity** puts pending input and failed turns first. **Threads** lets you search by label, model, vendor or status and expand a row for recent events. Choose **Watch in The Office** to keep that thread in view as its status changes.
 
@@ -89,6 +89,21 @@ pnpm dev:t3
 
 Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T3_MCP_TOKEN` to skip sign-in. You manage that token’s lifetime. The regular `pnpm dev` and `pnpm start` commands never open an OAuth session. See the [configuration examples](./.env.example) and [security notes](./SECURITY.md).
 
+### Monitor several machines
+
+Set `T3_MCP_ENVIRONMENTS` to a JSON array in the bus process environment, then run `pnpm dev` or `pnpm start`. Each entry can include its own read-only `token`. Keep the array in a private secret store when it contains credentials. Fleet mode skips interactive sign-in and disables the single-source webhook.
+
+```json
+[
+  {"environmentId":"air","label":"Air","url":"https://air.example/mcp"},
+  {"environmentId":"fsd","label":"FSD","url":"https://fsd.example/mcp"}
+]
+```
+
+IDs and labels are visible to readers. Use unique, stable IDs containing letters, digits, dots, underscores or hyphens. Defaults are a hash of the endpoint and the host name, respectively. Alternatively, set `T3_MCP_URLS` to comma-separated endpoints. Only use a shared `T3_MCP_TOKEN` with that list if every destination should receive it. Leave single-host settings unset when using JSON. Only loopback endpoints may use HTTP.
+
+The authenticated `/api/state` and event stream include `environments`. Join agents and milestones by `environmentId`. A host is degraded until its first successful sync, live when synced, and stale after losing sync. The bus stays live while any host is live. Reordering hosts or rotating credentials preserves checkpoints. Changing membership, endpoints or IDs selects a separate journal and starts a new observation window.
+
 ### What you can see
 
 - **The Office.** Up to four characters represent threads and workflows. Requests take priority. A pinned thread stays on screen until you choose **Unpin** or it leaves the feed. Characters represent status and can change roles. Open T3 Code to review or act on a request.
@@ -97,9 +112,31 @@ Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.
 
+### Triage on a phone
+
+In **Activity** or **Threads**, swipe the host row and tap a machine to filter. Tap **All** to restore the fleet. Each count includes threads that need input or are blocked, plus one alert for an unavailable host. **All** also counts journal warnings. **Needs attention** keeps affected threads and activity from unavailable hosts in view. Journal warnings apply to the whole bus and remain visible for every selection.
+
+Expand a live thread and tap **Copy thread reference** to copy its environment-scoped `t3-thread://` identifier. This opaque reference is for matching observations in R2-T3. It contains no endpoint or credentials and does not open a T3 session. Review requests in T3 Code.
+
+### Journal retention and recovery
+
+Each Studio Bus journal has one writer. Set these positive decimal integers in its environment. Zero, fractions and unsafe integers stop startup.
+
+| Setting | Default | Rewrite trigger |
+| --- | ---: | --- |
+| `STUDIO_BUS_MAX_JOURNAL_EVENTS` | 10000 | Records since the last snapshot |
+| `STUDIO_BUS_MAX_JOURNAL_BYTES` | 16777216 | Total journal bytes, including the snapshot |
+| `STUDIO_BUS_RETENTION_MS` | 604800000 | Age of the oldest uncompacted write (7 days) |
+
+The bus checks limits on startup and after batches. It replaces the journal with a checksummed snapshot using a synced temporary file in the same directory. Leave space for both files during replacement. Keep cursor files with their journal. They track the original write position across rewrites. Legacy JSONL journals remain readable.
+
+Compaction trims history by event time, count and available bytes. Duplicate detection retains a bounded window of event IDs. Stream readers with expired cursors resume from the current state. Active agents and pending requests take priority over the byte target. If they alone exceed it, the bus reports `overBudget`. This target applies per journal, excluding cursor files and previous fleet configurations.
+
+Check `journal` on `/api/health` or `/api/state` for bytes, uncompacted records, compaction count and time, failure status and recovered tails. A failed replacement leaves the previous journal available for retry. Startup repairs one damaged final record after a valid prefix and persists the count. An invalid first record, damaged snapshot, illegal transition or interior corruption stops replay. Preserve the file for inspection before restoring a known-good copy. The journal check in `pnpm doctor` only inspects the file.
+
 ## Test the Studio Bus simulator
 
-With `T3_MCP_URL` and `T3_MCP_TOKEN` unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.
+With all `T3_MCP_*` settings unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.
 
 A default `pnpm build` also produces a browser-only simulator in `apps/lab/dist`. A private build must opt in to a bus explicitly. See the [standalone build instructions](./CONTRIBUTING.md#standalone-lab).
 
