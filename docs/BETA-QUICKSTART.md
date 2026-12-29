@@ -1,0 +1,30 @@
+# James’s private Beta quickstart
+
+**Live control is on HOLD.** Observe only. Do not launch, message, pause, approve, stop or reassign real work. A green smoke check grants no access and does not clear a public release.
+
+## 1. Check the Mac offline
+
+In Terminal, open the project folder. Use Node 24 and a matching lab build in `apps/lab/dist`. If that folder is missing and the workspace already has its dependencies, run `pnpm --filter @r2-t3/lab run bundle`. Then run
+
+```sh
+node --test scripts/beta-smoke.test.mjs
+node scripts/beta-smoke.mjs
+```
+
+Look for six passing tests and a JSON receipt with `"result":"PASS"`, four denied methods and `"upstreamWrites":0`. The six machines are local fakes. Four are live, one keeps its last thread after going stale, and one never connects. Even `t3-live` here describes the fixture. The check stops its servers automatically. If it fails, stop here and share only the receipt.
+
+## 2. Open the Mac monitor only with separate read access
+
+Use a prepared workspace with pnpm 10 and its dependencies. Have the owner load the approved `T3_MCP_ENVIRONMENTS` array from private storage on the Mac, with **read-only** grants for each host. See [Monitor several machines](../README.md#monitor-several-machines). Keep titles off and leave other T3 connection settings unset. Never paste credentials into a URL, chat or phone.
+
+Run `pnpm dev` and open `http://127.0.0.1:5173` on the Mac. Check for **T3 · Read only** and the expected machines. Simulator means rehearsal. Stale means last known data. Degraded means a current view is unavailable. Stop if the source or access level is wrong.
+
+## 3. View privately on iPhone
+
+Connect both devices to your private Tailscale network. This route needs an existing approved SSH login to the Mac with port forwarding and an iPhone SSH app that keeps a tunnel open in Safari.
+
+1. In the SSH app, connect to the Mac’s Tailscale name with your Mac account. Verify the host key.
+2. Add a **local** forward from iPhone `127.0.0.1:5173` to Mac `127.0.0.1:5173`. Keep the tunnel running.
+3. In Safari, open `http://127.0.0.1:5173`. Confirm the same read-only label and host states as on the Mac. If the tunnel sleeps, reconnect and reload.
+
+Keep the bus and lab on loopback. Never expose them through Funnel or a public proxy. The separate `studio:phone` workshop has no fleet connection. To finish, close Safari, disconnect the tunnel and press Control-C in the Mac terminal.
