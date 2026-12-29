@@ -134,6 +134,19 @@ Compaction trims history by event time, count and available bytes. Duplicate det
 
 Check `journal` on `/api/health` or `/api/state` for bytes, uncompacted records, compaction count and time, failure status and recovered tails. A failed replacement leaves the previous journal available for retry. Startup repairs one damaged final record after a valid prefix and persists the count. An invalid first record, damaged snapshot, illegal transition or interior corruption stops replay. Preserve the file for inspection before restoring a known-good copy. The journal check in `pnpm doctor` only inspects the file.
 
+### Rehearse an external route
+
+Open **Talk** with an empty draft and choose **External bot dock**. Try **Play focus music on Spotify** or **Order Taco Bell**. The inspector checks disconnected declarations against an empty grant list and shows which actions would require a human Approval Card. It cannot submit a card, contact a vendor, spend money or assign a simulator seat. Closing it clears the test input.
+
+### Simulator board
+
+The simulator exposes `GET /api/board/cards` for readers and `POST /api/board/cards` for writers. The body is one shared board card with `source` set to `simulator`. The bus computes the hop. Both routes are disabled while monitoring T3. Cards are local records and trigger no jobs or external actions.
+
+- Supply an artifact reference or HTTP(S) URL. A critique names an existing parent in the same topic and comes from a different agent and normalized family. Skydive cannot author, lead or occupy a seat.
+- Pitches, critiques and squad calls advance the topic by one. A fourth hop, a duplicate pitch URL or a repeated ID returns HTTP 409. Invalid submissions return HTTP 400.
+- To rehearse a reset, the embedding host supplies exact normalized receipt or human decision cards with hop zero through the StudioBus constructor’s `boardEvidence` option. The default list is empty. A client cannot grant itself verification. The reset must reference the latest card, and a receipt run can be used only once.
+- Board history survives journal compaction. The simulator caps a board at 1,024 cards to bound the retained history. Use synthetic artifacts and avoid sensitive text or signed URLs. Board readers can see the submitted content.
+
 ## Test the Studio Bus simulator
 
 With all `T3_MCP_*` settings unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.

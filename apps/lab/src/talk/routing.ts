@@ -24,6 +24,13 @@ const RECIPIENT = new RegExp(String.raw`\b(?:hey[\s,]+(?:there[\s,]+)?|(?:ask|te
 const KNOWN_NAME = new RegExp("^(?:(?:ask|tell|hey|nudge|ping|have|get|let)\\s+)?" + BOT_NAMES + "\\b", "i");
 const ASKING = /\?|(?:^|[.!;,]\s*|\b(?:and|then)\s+)(?:can|could|will|would|should|may|might|do|did|does|is|are|what|when|why|which|who|how|where)\b|\b(?:can|could|will|would|should)\s+(?:you|we|i)\b/i;
 
+export function serviceHint(text: string) {
+  return {
+    vendor: SERVICE_NAMES.find(([pattern]) => pattern.test(text))?.[1],
+    capability: SERVICE_ACTIONS.find(([pattern]) => pattern.test(text))?.[1],
+  };
+}
+
 export function question(input: string) {
   return ASKING.test(input.normalize("NFKC").trim());
 }
@@ -35,8 +42,7 @@ export function routingNotice(input: string): string | undefined {
   if (/(?:\b(?:don'?t|do not|never|not|without|avoid|cancel|undo|example|hypothetically|pretend)\b|["`]|(?:^|\s)'[^']+')/i.test(text)) {
     return "I didn’t send anything. That sounds like a note or a cancellation.";
   }
-  const vendor = SERVICE_NAMES.find(([pattern]) => pattern.test(text))?.[1];
-  const capability = SERVICE_ACTIONS.find(([pattern]) => pattern.test(text))?.[1];
+  const { vendor, capability } = serviceHint(text);
   if (vendor && !capability) return `No connected bot handles ${vendor}. Nothing sent.`;
   if (capability && !vendor) return `No connected bot declares ${capability}. Nothing sent.`;
   if (vendor && capability) {

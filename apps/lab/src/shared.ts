@@ -141,7 +141,8 @@ export interface RunRef {
   runId: string;
 }
 
-export type BoardFamily = Exclude<ModelFamily, "studio" | "squad">;
+export const BOARD_FAMILIES = ["anthropic", "openai", "google", "xai", "studio", "human"] as const;
+export type BoardFamily = (typeof BOARD_FAMILIES)[number];
 export interface SquadSeat {
   agentId: string;
   modelFamily: BoardFamily;
@@ -152,15 +153,16 @@ interface BoardEntry {
   id: string;
   topicId: string;
   authorAgent: string;
-  modelFamily: ModelFamily;
+  modelFamily: BoardFamily;
   source: "simulator" | "t3" | "bridge";
-  artifactRef: string;
+  artifactRef?: string;
+  url?: string;
   text: string;
   at: string;
-  hop: 1 | 2 | 3;
+  hop: 0 | 1 | 2 | 3;
 }
 
-export type BoardCard = BoardEntry & (
+export type BoardCard = BoardEntry & ({ artifactRef: string } | { url: string }) & (
   | { type: "pitch" }
   | { type: "critique"; replyToId: string; modelFamily: BoardFamily }
   | { type: "squad_call"; lead: string; seats: [SquadSeat, SquadSeat, SquadSeat?]; gate: string; stopRule: string }

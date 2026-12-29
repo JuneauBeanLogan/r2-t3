@@ -1,3 +1,4 @@
+export { nextBoardCard, BoardError, type ResetCard } from "./board.ts";
 export { StudioBus } from "./bus.ts";
 export { LabStore, TransitionError } from "./store.ts";
 export { normalizeEvent, NormalizeError } from "./normalize.ts";
