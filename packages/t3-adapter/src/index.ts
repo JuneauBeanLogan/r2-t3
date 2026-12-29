@@ -15,3 +15,4 @@ export {
   type WebhookResult,
 } from "./webhook.ts";
 export { T3_MILESTONE_TYPES, type McpEventOccurrence, type T3Milestone, type T3MilestoneType } from "./types.ts";
+export { parseEnvironments, type McpEnvironment, type EnvironmentConfig } from "./environments.ts";

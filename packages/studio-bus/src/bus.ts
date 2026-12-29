@@ -25,6 +25,7 @@ interface VisibilityRecord {
 
 export class StudioBus {
   readonly store: LabStore;
+  environments?: LabState["environments"];
   private readonly listeners = new Set<BusListener>();
   private readonly eventListeners = new Set<EventListener>();
   private readonly modeListeners = new Set<ModeListener>();
@@ -77,17 +78,18 @@ export class StudioBus {
   }
 
   /** Only a complete, validated list of active T3 threads may hide absent rows. */
-  reconcileThreads(snapshot: readonly StudioEvent<"agent.state">[]): void {
+  reconcileThreads(snapshot: readonly StudioEvent<"agent.state">[], environmentId?: string): void {
     if (this.store.mode === "simulator") throw new TransitionError("T3 is not configured");
-    this.publishEvents(snapshot.map(normalizeEvent), true);
+    this.publishEvents(snapshot.map(normalizeEvent), true, environmentId);
   }
 
-  private publishEvents(events: StudioEvent[], complete = false): void {
+  private publishEvents(events: StudioEvent[], complete = false, environmentId?: string): void {
     const rows = new Map<string, StudioEvent<"agent.state">>();
     for (const event of events) {
       if (!complete && !(event.type === "agent.state" && event.payload.snapshot)) continue;
       if (
         event.type !== "agent.state" || event.source !== "t3-adapter" ||
+        (complete && event.payload.environmentId !== environmentId) ||
         event.payload.kind !== "t3-thread" || !event.payload.threadId || rows.has(event.payload.agentId)
       ) {
         throw new TransitionError("invalid or duplicate T3 thread snapshot row");
@@ -119,7 +121,7 @@ export class StudioBus {
         });
         if (this.commit(resolution)) accepted.push(resolution);
       }
-      const visibility = this.store.visibilityChanges(rows, complete);
+      const visibility = this.store.visibilityChanges(rows, complete, environmentId);
       if (visibility) {
         this.append({ id: newId("visibility"), at: nowIso(), type: "thread.visibility", ...visibility });
         this.store.applyVisibility(visibility);
@@ -162,7 +164,9 @@ export class StudioBus {
   }
 
   snapshot(): LabState {
-    return this.store.snapshot();
+    const state = this.store.snapshot();
+    if (this.environments) state.environments = structuredClone(this.environments);
+    return state;
   }
 
   eventsAfter(lastEventId: string | null): StudioEvent[] {

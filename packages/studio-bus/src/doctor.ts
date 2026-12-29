@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { T3McpClient } from "@r2-t3/t3-adapter";
+import { parseEnvironments, T3McpClient, type EnvironmentConfig } from "@r2-t3/t3-adapter";
 
 export type DoctorLevel = "green" | "amber" | "red";
 
@@ -14,9 +14,7 @@ export interface DoctorReport {
   checks: DoctorCheck[];
 }
 
-export interface DoctorEnv {
-  T3_MCP_URL?: string;
-  T3_MCP_TOKEN?: string;
+export interface DoctorEnv extends EnvironmentConfig {
   STUDIO_BUS_TOKEN?: string;
   STUDIO_BUS_READ_TOKEN?: string;
   STUDIO_BUS_WRITE_TOKEN?: string;
@@ -96,7 +94,19 @@ export async function runDoctor(
   );
 
   const mcpUrl = env.T3_MCP_URL?.trim();
-  if (!mcpUrl) {
+  if (env.T3_MCP_ENVIRONMENTS !== undefined || env.T3_MCP_URLS !== undefined) {
+    try {
+      const sources = parseEnvironments(env);
+      const probe = deps.probeT3 ?? probeT3;
+      const results = await Promise.all(sources.map(source => probe(source.mcpUrl, source.token)));
+      checks.push({
+        id: "t3", level: results.every(Boolean) ? "green" : "red",
+        summary: results.filter(Boolean).length + "/" + sources.length + " T3 environments readable",
+      });
+    } catch {
+      checks.push({ id: "t3", level: "red", summary: "Could not check T3 environment configuration" });
+    }
+  } else if (!mcpUrl) {
     checks.push({
       id: "t3",
       level: "amber",

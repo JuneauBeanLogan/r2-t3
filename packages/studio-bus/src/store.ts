@@ -99,13 +99,14 @@ export class LabStore {
 
   // Retain the journal projection so an unarchived, byte-identical snapshot
   // can reappear without defeating event-ID deduplication.
-  visibilityChanges(rows: ReadonlyMap<string, StudioEvent<"agent.state">>, complete: boolean) {
+  visibilityChanges(rows: ReadonlyMap<string, StudioEvent<"agent.state">>, complete: boolean, environmentId?: string) {
     const show = [...rows.keys()].filter((id) => this.hiddenThreads.has(id));
     const hide: string[] = [];
     // T3 deliberately excludes side chats and workflow steps from its list.
     // A thread known only from milestones cannot be inferred to be archived.
     if (complete) {
       for (const id of this.listedAt.keys()) {
+        if (this.agents.get(id)?.environmentId !== environmentId) continue;
         if (!rows.has(id) && !this.hiddenThreads.has(id)) {
           hide.push(id);
         }
@@ -367,6 +368,7 @@ export class LabStore {
     const modelLine = p.modelLine ?? priorModel?.modelLine;
     const next: Agent = {
       id: p.agentId,
+      ...(p.environmentId && { environmentId: p.environmentId }),
       kind: p.kind,
       modelFamily: p.modelFamily ?? priorModel?.modelFamily ?? defaultFamily(p.kind),
       ...(modelLine ? { modelLine } : {}),

@@ -14,8 +14,8 @@ function journalSize(path: string) {
 
 /** A cursor beyond the recovered journal could silently skip work. In that
  * case start from T3's current watermark and tell the reader about the gap. */
-export function readCheckpoint(path: string): Checkpoint {
-  const file = path + ".cursors";
+export function readCheckpoint(path: string, suffix = ""): Checkpoint {
+  const file = path + suffix + ".cursors";
   const missing = { cursors: {}, historyGapAt: new Date().toISOString() };
   const size = journalSize(path);
   if (!existsSync(file)) return size ? missing : { cursors: {} };
@@ -38,10 +38,10 @@ export function readCheckpoint(path: string): Checkpoint {
   }
 }
 
-export function writeCheckpoint(path: string, progress: Checkpoint): void {
+export function writeCheckpoint(path: string, progress: Checkpoint, suffix = ""): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + randomUUID() + ".tmp";
   const data = JSON.stringify({ bytes: journalSize(path), ...progress });
   writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
-  renameSync(temp, path + ".cursors");
+  renameSync(temp, path + suffix + ".cursors");
 }

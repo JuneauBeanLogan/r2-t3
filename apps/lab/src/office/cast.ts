@@ -1,3 +1,4 @@
+import { sourceName } from "./environment.ts";
 import type { Agent, LabState } from "@r2-t3/shared";
 import { BOT_IDS, type Bot, type Mood, type Zone } from "../bots.ts";
 import { selectedLine } from "./model.ts";
@@ -62,7 +63,7 @@ export function castThreads(state: LabState, previous: readonly ThreadActor[] = 
     return {
       agent,
       bot: {
-        id, threadLook: selectedLine(agent) ?? "generic", name: agent.name || role,
+        id, threadLook: selectedLine(agent) ?? "generic", name: sourceName(state, agent.environmentId, agent.name || role)!,
         role, zone, mood, label, task: label, brief: [], speech: null,
       },
     };

@@ -219,6 +219,17 @@ function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, pla
         <FlowTicket state={ticket} onOpen={() => { resume(); select("office"); }} />
       </div>
       <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
+      {lab.state.environments && (
+        <div className="host-health" role="status" aria-label="T3 environments">
+          {lab.state.environments.map(host => (
+            <span key={host.environmentId} data-live={lab.link === "live" && host.status === "live"}>
+              <bdi>{host.label}</bdi> · {lab.link === "live" ? host.status : "disconnected"}
+              {host.lastError && " · " + host.lastError}
+              {host.historyGapAt && " · History gap"}
+            </span>
+          ))}
+        </div>
+      )}
       <Compass tab={tab} tabs={tabs} select={select} unread={unread}
         peek={(view) => <Peek key={view} view={view} lab={lab} sample={sample} following={previewing} unread={unread} ticket={ticket} />} />
       <div className="panels">

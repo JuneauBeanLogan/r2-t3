@@ -1,3 +1,4 @@
+import { sourceName } from "./environment.ts";
 import { memo, useMemo, useState } from "react";
 import type { Agent, Approval, LabState, ThreadMilestone } from "@r2-t3/shared";
 import type { Link } from "../useLab.ts";
@@ -73,7 +74,10 @@ function reference(id: string) {
 function readThreads(state: LabState) {
   const threads: Thread[] = state.agents
     .filter((agent) => agent.kind === "t3-thread")
-    .map((agent) => ({ agent, pending: [], events: [] }));
+    .map((agent) => ({
+      agent: { ...agent, name: sourceName(state, agent.environmentId, agent.name)! },
+      pending: [], events: [],
+    }));
   const byId = new Map(threads.map((thread) => [thread.agent.id, thread]));
   for (const request of state.approvals) {
     if (isPending(request)) byId.get(request.agentId)?.pending.push(request);
@@ -87,7 +91,7 @@ function readThreads(state: LabState) {
     const visibleRef = ref && ref !== "redacted" ? ref : undefined;
     const thread = visibleRef ? byRef.get(visibleRef) : undefined;
     thread?.events.push(event);
-    return { event, label: thread?.agent.name ?? (visibleRef && reference(visibleRef)) };
+    return { event, label: thread?.agent.name ?? sourceName(state, event.environmentId, visibleRef && reference(visibleRef)) };
   });
   threads.sort((a, b) =>
     Number(needsAttention(b)) - Number(needsAttention(a)) || timestamp(b.agent.updatedAt) - timestamp(a.agent.updatedAt),

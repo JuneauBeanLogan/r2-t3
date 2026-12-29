@@ -1,7 +1,7 @@
 # R2-T3:
 **One Step Closer to JARVIS**
 
-See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 runs alongside one T3 environment and uses its public MCP endpoint. It never launches, messages or stops a T3 thread.
+See which [T3 Code](https://github.com/pingdotgg/t3code) threads need your attention, follow the work in progress, and answer requests in T3 Code. R2-T3 monitors one or more T3 environments through their public MCP endpoints. It never launches, messages or stops a T3 thread.
 
 **Activity** puts pending input and failed turns first. **Threads** lets you search by label, model, vendor or status and expand a row for recent events. Choose **Watch in The Office** to keep that thread in view as its status changes.
 
@@ -89,6 +89,21 @@ pnpm dev:t3
 
 Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T3_MCP_TOKEN` to skip sign-in. You manage that token’s lifetime. The regular `pnpm dev` and `pnpm start` commands never open an OAuth session. See the [configuration examples](./.env.example) and [security notes](./SECURITY.md).
 
+### Monitor several machines
+
+Set `T3_MCP_ENVIRONMENTS` to a JSON array in the bus process environment, then run `pnpm dev` or `pnpm start`. Each entry can include its own read-only `token`. Keep the array in a private secret store when it contains credentials. Fleet mode skips interactive sign-in and disables the single-source webhook.
+
+```json
+[
+  {"environmentId":"air","label":"Air","url":"https://air.example/mcp"},
+  {"environmentId":"fsd","label":"FSD","url":"https://fsd.example/mcp"}
+]
+```
+
+IDs and labels are visible to readers. Use unique, stable IDs containing letters, digits, dots, underscores or hyphens. Defaults are a hash of the endpoint and the host name, respectively. Alternatively, set `T3_MCP_URLS` to comma-separated endpoints. Only use a shared `T3_MCP_TOKEN` with that list if every destination should receive it. Leave single-host settings unset when using JSON. Only loopback endpoints may use HTTP.
+
+The authenticated `/api/state` and event stream include `environments`. Join agents and milestones by `environmentId`. A host is degraded until its first successful sync, live when synced, and stale after losing sync. The bus stays live while any host is live. Reordering hosts or rotating credentials preserves checkpoints. Changing membership, endpoints or IDs selects a separate journal and starts a new observation window.
+
 ### What you can see
 
 - **The Office.** Up to four characters represent threads and workflows. Requests take priority. A pinned thread stays on screen until you choose **Unpin** or it leaves the feed. Characters represent status and can change roles. Open T3 Code to review or act on a request.
@@ -99,7 +114,7 @@ Already have a read-only MCP OAuth access token? Supply both `T3_MCP_URL` and `T
 
 ## Test the Studio Bus simulator
 
-With `T3_MCP_URL` and `T3_MCP_TOKEN` unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.
+With all `T3_MCP_*` settings unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.
 
 A default `pnpm build` also produces a browser-only simulator in `apps/lab/dist`. A private build must opt in to a bus explicitly. See the [standalone build instructions](./CONTRIBUTING.md#standalone-lab).
 

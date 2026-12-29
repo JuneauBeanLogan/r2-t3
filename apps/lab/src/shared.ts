@@ -185,6 +185,7 @@ export interface Station {
 }
 
 export interface Agent {
+  environmentId?: string;
   id: string;
   kind: AgentKind;
   modelFamily: ModelFamily;
@@ -210,6 +211,7 @@ export interface AgentMessage {
 }
 
 export interface ThreadMilestone {
+  environmentId?: string;
   id: string;
   source: MilestoneSource | string;
   threadId: string | null;
@@ -263,6 +265,7 @@ export type StudioEvent<T extends StudioEventType = StudioEventType> = {
 
 export interface StudioEventPayload {
   "agent.state": {
+    environmentId?: string;
     agentId: string;
     kind: AgentKind;
     modelFamily?: ModelFamily;
@@ -289,6 +292,7 @@ export interface StudioEventPayload {
     nudge?: Required<NudgeRequest>;
   };
   "thread.milestone": {
+    environmentId?: string;
     source: string;
     threadId: string | null;
     projectId: string | null;
@@ -385,7 +389,16 @@ export const DEFAULT_FLEET: FleetNode[] = [
   },
 ];
 
+export interface EnvironmentHealth {
+  environmentId: string;
+  label: string;
+  status: "live" | "degraded" | "stale";
+  lastError?: string;
+  historyGapAt?: string;
+}
+
 export interface LabState {
+  environments?: EnvironmentHealth[];
   mode: "simulator" | "t3-live" | "t3-degraded";
   /** T3 could not replay an entire interval. Historical activity may be incomplete. */
   historyGapAt?: string;
