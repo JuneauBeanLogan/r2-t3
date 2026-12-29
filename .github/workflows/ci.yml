@@ -29,8 +29,12 @@ jobs:
       - name: Check the standalone lab contract
         run: cmp packages/shared/src/types.ts apps/lab/src/shared.ts
       - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - name: Self-test the revision, count and timing checks
+        run: node --test scripts/beta-checks.test.mjs
+      - name: Run all workspace tests on the checked-out revision
+        run: node scripts/beta-gate.mjs "$GITHUB_SHA"
+      # The workspace check above already covers all four packages. Only the lab emits assets.
+      - run: pnpm --filter @r2-t3/lab run bundle
       - run: pnpm run doctor
       - name: Run mobile browser tests
         if: matrix.node == 24

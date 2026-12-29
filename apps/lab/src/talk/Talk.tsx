@@ -12,7 +12,7 @@ import { filmDraft } from "./projector.ts";
 import { SummonStage, usePerformers, type Performer } from "./SummonStage.tsx";
 import { approvalLine, type Conversation, type Entry } from "./useConversation.ts";
 import { useDraft } from "./useDraft.ts";
-import { NO_EDITS, ordersFor, passedOn, sketch, toggled, type Board } from "./whiteboard.ts";
+import { NO_EDITS, ordersFor, passedOn, sketch, toggled, type Board, type Edits } from "./whiteboard.ts";
 import { Whiteboard } from "./Whiteboard.tsx";
 import "./talk.css";
 
@@ -62,26 +62,35 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
     field.current?.focus();
   }, [type, field]);
 
-  const [edits, setEdits] = useState(NO_EDITS);
+  const [editing, setEditing] = useState<{ revision: string; edits: Edits } | "review" | null>(null);
+  const revision = JSON.stringify([text, about]);
+  const changed = editing !== null && editing !== "review" && editing.revision !== revision;
+  const review = changed || editing === "review";
+  const edits = editing && editing !== "review" && !changed ? editing.edits : NO_EDITS;
   const [dismissed, setDismissed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const board = useMemo(() => sketch(text, about, edits), [text, about, edits]);
   const called = film?.addressed ? [] : board?.called ?? [];
+  const hiddenPlan = dismissed && board?.kind === "plan" && !film?.addressed;
   const open = board?.kind === "plan" && !dismissed && !film?.addressed;
   const jobs = open ? board.jobs.filter((job) => job.on) : [];
-  const connected = lab.link !== "reconnecting";
+  const connected = lab.mode === "simulator" && lab.link !== "reconnecting";
   const canSend = film?.addressed
     ? !film.hint && !draft.speech.listening
-    : connected && (!open || jobs.length > 0);
+    : connected && !review && !hiddenPlan && !draft.speech.listening && (!open || jobs.length > 0);
   const { performers, leave } = usePerformers(called);
 
-  // An empty field starts a clean board.
-  const blank = board === null;
-  useEffect(() => {
-    if (!blank) return;
-    setEdits(NO_EDITS);
-    setDismissed(false);
-  }, [blank]);
+  // A late voice correction cannot inherit an override, even if the old text returns.
+  useLayoutEffect(() => {
+    if (!text.trim()) {
+      setEditing(null);
+      setDismissed(false);
+    } else if (changed) {
+      setEditing("review");
+      setDismissed(false);
+      setCollapsed(false);
+    }
+  }, [changed, text]);
 
   // The last drawing stays up while the board folds away.
   const lastBoard = useRef<Board | null>(null);
@@ -113,8 +122,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
     }
     if (!board) return;
     const orders = open ? ordersFor(board) : [];
-    const edited = !board.goalOn || !board.outcomeOn || board.jobs.some((job) => !job.on || edits.owner.has(job.key));
-    const firm = orders.length > 0 && (how === "fire" || edited || (board.firm && !board.mixed));
+    const firm = orders.length > 0;
     const going = firm ? orders.map((order) => order.bot) : [];
     leave(
       [...new Set([...called, ...going])].map((bot): Performer => {
@@ -124,8 +132,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
     );
     send(text, draft.channel(), orders.length > 0 ? { orders, firm } : undefined);
     onSent();
-    // Firing keeps the microphone on, so the next order can follow in the same breath.
-    draft.clear(how === "fire");
+    draft.clear();
     // The button that had focus is folding away. On a touch screen, focusing the field would bring up the keyboard.
     if (how === "fire" && window.matchMedia("(hover: hover)").matches) draft.field.current?.focus();
   };
@@ -144,14 +151,29 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
                   setDismissed(true);
                   if (window.matchMedia("(hover: hover)").matches) draft.field.current?.focus();
                 }}
-                onToggle={(key) => setEdits((all) => toggled(all, key))}
-                onPass={(job) => setEdits((all) => passedOn(all, job))}
-                onFire={connected ? () => submit("fire") : undefined}
+                onToggle={(key) => setEditing({ revision, edits: toggled(edits, key) })}
+                onPass={(job) => setEditing({ revision, edits: passedOn(edits, job) })}
+                reviewing={review}
+                onFire={canSend && open ? () => submit("fire") : undefined}
               />
             </div>
           ) : null}
         </div>
       </div>
+      {hiddenPlan && !review && (
+        <div className="assignment-review">
+          <span role="status">The draft is tucked away. Nothing sent.</span>
+          <button type="button" onClick={() => setDismissed(false)}>Review draft</button>
+        </div>
+      )}
+      {review && !film?.addressed && (
+        <div className="assignment-review">
+          <span role="status">Assignment changed. Review again before sending.</span>
+          <button type="button" disabled={draft.speech.listening} onClick={() => setEditing(null)}>
+            {open ? "I’ve reviewed it" : "Clear old edits"}
+          </button>
+        </div>
+      )}
       <Stream
         entries={conversation.entries}
         thinking={conversation.thinking}

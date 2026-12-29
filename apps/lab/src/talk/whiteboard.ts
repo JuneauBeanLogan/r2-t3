@@ -1,5 +1,6 @@
 import { BOT_IDS, PROFILES, mentions, type BotId } from "../bots.ts";
 import { chatIntent } from "./converse.ts";
+import { question, routingNotice, simulatorOwner } from "./routing.ts";
 import { BOT_NAME, BOT_NAMES, sections } from "./summons.ts";
 
 /**
@@ -119,8 +120,10 @@ const FIELDS: Record<BotId, RegExp> = {
   muse: /\b(?:ui|ux|icons?|logos?|colou?rs?|palettes?|brand\w*|posters?|illustrat\w*|headlines?|taglines?|storyboards?|mood ?boards?|typography|fonts?|layouts?|mock-?ups?|wireframes?|animations?|visuals?|hero|banners?|landing pages?|headers?|footers?|buttons?|screens?|themes?|copy|splash|artwork|mascots?)\b/gi,
 };
 /** Some verbs settle it whatever the subject is. */
-const ALWAYS: Partial<Record<Kind, BotId>> = { build: "grokbot", test: "grokbot", ship: "grokbot", review: "claude", plan: "dot" };
-const USUALLY: Partial<Record<Kind, BotId>> = { design: "muse", write: "claude", make: "grokbot", fix: "grokbot" };
+const ALWAYS = {
+  build: "studio.build", test: "studio.build", ship: "studio.build", review: "studio.review", plan: "studio.plan",
+} as const;
+const USUALLY = { design: "studio.design", write: "studio.review", fix: "studio.build" } as const;
 
 const RESULTS: Record<Kind, string> = {
   design: "A design to look at",
@@ -136,7 +139,7 @@ const RESULTS: Record<Kind, string> = {
 };
 
 export interface Job {
-  /** Stays the same while the rest of the step is being typed, so edits stick to it. */
+  /** An override belongs to one exact draft, addressee and position. */
   key: string;
   verb: string;
   rest: string;
@@ -160,6 +163,7 @@ export interface Board {
   firm: boolean;
   /** Something besides steps is in there, like a question or "pause Muse". R2-T3 should read the whole message. */
   mixed: boolean;
+  needsReview: boolean;
 }
 
 /** What the user has changed on the board by tapping it. */
@@ -228,10 +232,10 @@ function resolve(rest: string, subject: string | null): string {
   return /^(?:this|that|these|those)$/i.test(rest) ? subject : rest;
 }
 
-function fit(verb: string, text: string): BotId {
+function fit(verb: string, text: string): BotId | undefined {
   const kind = KINDS.get(verb);
-  const settled = kind && ALWAYS[kind];
-  if (settled) return settled;
+  if (!kind) return;
+  if (kind in ALWAYS) return simulatorOwner(ALWAYS[kind as keyof typeof ALWAYS]);
   let best: BotId | null = null;
   let most = 0;
   let earliest = Infinity;
@@ -244,13 +248,20 @@ function fit(verb: string, text: string): BotId {
       earliest = first;
     }
   }
-  return best ?? (kind && USUALLY[kind]) ?? "dot";
+  if (best) return simulatorOwner("studio.assign", best);
+  if (kind in USUALLY) return simulatorOwner(USUALLY[kind as keyof typeof USUALLY]);
 }
 
 /** Reads the composer. `about` is the bot this message is already addressed to, if any. */
 export function sketch(input: string, about: BotId | null = null, edits: Edits = NO_EDITS): Board | null {
   const raw = input.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim();
   if (!raw) return null;
+  if (routingNotice(raw) || question(raw)) {
+    return {
+      kind: "aside", said: raw, jobs: [], called: [], goal: "", outcome: "",
+      goalOn: false, outcomeOn: false, firm: false, mixed: true, needsReview: false,
+    };
+  }
 
   // Lift out "so that people can sign in" and "by Friday" first, so the steps stay short.
   let due = "";
@@ -333,30 +344,37 @@ export function sketch(input: string, about: BotId | null = null, edits: Edits =
 
   const object = wanted ?? drafts.find((draft) => draft.verb && draft.rest && !/^(?:it|them|this|that|these|those)\b/i.test(draft.rest))?.rest ?? null;
   const subject = object && definite(object);
-  const seen = new Map<string, number>();
-  const jobs = drafts.map((draft): Job => {
+  const jobs = drafts.map((draft, index): Job => {
     const rest = draft.verb ? resolve(draft.rest, subject) : draft.rest;
-    const word = draft.verb || "step";
-    const count = (seen.get(word) ?? 0) + 1;
-    seen.set(word, count);
-    const key = `${word}-${count}`;
+    const key = JSON.stringify([input, about, index]);
     const note = draft.notes.join(". ");
     const owner = edits.owner.get(key);
+    const named = owner ? [owner] : draft.bots;
+    const suggested = named.length ? undefined : fit(draft.verb, [draft.verb, rest, note].join(" "));
+    const bots = suggested ? [suggested] : named;
+    if (!draft.verb || !rest || !bots.length || bots.some((id) => !simulatorOwner("studio.assign", id))) {
+      firm = false;
+    }
     return {
       key,
       verb: capital(draft.verb),
       rest: draft.verb ? rest : capital(rest),
       note,
-      bots: owner ? [owner] : draft.bots.length > 0 ? draft.bots : [fit(draft.verb, `${draft.verb} ${rest} ${note}`)],
+      bots,
       on: !edits.off.has(key),
     };
   });
+
+  const keys = new Set(jobs.map((job) => job.key));
+  const needsReview = [...edits.owner.keys(), ...edits.off].some((key) =>
+    key !== "goal" && key !== "outcome" && !keys.has(key),
+  );
 
   const goal = wanted ?? lead[0] ?? object ?? (jobs[0] ? titleOf(jobs[0]) : "");
   const last = jobs.filter((job) => job.on).at(-1) ?? jobs.at(-1);
   const result = aim || RESULTS[KINDS.get(last?.verb.toLowerCase() ?? "") ?? "change"];
   return {
-    kind: jobs.length > 0 ? "plan" : mixed || aside ? "aside" : called.length > 0 ? "call" : "forming",
+    kind: jobs.length > 0 && firm && !mixed ? "plan" : mixed || aside ? "aside" : called.length > 0 ? "call" : "forming",
     said: capital(raw),
     goal: capital(trimmed(goal.replace(/^(?:an?|some)\s+/i, ""))),
     goalOn: !edits.off.has("goal"),
@@ -364,8 +382,9 @@ export function sketch(input: string, about: BotId | null = null, edits: Edits =
     outcome: due ? `${result} ${due}` : result,
     outcomeOn: !edits.off.has("outcome"),
     called: [...new Set(called)],
-    firm,
+    firm: firm && !needsReview && !mixed,
     mixed,
+    needsReview,
   };
 }
 
@@ -394,6 +413,7 @@ export interface Order {
 
 /** One order per bot, covering everything that is switched on. */
 export function ordersFor(board: Board): Order[] {
+  if (board.kind !== "plan" || !board.firm || board.mixed || board.needsReview) return [];
   const work = new Map<BotId, Job[]>();
   for (const job of board.jobs) {
     if (!job.on) continue;

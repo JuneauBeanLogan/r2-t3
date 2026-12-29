@@ -170,6 +170,7 @@ class LocalLab {
   nudge(agentId: string, text: string): void {
     const member = CAST.find((item) => item.id === agentId);
     if (!member) throw new Error("that bot isn’t in the office");
+    if (this.isPaused(agentId)) throw new Error("resume this bot explicitly first");
     this.busyUntil.set(agentId, Date.now() + NUDGE_LENGTH_MS);
     this.patch(agentId, { status: "working", task: text, stationId: "code-bench" });
     this.commit();

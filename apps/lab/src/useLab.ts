@@ -1,3 +1,4 @@
+import { question, routingNotice, simulatorOwner } from "./talk/routing.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Approval, ApprovalDecision, LabState, StudioEvent } from "@r2-t3/shared";
 import { postApproval, postControl, postNudge, postStatus } from "./api.ts";
@@ -74,12 +75,14 @@ export function useLab(): Lab | { unavailable: boolean } {
 
   const nudge = useCallback(async (bot: BotId, text: string, channel: "text" | "voice") => {
     const { agent, link } = agentFor(bot);
-    if (link === "local") return localLab.nudge(agent.id, text);
+    if (!simulatorOwner("studio.assign", bot)) throw new Error("unknown simulator target");
+    const notice = routingNotice(text);
+    if (notice || question(text)) throw new Error(notice ?? "I read that as a question. Nothing sent.");
     if (agent.status === "taken-over") throw new Error("hand the computer back first");
-    if (agent.status === "paused") await setPaused(bot, false);
-    writable();
+    if (agent.status === "paused") throw new Error("resume this bot explicitly first");
+    if (link === "local") return localLab.nudge(agent.id, text);
     await postNudge(agent.id, text, channel);
-  }, [agentFor, setPaused, writable]);
+  }, [agentFor]);
 
   const resolve = useCallback(async (approvalId: string, decision: ApprovalDecision) => {
     if (writable().link === "local") throw new Error("the Studio Bus isn’t connected");

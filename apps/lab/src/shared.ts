@@ -6,7 +6,6 @@ export const AGENT_KINDS = [
   "muse",
   "duet",
   "astra",
-  "skydive",
   "t3-thread",
   "slack-bridge",
 ] as const;
@@ -40,6 +39,7 @@ export const STATION_IDS = [
   "review-desk",
   "build-bay",
   "computer-rig",
+  "studio-board",
   "slack-radio",
 ] as const;
 
@@ -92,6 +92,88 @@ export type MilestoneSource =
   | "workflow.run_paused"
   | "workflow.run_resumed"
   | "workflow.run_ended";
+
+/** Simulator availability is separate from any real service connection. */
+export type StudioCapability = "studio.assign" | "studio.plan" | "studio.review" | "studio.design" | "studio.build";
+export type ServiceCapability = `${string}.${string}`;
+export type Capability = StudioCapability | ServiceCapability;
+
+/** Host-normalized candidate, distinct from a third-party wire declaration. */
+export interface CapabilityManifest {
+  id: string;
+  vendor: string;
+  trustTier: "simulator" | "read-only" | "scoped-action";
+  capabilities: readonly Capability[];
+  requiresHumanApproval: readonly Capability[];
+  readCapabilities?: readonly ServiceCapability[];
+  connected: boolean;
+}
+
+/** A wire declaration describes a third party. It cannot grant access or occupy a studio seat. */
+export interface CapabilityDeclaration {
+  id: string;
+  vendor: string;
+  capabilities: readonly ServiceCapability[];
+  trust_tier: "read-only" | "scoped-action";
+  requires_human_approval: readonly ServiceCapability[];
+  connected: boolean;
+}
+
+export interface ServiceRequest {
+  vendor: string;
+  capability: ServiceCapability;
+  target: string;
+  environment: string;
+  providerId?: string;
+}
+
+/** Host-owned fixture policy. A provider cannot supply this part of the registry. */
+export interface ServiceGrant extends ServiceRequest {
+  providerId: string;
+  access: "read" | "action";
+  connected: boolean;
+}
+
+/** A run belongs to exactly one thread on one machine. Never use recency as identity. */
+export interface RunRef {
+  environmentId: string;
+  threadId: string;
+  runId: string;
+}
+
+export type BoardFamily = Exclude<ModelFamily, "studio" | "squad">;
+export interface SquadSeat {
+  agentId: string;
+  modelFamily: BoardFamily;
+  role: "builder" | "verifier" | "scout";
+}
+
+interface BoardEntry {
+  id: string;
+  topicId: string;
+  authorAgent: string;
+  modelFamily: ModelFamily;
+  source: "simulator" | "t3" | "bridge";
+  artifactRef: string;
+  text: string;
+  at: string;
+  hop: 1 | 2 | 3;
+}
+
+export type BoardCard = BoardEntry & (
+  | { type: "pitch" }
+  | { type: "critique"; replyToId: string; modelFamily: BoardFamily }
+  | { type: "squad_call"; lead: string; seats: [SquadSeat, SquadSeat, SquadSeat?]; gate: string; stopRule: string }
+  | { type: "receipt"; replyToId: string; run: RunRef; outcome: "passed" | "failed" | "partial" }
+  | { type: "decision"; replyToId: string }
+);
+
+/** A relationship between evidence and its review, independent of the renderer. */
+export interface CritiqueArc {
+  topicId: string;
+  targetCardId: string;
+  critiqueCardId: string;
+}
 
 export interface Station {
   id: StationId;
@@ -362,6 +444,14 @@ export const STATIONS: Station[] = [
     blurb: "Live screen peek, pause, take over, hand back.",
     x: 32,
     y: 52,
+  },
+  {
+    id: "studio-board",
+    name: "Studio Board",
+    short: "BOARD",
+    blurb: "Pin a draft, challenge an assumption and check the evidence.",
+    x: 50,
+    y: 80,
   },
   {
     id: "slack-radio",

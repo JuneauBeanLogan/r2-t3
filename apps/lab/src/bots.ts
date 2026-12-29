@@ -27,7 +27,7 @@ export const PROFILES: Record<BotId, Profile> = {
 /** What people call each bot, typed or as the microphone hears it. Regex source, for use with a trailing word break. */
 export const SPOKEN: Record<BotId, string> = {
   dot: "dot",
-  claude: "claude?|clawd|duet",
+  claude: String.raw`claude?(?:\s+duet)?|clawd|duet`,
   // The half-typed "grokb" counts too, so nobody flickers while a name is being finished.
   grokbot: String.raw`grok(?:[\s-]?b(?:ot?)?)?|egg[\s-]?bot`,
   muse: "muse",
@@ -72,8 +72,8 @@ export function placeName(zone: Zone, task = ""): string {
 export function findAgent(state: LabState, id: BotId): Agent | undefined {
   const { agentId, kind } = PROFILES[id];
   if (state.mode !== "simulator") return undefined;
-  return state.agents.find((agent) => agent.id === agentId && agent.kind === kind)
-    ?? state.agents.find((agent) => agent.kind === kind);
+  const matches = state.agents.filter((agent) => agent.id === agentId);
+  return matches.length === 1 && matches[0]?.kind === kind ? matches[0] : undefined;
 }
 
 export function botForAgent(state: LabState, agentId: string): BotId | null {
@@ -86,6 +86,7 @@ const STATION_ZONE: Record<StationId, Zone> = {
   "review-desk": "table",
   "build-bay": "nook",
   "slack-radio": "nook",
+  "studio-board": "board",
 };
 
 /** The task wins over the station, so "Sketching the API" goes to the whiteboard. */
