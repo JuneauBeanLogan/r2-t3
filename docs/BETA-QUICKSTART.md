@@ -16,9 +16,22 @@ Look for six passing tests and a JSON receipt with `"result":"PASS"`, four denie
 
 ## 2. Open the Mac monitor only with separate read access
 
-Have the owner load the approved `T3_MCP_ENVIRONMENTS` array from private storage on the Mac, with **read-only** grants for each host. See [Monitor several machines](../README.md#monitor-several-machines). Keep titles off and leave other T3 connection settings unset. Never paste credentials into a URL, chat or phone.
+1. Ask the owner to verify each MCP address and the existing `orchestration:read` grant for that machine. In your secret manager, store a JSON array with one object per machine. Each object needs `environmentId`, `label`, `mcpUrl` and, if required, its own `token` (the raw value without a Bearer prefix). Use HTTPS outside loopback.
+2. Have the secret manager inject that array into the Mac terminal as `T3_MCP_ENVIRONMENTS`. Leave `T3_MCP_TOKEN`, `T3_MCP_URL`, `T3_MCP_URLS` and title sharing unset. Never commit tokens, type them into a shell command or send them to the phone.
+3. Run `pnpm beta:preflight` and `pnpm beta:start --dry-run` offline. These check configuration only. With permission to contact those hosts, run `pnpm beta:preflight -- --live-probe`. For a sanitized report use `pnpm --silent beta:diagnose -- --live-probe --json`.
 
-Run `pnpm beta:preflight` and `pnpm beta:start --dry-run`. Resolve any failures before continuing. With separate approval for read-only access, run `pnpm beta:start` and open `http://127.0.0.1:5173` on the Mac. Check for **T3 · Read only** and the expected machines. Simulator means rehearsal. Stale means last known data. Degraded means a current view is unavailable. Stop if the source or access level is wrong.
+Each probe sends one read-only MCP `events/list` request per host with a three-second timeout and no retries or redirects. Match `host-1` to the first array entry, and so on.
+
+| Result | What to do |
+| --- | --- |
+| READY | HTTP 2xx. Confirm actual thread sync in the monitor. |
+| AUTH_REQUIRED | HTTP 401 or 403. Check that host’s approved read-only token in the injected array. |
+| UNREACHABLE | Check Tailscale, DNS and whether T3 MCP is listening on the configured host and port. |
+| HTTP_ERROR | Check the MCP path and service response, including any redirects. |
+
+Zero ready hosts fails the check. Partial availability warns. Resolve failures before launching. The Lab serves consolidated read-only state at `/api/state` and updates at `/api/events`. Live-control POST requests stay blocked with HTTP 405.
+
+With separate approval for read-only access, run `pnpm beta:start` and open `http://127.0.0.1:5173` on the Mac. Check for **T3 · Read only** and the expected machines. Simulator means rehearsal. Stale means last known data. Degraded means a current view is unavailable. Stop if the source or access level is wrong.
 
 ## 3. View privately on iPhone
 
@@ -28,4 +41,4 @@ Connect both devices to your private Tailscale network. This route needs an exis
 2. Add a **local** forward from iPhone `127.0.0.1:5173` to Mac `127.0.0.1:5173`. Keep the tunnel running.
 3. In Safari, open `http://127.0.0.1:5173`. Confirm the same read-only label and host states as on the Mac. If the tunnel sleeps, reconnect and reload.
 
-Keep the bus and lab on loopback. Never expose them through Funnel or a public proxy. The separate `studio:phone` workshop has no fleet connection. To finish, close Safari, disconnect the tunnel and press Control-C in the Mac terminal.
+Keep the bus and lab on loopback. Never expose them through Funnel or a public proxy. The separate `studio:phone` workshop has no fleet connection. To finish, close Safari, disconnect the tunnel and press Control-C in the Mac terminal. Run `unset T3_MCP_ENVIRONMENTS` when finished.

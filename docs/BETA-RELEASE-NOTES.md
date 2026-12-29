@@ -37,6 +37,14 @@ Run the available scripts with Node 24 from the project root.
 
 Keep the original manifest unchanged in trusted storage. It records the revision, selected working files and HOLD policy. It does not authenticate the publisher or cover the compiled app.
 
+### Optional live readiness check
+
+Offline preflight cannot confirm access. Have your secret manager inject `T3_MCP_ENVIRONMENTS` with a verified MCP address and approved `orchestration:read` token for each protected host. Never commit tokens. Follow the [private setup steps](./BETA-QUICKSTART.md#2-open-the-mac-monitor-only-with-separate-read-access).
+
+With permission, run `pnpm beta:preflight -- --live-probe` or `pnpm --silent beta:diagnose -- --live-probe --json`. READY means HTTP 2xx and still needs a sync check. AUTH_REQUIRED means check the grant (401/403). UNREACHABLE means check the service and port. HTTP_ERROR covers other responses. Zero ready hosts fails. Mixed results warn. Host numbers follow array order.
+
+The Lab combines read-only data at `/api/state` and streams updates at `/api/events`. Live-control POST requests remain blocked (405).
+
 ## Still to verify
 
 Browser emulation and local fixtures cannot establish physical iPhone behavior. Before wider release, verify Safari touch controls, sleep and reconnect, private Tailscale access and recovery on the actual Mac and fleet hardware. Record the device, revision and result. Public release and live control remain separate decisions.

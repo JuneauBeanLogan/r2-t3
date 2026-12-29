@@ -1,7 +1,7 @@
-// Offline only. Run from the project root before starting the Beta fleet.
+// Offline unless --live-probe is explicitly requested. Run from the project root before starting the Beta fleet.
 // Exit 1 blocks launch. WARN means the minimum is met with <25% headroom.
 import { readFileSync, statfsSync } from "node:fs";
-import { isIPv4 } from "node:net";
+import { hold, parseFleet, probeFleet, printTable } from "./beta-live-probe.mjs";
 import { parseArgs } from "node:util";
 
 const env = process.env;
@@ -30,30 +30,6 @@ function monitor() {
   return { message: "The lab entry contains the Studio Bus state and event clients." };
 }
 
-// Mirror the adapter's endpoint restrictions without loading TypeScript on Node 20.
-function endpoint(value) {
-  requireValid(typeof value === "string" && /^https?:\/\/[^/\\\s@?#]+\/mcp\/?$/i.test(value));
-  const url = new URL(value);
-  const local = url.hostname === "localhost" || url.hostname === "[::1]" ||
-    (isIPv4(url.hostname) && url.hostname.startsWith("127."));
-  requireValid((url.protocol === "https:" || local) && ["/mcp", "/mcp/"].includes(url.pathname));
-}
-
-function credential(token) {
-  requireValid(typeof token === "string" && /^[!-~]+$/.test(token));
-  requireValid(!/orchestration:(?!read$)/i.test(token));
-  // An advertised broader grant is a veto. Offline inspection cannot
-  // authenticate a JWT or determine the permissions of an opaque token.
-  const parts = token.split(".");
-  if (parts.length !== 3 || !parts[0].startsWith("eyJ")) return;
-  const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
-  for (const key of ["scope", "scopes", "scp"]) {
-    if (!(key in claims)) continue;
-    const scopes = Array.isArray(claims[key]) ? claims[key] : [claims[key]];
-    requireValid(scopes.length === 1 && scopes[0] === "orchestration:read");
-  }
-}
-
 function fleet(file) {
   let raw = env.T3_MCP_ENVIRONMENTS;
   if (file !== undefined) {
@@ -64,35 +40,7 @@ function fleet(file) {
       if (raw?.startsWith("'") && raw.endsWith("'")) raw = raw.slice(1, -1);
     }
   }
-  const entries = JSON.parse(raw);
-  requireValid(Array.isArray(entries) && entries.length);
-  const ids = new Set();
-  const tokens = new Set();
-  for (const entry of entries) {
-    requireValid(Object.keys(entry).every(key => ["environmentId", "label", "mcpUrl", "token"].includes(key)));
-    const { environmentId: id, label, mcpUrl, token } = entry;
-    requireValid(typeof id === "string" && /^[\w.-]{1,128}$/.test(id) && !ids.has(id));
-    ids.add(id);
-    requireValid(typeof label === "string" && label.trim() && label.length <= 255 && !/[\p{Cc}\p{Bidi_Control}]/u.test(label));
-    endpoint(mcpUrl);
-    if (token !== undefined) {
-      credential(token);
-      tokens.add(token);
-    }
-  }
-  for (const entry of entries) requireValid(!tokens.has(entry.label.trim()) && !tokens.has(entry.environmentId));
-  return { message: `${ids.size} host(s) configured. Confirm orchestration:read grants separately.` };
-}
-
-function hold() {
-  const unsafe = /^(?:T3_|STUDIO_BUS_|R2_|BETA_|LIVE_|ALLOW_|ENABLE_).*(?:WRIT|CONTROL|MUTAT|DISPATCH)/i;
-  const conflicts = ["STUDIO_BUS_TOKEN", "T3_MCP_URLS", "T3_MCP_URL", "T3_MCP_TOKEN",
-    "T3_ENVIRONMENT_ID", "T3_WEBHOOK_SECRET", "T3_SHOW_TITLES"];
-  requireValid(!Object.keys(env).some(key => env[key] && (unsafe.test(key) || conflicts.includes(key))));
-  for (const key of ["T3_MCP_SCOPE", "T3_MCP_SCOPES", "T3_SCOPE"]) {
-    requireValid(!env[key] || env[key] === "orchestration:read");
-  }
-  return { message: "Live control remains on HOLD." };
+  return parseFleet(raw);
 }
 
 function disk(minFreeGiB) {
@@ -107,8 +55,9 @@ function disk(minFreeGiB) {
   };
 }
 
-function main() {
-  const { values, tokens } = parseArgs({ tokens: true, options: {
+async function main() {
+  const { values, tokens } = parseArgs({ args: process.argv.slice(process.argv[2] === "--" ? 3 : 2), tokens: true, options: {
+    "live-probe": { type: "boolean" },
     json: { type: "boolean" }, "env-file": { type: "string" }, "min-free-gib": { type: "string" },
   } });
   requireValid(new Set(tokens.map(t => t.name)).size === tokens.length);
@@ -119,7 +68,11 @@ function main() {
     return { message: "Node meets the minimum of 20. Use Node 24 for the launcher." };
   }, "Node 20 or newer is required.", "nvm use 24");
   check("lab", monitor, "Lab build missing, unreadable or simulator-only.", build);
-  check("fleet", () => fleet(values["env-file"]), "Provide one valid fleet with unique IDs and read-only grants.",
+  let entries;
+  check("fleet", () => {
+    entries = fleet(values["env-file"]);
+    return { message: `${entries.length} host(s) configured. Confirm orchestration:read grants separately.` };
+  }, "Provide one valid fleet with unique IDs and read-only grants.",
     'unset T3_MCP_ENVIRONMENTS && node scripts/beta-preflight.mjs --env-file "$HOME/.config/r2-t3/fleet.json"');
   check("hold", hold, "Conflicting credentials, scopes or control settings. Keep live control on HOLD.",
     'env -i PATH="$PATH" node scripts/beta-preflight.mjs --env-file "$HOME/.config/r2-t3/fleet.json"');
@@ -128,10 +81,22 @@ function main() {
     return { message: "Both listeners target 127.0.0.1 only." };
   }, "Use the launcher's IPv4 loopback target.", "export STUDIO_BUS_HOST=127.0.0.1 LAB_HOST=127.0.0.1");
   check("disk", () => disk(Number(minimum)), "Cannot measure available space.", "df -h .");
+  if (!values["live-probe"] || !entries || checks.some(c => c.name === "hold" && c.status === "FAIL")) return;
+  const { hosts, status, ready } = await probeFleet(entries);
+  const hints = [];
+  if (hosts.some(h => h.status === "AUTH_REQUIRED")) {
+    hints.push("Supply an approved read-only token per host via T3_MCP_ENVIRONMENTS. Never commit tokens.");
+  }
+  if (hosts.some(h => h.status === "UNREACHABLE")) {
+    hints.push("Verify the T3 MCP service is listening on the configured host and port.");
+  }
+  if (hosts.some(h => h.status === "HTTP_ERROR")) hints.push("Check the MCP endpoint and service response.");
+  checks.push({ name: "live-probe", status, hosts, message: `${ready}/${hosts.length} hosts READY.`,
+    ...(hints.length && { fix: hints.join(" ") }) });
 }
 
 try {
-  main();
+  await main();
 } catch {
   checks.push({ name: "options", status: "FAIL", message: "Use a positive GiB minimum and supply each option once.",
     fix: rerun + " --json" });
@@ -143,6 +108,7 @@ if (process.argv.slice(2).includes("--json")) {
   console.log(`${status} — Beta preflight. Live control is on HOLD.`);
   for (const item of checks) {
     console.log(`${item.status} ${item.name} — ${item.message}`);
+    if (item.hosts) printTable(item.hosts);
     if (item.fix) console.log("  " + item.fix);
   }
 }

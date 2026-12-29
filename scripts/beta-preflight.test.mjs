@@ -1,3 +1,4 @@
+import { probeFixture } from "./beta-live-probe.fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ function fixture(t) {
   const dist = join(cwd, "apps/lab/dist");
   mkdirSync(join(dist, "assets"), { recursive: true });
   mkdirSync(join(cwd, "scripts"));
+  copyFileSync(new URL("./beta-live-probe.mjs", import.meta.url), join(cwd, "scripts/beta-live-probe.mjs"));
   copyFileSync(new URL("./beta-preflight.mjs", import.meta.url), join(cwd, "scripts/beta-preflight.mjs"));
   writeFileSync(join(dist, "index.html"), '<script type="module" src="/assets/main.js"></script>');
   const entry = join(dist, "assets/main.js");
@@ -47,7 +49,7 @@ function fixture(t) {
     for (const item of report.checks) if (item.status !== "PASS") assert(item.fix);
     return Object.fromEntries(report.checks.map(item => [item.name, item]));
   }
-  return { run, entry, file, dist };
+  return { cwd, run, entry, file, dist };
 }
 
 test("offline PASS in JSON and plain English, including Node 20 minimum", t => {
@@ -114,4 +116,28 @@ test("loopback only and no live-control overrides or credential output", t => {
     assert.equal(run("FAIL", { env: { [key]: secret } }).hold.status, "FAIL");
   }
   run("FAIL", { args: ["--write", secret] });
+});
+
+test("live preflight is opt-in, uses only discovery and never follows redirects or retries", async t => {
+  const { run, calls, entries } = await probeFixture(t, fixture(t).cwd, "beta-preflight");
+  await run({ live: false });
+  assert.equal(calls.length, 0);
+  const report = await run();
+  assert.equal(report.status, "WARN");
+  const check = report.checks.find(c => c.name === "live-probe");
+  assert.equal(check.message, "1/6 hosts READY.");
+  assert.deepEqual(check.hosts.map(row => row.status),
+    ["READY", "AUTH_REQUIRED", "AUTH_REQUIRED", "HTTP_ERROR", "HTTP_ERROR", "UNREACHABLE"]);
+  assert.deepEqual(calls.map(c => c.code).sort(), [200, 302, 401, 403, 503]);
+  const text = await run({ json: false, targets: entries.slice(1), exit: 1 });
+  assert.match(text, /0\/5 hosts READY/);
+  assert.match(text, /Never commit tokens/);
+  assert.match(text, /listening/);
+  assert.equal((await run({ targets: entries.slice(0, 1) })).status, "PASS");
+});
+
+test("invalid fleet prevents even the first live request", async t => {
+  const { run, calls, entries } = await probeFixture(t, fixture(t).cwd, "beta-preflight");
+  await run({ targets: [entries[0], { ...entries[1], scope: "write" }], exit: 1 });
+  assert.equal(calls.length, 0);
 });
