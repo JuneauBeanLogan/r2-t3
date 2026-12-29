@@ -1,9 +1,11 @@
 import {
   appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync,
-  mkdirSync, openSync, readSync, truncateSync,
+  mkdirSync, openSync, readSync, statSync,
 } from "node:fs";
+import { isUtf8 } from "node:buffer";
 import { dirname } from "node:path";
-import type { Agent, LabState, StudioEvent } from "@r2-t3/shared";
+import { atomicWrite, decodeImage, encodeImage, retentionPolicy, type JournalImage, type RetentionEnv } from "./journal.ts";
+import type { Agent, JournalHealth, LabState, StudioEvent } from "@r2-t3/shared";
 import { LabStore, TransitionError } from "./store.ts";
 import { newId, nowIso } from "./ids.ts";
 import { normalizeEvent } from "./normalize.ts";
@@ -33,10 +35,93 @@ export class StudioBus {
   private readonly recent: StudioEvent[] = [];
   private readonly logPath: string | null;
 
-  constructor(options: { logPath?: string | null; mode?: LabState["mode"] } = {}) {
+  private readonly retention: ReturnType<typeof retentionPolicy>;
+  private readonly reportJournal: boolean;
+  private readonly metrics: JournalHealth = {
+    bytes: 0, events: 0, compactions: 0, recoveredTails: 0, compactionFailed: false, overBudget: false,
+  };
+  private oldestWrite?: number;
+  private position = 0;
+
+  constructor(options: {
+    logPath?: string | null;
+    mode?: LabState["mode"];
+    retention?: RetentionEnv;
+    reportJournal?: boolean;
+    inspectOnly?: boolean;
+  } = {}) {
+    this.retention = retentionPolicy(options.retention);
+    this.reportJournal = !!options.reportJournal;
     this.store = new LabStore(options.mode);
     this.logPath = options.logPath ?? null;
-    if (this.logPath && existsSync(this.logPath)) this.replay(this.logPath);
+    if (this.logPath && existsSync(this.logPath)) this.replay(this.logPath, !!options.inspectOnly);
+  }
+
+  // Checkpoints count original committed bytes. Snapshot bytes never advance
+  // a cursor, even when the replacement is larger than the original file.
+  get journalPosition() { return this.position; }
+
+  get journalHealth(): JournalHealth | undefined {
+    if (!this.logPath) return undefined;
+    return { ...this.metrics, overBudget: this.metrics.bytes > this.retention.maxBytes };
+  }
+
+  private maintain(force = false) {
+    if (!this.logPath || (!force && !this.metrics.events)) return;
+    if (!force && this.metrics.events < this.retention.maxEvents && this.metrics.bytes < this.retention.maxBytes &&
+        Date.now() - this.oldestWrite! < this.retention.retentionMs) return;
+    try {
+      this.rewrite();
+    } catch {
+      // The append already committed. Keep serving it and retry on the next write.
+      this.metrics.compactionFailed = true;
+    }
+  }
+
+  compact() {
+    if (this.metrics.events) this.rewrite();
+  }
+
+  private rewrite() {
+    if (!this.logPath) return;
+    const now = Date.now();
+    const cutoff = now - this.retention.retentionMs;
+    let limit = Math.min(this.retention.maxEvents, Math.max(
+      this.seen.size, this.store.agents.size, this.store.approvals.size, MAX_RECENT,
+    ));
+    let data: JournalImage;
+    let contents: string;
+    // History can shrink to zero. Active state and unanswered requests always win.
+    do {
+      data = {
+        retention: this.retention, simulator: this.store.mode === "simulator", logicalBytes: this.position,
+        compactions: this.metrics.compactions + 1, compactedAt: new Date(now).toISOString(),
+        recoveredTails: this.metrics.recoveredTails,
+        seen: limit ? [...this.seen].slice(-limit) : [],
+        store: this.store.image(limit, cutoff),
+      };
+      contents = encodeImage(data);
+      if (Buffer.byteLength(contents) <= this.retention.maxBytes || !limit) break;
+      limit = Math.floor(limit / 2);
+    } while (true);
+    const synced = atomicWrite(this.logPath, contents);
+    this.loadImage(data);
+    this.metrics.bytes = Buffer.byteLength(contents);
+    this.metrics.compactionFailed = !synced;
+  }
+
+  private loadImage(data: JournalImage) {
+    this.store.restore(data.store);
+    this.position = data.logicalBytes;
+    this.metrics.compactions = data.compactions;
+    this.metrics.compactedAt = data.compactedAt;
+    this.metrics.recoveredTails = data.recoveredTails;
+    this.metrics.events = 0;
+    this.oldestWrite = undefined;
+    this.seen.clear();
+    for (const id of data.seen) this.seen.add(id);
+    // Expired SSE cursors resume from the new snapshot.
+    this.recent.length = 0;
   }
 
   subscribe(listener: BusListener): () => void {
@@ -99,6 +184,7 @@ export class StudioBus {
     }
 
     const accepted: StudioEvent[] = [];
+    let visibilityChanged = false;
     try {
       for (const event of events) {
         if (this.commit(event)) accepted.push(event);
@@ -125,17 +211,26 @@ export class StudioBus {
       if (visibility) {
         this.append({ id: newId("visibility"), at: nowIso(), type: "thread.visibility", ...visibility });
         this.store.applyVisibility(visibility);
-        if (!accepted.length) this.refreshView();
+        visibilityChanged = true;
       }
     } finally {
       // Share a single consistent snapshot across the batch, even when a later
       // append failed and only the first rows were committed.
+      this.maintain();
+      if (visibilityChanged && !accepted.length) this.refreshView();
       this.announce(accepted);
     }
   }
 
+  private duplicate(event: StudioEvent) {
+    // An archived agent can age out before its snapshot ID. A complete
+    // listing must still be able to reintroduce the identical row.
+    return this.seen.has(event.id) && !(event.type === "agent.state" &&
+      event.payload.snapshot && !this.store.agents.has(event.payload.agentId));
+  }
+
   private commit(event: StudioEvent): boolean {
-    if (this.seen.has(event.id)) return false;
+    if (this.duplicate(event)) return false;
 
     // Reject illegal transitions before appending. If the write fails, the same
     // id can be retried without exposing a state that cannot be replayed.
@@ -165,6 +260,7 @@ export class StudioBus {
 
   snapshot(): LabState {
     const state = this.store.snapshot();
+    if (this.logPath && (this.reportJournal || this.metrics.compactions)) state.journal = this.journalHealth;
     if (this.environments) state.environments = structuredClone(this.environments);
     return state;
   }
@@ -176,36 +272,73 @@ export class StudioBus {
     return index === -1 ? [] : structuredClone(this.recent.slice(index + 1));
   }
 
-  private replay(path: string): void {
-    for (const { line, number, tailOffset } of journalLines(path)) {
-      if (line.trim()) {
-        try {
-          const record: unknown = JSON.parse(line);
+  private replay(path: string, inspectOnly: boolean): void {
+    const stat = statSync(path);
+    this.metrics.bytes = stat.size;
+    let badLine = 0;
+    let valid = false;
+    let needsNewline = false;
+    let refreshImage = false;
+    for (const { row, number, length, terminated } of journalLines(path)) {
+      const line = isUtf8(row) ? row.toString("utf8") : null;
+      needsNewline = !terminated;
+      if (line !== null && !line.trim()) {
+        if (!badLine) this.position += length;
+        continue;
+      }
+      // A second record after a damaged one is interior corruption. Do
+      // not rewrite anything until the entire suffix has been checked.
+      if (badLine) throw new Error("Invalid Studio Bus journal record at line " + badLine);
+      try {
+        if (line === null) throw new Error("Invalid UTF-8");
+        const record = JSON.parse(line);
+        if (number === 1 && record?.type === "studio.snapshot") {
+          const image = decodeImage(record, this.store.mode === "simulator");
+          this.loadImage(image);
+          refreshImage = image.retention.maxEvents > this.retention.maxEvents ||
+            image.retention.maxBytes > this.retention.maxBytes ||
+            image.retention.retentionMs > this.retention.retentionMs ||
+            Date.now() - Date.parse(image.compactedAt) >= this.retention.retentionMs;
+        } else {
           if (!record || typeof record !== "object" || !("id" in record) || !("at" in record)) {
             throw new Error("missing journal identity");
           }
-          if ("type" in record && record.type === "thread.visibility" && "show" in record && "hide" in record) {
+          if (record.type === "thread.visibility") {
             this.store.applyVisibility(record);
           } else {
             const event = normalizeEvent(record);
-            if (!this.seen.has(event.id)) {
+            if (!this.duplicate(event)) {
               this.store.apply(event);
               this.remember(event);
             }
           }
-        } catch (error) {
-          // A process can stop partway through the last append. Never discard
-          // a complete record or skip a broken transition in the middle.
-          const prefix = '{"id":';
-          if (tailOffset !== undefined && error instanceof SyntaxError &&
-              (line.startsWith(prefix) || prefix.startsWith(line))) {
-            truncateSync(path, tailOffset);
-            return;
-          }
-          throw new Error(`Invalid Studio Bus journal record at line ${number}`);
+          this.oldestWrite ??= Number.isSafeInteger(record.writtenAt) ? record.writtenAt : stat.mtimeMs;
+          this.metrics.events++;
+          this.position += length;
         }
+        valid = true;
+      } catch (error) {
+        if (!valid || error instanceof TransitionError) {
+          throw new Error("Invalid Studio Bus journal record at line " + number);
+        }
+        badLine = number;
       }
-      if (tailOffset !== undefined) appendFileSync(path, "\n");
+    }
+    if (!valid && stat.size) throw new Error("Invalid Studio Bus journal record at line 1");
+    if (badLine) {
+      this.metrics.recoveredTails++;
+      if (!inspectOnly) {
+        // Commit the recovery and its counter together, including when
+        // the valid prefix consists solely of a previous snapshot.
+        this.rewrite();
+      }
+    } else if (!inspectOnly) {
+      if (needsNewline) {
+        appendFileSync(path, "\n");
+        this.metrics.bytes++;
+        if (this.metrics.events) this.position++;
+      }
+      this.maintain(refreshImage);
     }
   }
 
@@ -222,7 +355,14 @@ export class StudioBus {
     try {
       const start = fstatSync(fd).size;
       try {
-        appendFileSync(fd, `${JSON.stringify(event)}\n`);
+        const writtenAt = Date.now();
+        const record = JSON.stringify({ ...event, writtenAt }) + "\n";
+        appendFileSync(fd, record);
+        const length = Buffer.byteLength(record);
+        this.metrics.bytes = start + length;
+        this.metrics.events++;
+        this.position += length;
+        this.oldestWrite ??= writtenAt;
       } catch (error) {
         // A short write must not run into the next retry's JSON.
         ftruncateSync(fd, start);
@@ -239,26 +379,30 @@ export class StudioBus {
 function* journalLines(path: string) {
   const fd = openSync(path, "r");
   const chunk = Buffer.allocUnsafe(64 * 1024);
-  let tail = Buffer.alloc(0);
-  let offset = 0;
+  const parts: Buffer[] = [];
   let number = 0;
   try {
     for (;;) {
-      const count = readSync(fd, chunk);
+      const count = readSync(fd, chunk, 0, chunk.length, null);
       if (!count) break;
-      const bytes = tail.length ? Buffer.concat([tail, chunk.subarray(0, count)]) : chunk.subarray(0, count);
+      const bytes = chunk.subarray(0, count);
       let start = 0;
       for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, start)) {
-        yield { line: bytes.toString("utf8", start, end), number: ++number, tailOffset: undefined };
+        const last = bytes.subarray(start, end);
+        const row = parts.length ? Buffer.concat([...parts, last]) : last;
+        parts.length = 0;
+        yield { row, number: ++number, length: row.length + 1, terminated: true };
         start = end + 1;
       }
-      offset += start;
-      tail = Buffer.from(bytes.subarray(start));
+      if (start < count) parts.push(Buffer.from(bytes.subarray(start)));
     }
   } finally {
     closeSync(fd);
   }
-  if (tail.length) yield { line: tail.toString("utf8"), number: ++number, tailOffset: offset };
+  if (parts.length) {
+    const tail = Buffer.concat(parts);
+    yield { row: tail, number: ++number, length: tail.length, terminated: false };
+  }
 }
 
 // Subscribers run after commit. A broken stream must not cause a producer to

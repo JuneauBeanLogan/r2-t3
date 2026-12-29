@@ -1,3 +1,6 @@
+import { StudioBus } from "./bus.ts";
+import { journalLayout } from "./runtime.ts";
+import type { RetentionEnv } from "./journal.ts";
 import { spawnSync } from "node:child_process";
 import { parseEnvironments, T3McpClient, type EnvironmentConfig } from "@r2-t3/t3-adapter";
 
@@ -14,7 +17,8 @@ export interface DoctorReport {
   checks: DoctorCheck[];
 }
 
-export interface DoctorEnv extends EnvironmentConfig {
+export interface DoctorEnv extends EnvironmentConfig, RetentionEnv {
+  STUDIO_BUS_LOG?: string;
   STUDIO_BUS_TOKEN?: string;
   STUDIO_BUS_READ_TOKEN?: string;
   STUDIO_BUS_WRITE_TOKEN?: string;
@@ -92,6 +96,21 @@ export async function runDoctor(
       ? { id: "pnpm", level: "green", summary: `pnpm ${pnpmVersion}` }
       : { id: "pnpm", level: "red", summary: "pnpm is not on PATH" },
   );
+
+  try {
+    const { logPath, sources } = journalLayout(env);
+    const bus = new StudioBus({
+      logPath, mode: sources.length ? "t3-degraded" : "simulator", retention: env, inspectOnly: true,
+    });
+    const health = bus.journalHealth!;
+    checks.push({
+      id: "journal", level: health.recoveredTails || health.overBudget ? "amber" : "green",
+      summary: `${health.bytes} bytes, ${health.events} records since snapshot, ${health.compactions} compactions, ${health.recoveredTails} corrupt tails` +
+        (health.overBudget ? ", above byte budget" : ""),
+    });
+  } catch {
+    checks.push({ id: "journal", level: "red", summary: "Cannot validate journal or retention configuration" });
+  }
 
   const mcpUrl = env.T3_MCP_URL?.trim();
   if (env.T3_MCP_ENVIRONMENTS !== undefined || env.T3_MCP_URLS !== undefined) {

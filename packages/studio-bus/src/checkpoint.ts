@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { atomicWrite } from "./journal.ts";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { T3_MILESTONE_TYPES, type AdapterCursors } from "@r2-t3/t3-adapter";
 
@@ -14,10 +14,10 @@ function journalSize(path: string) {
 
 /** A cursor beyond the recovered journal could silently skip work. In that
  * case start from T3's current watermark and tell the reader about the gap. */
-export function readCheckpoint(path: string, suffix = ""): Checkpoint {
+export function readCheckpoint(path: string, suffix = "", position = journalSize(path)): Checkpoint {
   const file = path + suffix + ".cursors";
   const missing = { cursors: {}, historyGapAt: new Date().toISOString() };
-  const size = journalSize(path);
+  const size = position;
   if (!existsSync(file)) return size ? missing : { cursors: {} };
   try {
     const stored = JSON.parse(readFileSync(file, "utf8"));
@@ -38,10 +38,14 @@ export function readCheckpoint(path: string, suffix = ""): Checkpoint {
   }
 }
 
-export function writeCheckpoint(path: string, progress: Checkpoint, suffix = ""): void {
+export function writeCheckpoint(path: string, progress: Checkpoint, suffix = "", position = journalSize(path)): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = path + "." + randomUUID() + ".tmp";
-  const data = JSON.stringify({ bytes: journalSize(path), ...progress });
-  writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
-  renameSync(temp, path + suffix + ".cursors");
+  // A durable cursor must never precede the data it acknowledges.
+  if (position) {
+    const fd = openSync(path, "r+");
+    try { fsyncSync(fd); } finally { closeSync(fd); }
+  }
+  if (!atomicWrite(path + suffix + ".cursors", JSON.stringify({ bytes: position, ...progress }))) {
+    throw new Error("Could not sync checkpoint directory");
+  }
 }

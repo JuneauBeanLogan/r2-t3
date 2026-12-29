@@ -112,6 +112,22 @@ The authenticated `/api/state` and event stream include `environments`. Join age
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.
 
+### Journal retention and recovery
+
+Each Studio Bus journal has one writer. Set these positive decimal integers in its environment. Zero, fractions and unsafe integers stop startup.
+
+| Setting | Default | Rewrite trigger |
+| --- | ---: | --- |
+| `STUDIO_BUS_MAX_JOURNAL_EVENTS` | 10000 | Records since the last snapshot |
+| `STUDIO_BUS_MAX_JOURNAL_BYTES` | 16777216 | Total journal bytes, including the snapshot |
+| `STUDIO_BUS_RETENTION_MS` | 604800000 | Age of the oldest uncompacted write (7 days) |
+
+The bus checks limits on startup and after batches. It replaces the journal with a checksummed snapshot using a synced temporary file in the same directory. Leave space for both files during replacement. Keep cursor files with their journal. They track the original write position across rewrites. Legacy JSONL journals remain readable.
+
+Compaction trims history by event time, count and available bytes. Duplicate detection retains a bounded window of event IDs. Stream readers with expired cursors resume from the current state. Active agents and pending requests take priority over the byte target. If they alone exceed it, the bus reports `overBudget`. This target applies per journal, excluding cursor files and previous fleet configurations.
+
+Check `journal` on `/api/health` or `/api/state` for bytes, uncompacted records, compaction count and time, failure status and recovered tails. A failed replacement leaves the previous journal available for retry. Startup repairs one damaged final record after a valid prefix and persists the count. An invalid first record, damaged snapshot, illegal transition or interior corruption stops replay. Preserve the file for inspection before restoring a known-good copy. The journal check in `pnpm doctor` only inspects the file.
+
 ## Test the Studio Bus simulator
 
 With all `T3_MCP_*` settings unset, run `pnpm dev` and open [the lab](http://127.0.0.1:5173). Use **Talk** and **The Office** to test simulated tasks, pauses and approvals through the authenticated bus. Workshop scenes and sample monitor data are exclusive to the browser-only demo.

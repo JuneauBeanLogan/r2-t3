@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { environmentIdFromUrl, startAdapter, parseEnvironments, type AdapterHandle } from "@r2-t3/t3-adapter";
+import { environmentIdFromUrl, startAdapter, parseEnvironments, type AdapterHandle, type EnvironmentConfig } from "@r2-t3/t3-adapter";
 import type { EnvironmentHealth, StudioEvent } from "@r2-t3/shared";
 import { StudioBus } from "./bus.ts";
 import { readCheckpoint, writeCheckpoint } from "./checkpoint.ts";
@@ -19,15 +19,9 @@ export function journalPath(base: string, mcpUrl?: string, environmentId?: strin
   return `${base.replace(/\.jsonl$/, "")}.${scope}.jsonl`;
 }
 
-export async function startStudio(env: NodeJS.ProcessEnv) {
-  const port = Number(env.STUDIO_BUS_PORT ?? 8787);
-  const host = env.STUDIO_BUS_HOST?.trim() || "127.0.0.1";
+export function journalLayout(env: EnvironmentConfig & { STUDIO_BUS_LOG?: string }) {
   const sources = parseEnvironments(env);
   const fleet = env.T3_MCP_ENVIRONMENTS !== undefined || env.T3_MCP_URLS !== undefined;
-  const showTitles = sources.length > 0 && env.T3_SHOW_TITLES === "1";
-  if (showTitles && !["127.0.0.1", "::1", "localhost"].includes(host)) {
-    throw new Error("Titles require a local bus");
-  }
   const base = env.STUDIO_BUS_LOG?.trim() || ".r2-t3/studio-bus";
   // Reordering hosts or rotating credentials preserves progress. Changing
   // membership starts a separate journal so removed hosts cannot leak rows.
@@ -37,13 +31,24 @@ export async function startStudio(env: NodeJS.ProcessEnv) {
   const logPath = fleet
     ? base.replace(/\.jsonl$/, "") + ".fleet-" + digest(JSON.stringify([...identities].sort())) + ".jsonl"
     : journalPath(base, sources[0]?.mcpUrl, sources[0]?.environmentId);
-  const bus = new StudioBus({ mode: sources.length ? "t3-degraded" : "simulator", logPath });
+  return { logPath, suffixes: identities.map(identity => fleet ? "." + digest(identity) : ""), sources, fleet };
+}
+
+export async function startStudio(env: NodeJS.ProcessEnv) {
+  const port = Number(env.STUDIO_BUS_PORT ?? 8787);
+  const host = env.STUDIO_BUS_HOST?.trim() || "127.0.0.1";
+  const { logPath, suffixes, sources, fleet } = journalLayout(env);
+  const showTitles = sources.length > 0 && env.T3_SHOW_TITLES === "1";
+  if (showTitles && !["127.0.0.1", "::1", "localhost"].includes(host)) {
+    throw new Error("Titles require a local bus");
+  }
+  const bus = new StudioBus({ mode: sources.length ? "t3-degraded" : "simulator", logPath, retention: env, reportJournal: true });
   const display: PublicDisplay = {};
   const titles = new Map<string, string>();
   if (showTitles) display.titles = titles;
   const monitors = sources.map((source, index) => {
-    const suffix = fleet ? "." + digest(identities[index]!) : "";
-    const checkpoint = readCheckpoint(logPath, suffix);
+    const suffix = suffixes[index]!;
+    const checkpoint = readCheckpoint(logPath, suffix, bus.journalPosition);
     const health: EnvironmentHealth = {
       environmentId: source.environmentId, label: source.label, status: "degraded",
       historyGapAt: checkpoint.historyGapAt,
@@ -81,7 +86,7 @@ export async function startStudio(env: NodeJS.ProcessEnv) {
     adapters.set(source.environmentId, startAdapter({
       ...source,
       initialCursors: checkpoint.cursors,
-      onCursors: cursors => writeCheckpoint(logPath, { cursors, historyGapAt: health.historyGapAt }, suffix),
+      onCursors: cursors => writeCheckpoint(logPath, { cursors, historyGapAt: health.historyGapAt }, suffix, bus.journalPosition),
       onGap: () => {
         display.historyGapAt = health.historyGapAt = new Date().toISOString();
         if (health.status === "live") health.status = "stale";

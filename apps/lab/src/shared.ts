@@ -397,7 +397,18 @@ export interface EnvironmentHealth {
   historyGapAt?: string;
 }
 
+export interface JournalHealth {
+  bytes: number;
+  events: number;
+  compactions: number;
+  compactedAt?: string;
+  recoveredTails: number;
+  compactionFailed: boolean;
+  overBudget: boolean;
+}
+
 export interface LabState {
+  journal?: JournalHealth;
   environments?: EnvironmentHealth[];
   mode: "simulator" | "t3-live" | "t3-degraded";
   /** T3 could not replay an entire interval. Historical activity may be incomplete. */

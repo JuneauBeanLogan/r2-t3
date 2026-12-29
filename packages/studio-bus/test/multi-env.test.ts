@@ -65,8 +65,9 @@ function fixture() {
     rmSync(dir, { recursive: true, force: true });
     expect(unexpected).toEqual([]);
   });
-  async function start(order = hosts.slice(0, 3)) {
+  async function start(order = hosts.slice(0, 3), maxEvents?: string) {
     studio = await startStudio({
+      STUDIO_BUS_MAX_JOURNAL_EVENTS: maxEvents,
       STUDIO_BUS_PORT: "0", STUDIO_BUS_LOG: join(dir, "bus"), STUDIO_BUS_READ_TOKEN: "viewer",
       T3_SHOW_TITLES: "1",
       T3_MCP_ENVIRONMENTS: JSON.stringify(order.map(host => ({
@@ -162,4 +163,24 @@ it("replays a seeded six-host journal with independent cursors after reordering"
   await f.start(["air"]);
   await f.probe("air");
   expect((await f.state()).agents.map(a => a.environmentId)).toEqual(["air"]);
+});
+
+it("resumes all six checkpoints and pending requests across repeated automatic compactions", async () => {
+  const f = fixture();
+  await f.start(hosts, "5");
+  await f.probe(...hosts);
+  for (const [i, host] of hosts.entries()) f.counts.set(host, i + 1);
+  await f.probe(...hosts);
+  const before = await f.state();
+  expect(before.journal!.compactions).toBeGreaterThan(2);
+  expect(before.approvals).toHaveLength(21);
+  await f.stop();
+  f.cursors.clear();
+  await f.start([...hosts].reverse(), "5");
+  await f.probe(...hosts);
+  const after = await f.state();
+  expect(after.historyGapAt).toBeUndefined();
+  expect(after.agents).toEqual(before.agents);
+  expect(after.approvals).toEqual(before.approvals);
+  for (const [i, host] of hosts.entries()) expect(f.cursors.get(host)).toBe(host + "." + (i + 1));
 });
