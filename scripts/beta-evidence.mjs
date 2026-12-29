@@ -1,3 +1,12 @@
+const extraTestRoots = { "packages/studio-bus": ["examples/"] };
+
+/** Map tracked repo files to the test suites expected for one workspace package. */
+export function packageTests(dir, files) {
+  const prefixes = [dir + "/", ...(extraTestRoots[dir] ?? [])];
+  return files.filter((path) =>
+    prefixes.some((prefix) => path.startsWith(prefix)) && /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path));
+}
+
 /** Check the tested tree, including staged and untracked source changes. */
 export function verifyHead(expected, actual, changes) {
   if (typeof expected !== "string" || !/^[0-9a-f]{40}$/.test(expected) || actual !== expected || changes !== "") {

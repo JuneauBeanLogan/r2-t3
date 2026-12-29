@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyHead, verifyTests } from "./beta-evidence.mjs";
+import { packageTests, verifyHead, verifyTests } from "./beta-evidence.mjs";
 import { abba, trials } from "./beta-abba.mjs";
 
 const A = "a".repeat(40);
@@ -36,6 +36,38 @@ test("requires fresh passing work in every expected file, even when the process 
   assert.throws(() => run(valid, 0, [file, "/fixture/other.test.ts"]));
   assert.throws(() => run(valid, 0, ["/different/talk/routing.test.ts"]));
   assert.throws(() => verifyTests([file], 0, ""));
+});
+
+test("includes studio-bus examples tests while failing closed on unexpected suites", () => {
+  const tracked = [
+    "packages/studio-bus/test/board-contract.test.ts",
+    "examples/custom-agent-adapter.test.ts",
+    "examples/README.md",
+    "apps/lab/src/talk/routing.test.ts",
+  ];
+  assert.deepEqual(packageTests("packages/studio-bus", tracked), [
+    "packages/studio-bus/test/board-contract.test.ts",
+    "examples/custom-agent-adapter.test.ts",
+  ]);
+  assert.deepEqual(packageTests("apps/lab", tracked), ["apps/lab/src/talk/routing.test.ts"]);
+  const exampleFile = "/fixture/examples/custom-agent-adapter.test.ts";
+  const unexpectedFile = "/fixture/examples/untracked.test.ts";
+  const okWithExample = {
+    ...valid, numTotalTests: 2, numPassedTests: 2,
+    testResults: [
+      valid.testResults[0],
+      { name: exampleFile, status: "passed", assertionResults: [{ fullName: "example passes", status: "passed" }] },
+    ],
+  };
+  assert.equal(verifyTests([file, exampleFile], 0, JSON.stringify(okWithExample)), 2);
+  const withUnexpected = {
+    ...okWithExample, numTotalTests: 3, numPassedTests: 3,
+    testResults: [
+      ...okWithExample.testResults,
+      { name: unexpectedFile, status: "passed", assertionResults: [{ fullName: "rogue", status: "passed" }] },
+    ],
+  };
+  assert.throws(() => verifyTests([file, exampleFile], 0, JSON.stringify(withUnexpected)));
 });
 
 test("ABBA separates surfaces and refuses partial, reordered or invented timings", () => {

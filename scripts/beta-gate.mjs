@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyHead, verifyTests } from "./beta-evidence.mjs";
+import { packageTests, verifyHead, verifyTests } from "./beta-evidence.mjs";
 
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -11,7 +11,7 @@ function checkTree() {
   return verifyHead(expected, git("rev-parse", "HEAD").trim(), git("status", "--porcelain=v1", "--untracked-files=all"));
 }
 checkTree();
-const files = git("ls-files", "-z", "--", "apps", "packages").split("\0").filter(Boolean);
+const files = git("ls-files", "-z", "--", "apps", "packages", "examples").split("\0").filter(Boolean);
 const required = [
   "apps/lab/src/talk/routing.test.ts", "apps/lab/src/talk/capabilities.test.ts",
   "apps/lab/src/talk/rehearse.test.ts", "packages/studio-bus/test/board-contract.test.ts",
@@ -22,7 +22,7 @@ const counts = {};
 for (const manifest of files.filter((path) => /^(?:apps|packages)\/[^/]+\/package\.json$/.test(path))) {
   const pkg = JSON.parse(readFileSync(resolve(root, manifest), "utf8"));
   const dir = manifest.slice(0, -"/package.json".length);
-  const tests = files.filter((path) => path.startsWith(dir + "/") && /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path));
+  const tests = packageTests(dir, files);
   if (!pkg.scripts?.test && tests.length === 0) continue;
   if (pkg.scripts?.test !== "vitest run" || !tests.length) throw new Error("Review test coverage for " + dir);
   checkTree();
