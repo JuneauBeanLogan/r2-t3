@@ -118,6 +118,10 @@ In **Activity** or **Threads**, swipe the host row and tap a machine to filter. 
 
 Expand a live thread and tap **Copy thread reference** to copy its environment-scoped `t3-thread://` identifier. This opaque reference is for matching observations in R2-T3. It contains no endpoint or credentials and does not open a T3 session. Review requests in T3 Code.
 
+**Fleet insights** shows the age of each host’s last successful sync in the current bus session. An outage keeps that time until recovery. The summary counts working threads, threads with pending approvals and blocked threads across the entire fleet, regardless of the selected filter.
+
+**Copy sanitized fleet snapshot** exports relative ages, host states, counts, journal flags and the four board rules. It preserves the six known fleet names and replaces other labels with numbered aliases. If clipboard access is unavailable, select the JSON in the read-only field. No report is sent anywhere.
+
 ### Journal retention and recovery
 
 Each Studio Bus journal has one writer. Set these positive decimal integers in its environment. Zero, fractions and unsafe integers stop startup.

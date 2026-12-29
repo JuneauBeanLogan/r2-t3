@@ -392,6 +392,7 @@ export const DEFAULT_FLEET: FleetNode[] = [
 ];
 
 export interface EnvironmentHealth {
+  lastSyncAt?: string;
   environmentId: string;
   label: string;
   status: "live" | "degraded" | "stale";
