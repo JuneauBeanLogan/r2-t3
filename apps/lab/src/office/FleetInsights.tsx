@@ -93,7 +93,7 @@ export function OpsEfficiency({ telemetry }: { telemetry: ReturnType<typeof anal
   const { hosts, signals, hints } = telemetry;
   const count = Object.values(signals).reduce((sum, n) => sum + n, 0);
   return <section aria-label="Ops Efficiency" className="ops-efficiency">
-    <h3>Ops Efficiency · {count} {count === 1 ? "signal" : "signals"}</h3>
+    <strong className="ops-title">Ops Efficiency · {count} {count === 1 ? "signal" : "signals"}</strong>
     <p>Recent milestone gaps · median / p95. Completion share excludes unknown outcomes.</p>
     {!hosts.length && <p>No milestones observed yet.</p>}
     <ol aria-label="Host efficiency" tabIndex={0}>

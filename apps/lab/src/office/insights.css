@@ -33,7 +33,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.ops-efficiency h3 { margin: 8px 0 4px; font-size: 14px; color: var(--ink); }
+.ops-efficiency .ops-title { display: block; margin: 8px 0 4px; font-size: 14px; color: var(--ink); }
 .ops-efficiency ol {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 206px), 1fr));
