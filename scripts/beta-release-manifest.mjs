@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
-const contracts = ["packages/shared/src/types.ts", "apps/lab/src/shared.ts"];
+const contracts = ["package.json", "packages/shared/src/types.ts", "apps/lab/src/shared.ts"];
 const patterns = {
-  scripts: /^(?:beta-.*|fleet-init)\.mjs$/s,
+  scripts: /^(?:beta-.*|fleet-init(?:\.test)?)\.mjs$/s,
   docs: /^BETA-.*\.md$/s,
 };
 

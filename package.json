@@ -10,6 +10,14 @@
     "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
   },
   "scripts": {
+    "beta:init": "node scripts/fleet-init.mjs",
+    "beta:preflight": "node scripts/beta-preflight.mjs",
+    "beta:smoke": "node scripts/beta-smoke.mjs",
+    "beta:start": "node scripts/beta-fleet-start.mjs",
+    "beta:check": "node scripts/beta-release-check.mjs",
+    "beta:diagnose": "node scripts/beta-diagnose.mjs",
+    "beta:manifest": "node scripts/beta-release-manifest.mjs",
+    "beta:gate": "node scripts/beta-gate.mjs",
     "studio": "pnpm --filter @r2-t3/lab exec vite --mode studio",
     "studio:flow": "pnpm --filter @r2-t3/lab exec vite --mode flow",
     "studio:phone": "node apps/lab/studio-phone.mjs",

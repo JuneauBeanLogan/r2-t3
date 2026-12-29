@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const scripts = ["beta-checks", "fleet-init", "beta-smoke", "beta-fleet-start", "beta-preflight"];
+const scripts = ["beta-checks", "fleet-init", "beta-smoke", "beta-fleet-start", "beta-preflight",
+  "beta-diagnose", "beta-release-manifest", "beta-scripts", "beta-release-check"];
 const source = path => readFileSync(new URL("../" + path, import.meta.url));
 const child = (program, args) => spawnSync(program, args, {
   cwd: root, env: { PATH: process.env.PATH }, encoding: "utf8",
@@ -118,7 +119,9 @@ function main() {
   let sha = null;
   let requireAll = false;
   check("options", () => {
-    const { values } = parseArgs({ options: { json: { type: "boolean" }, "require-all": { type: "boolean" } } });
+    // pnpm forwards an explicit separator. Keep subsequent options strict.
+    const args = process.argv.slice(process.argv[2] === "--" ? 3 : 2);
+    const { values } = parseArgs({ args, options: { json: { type: "boolean" }, "require-all": { type: "boolean" } } });
     requireAll = !!values["require-all"];
   });
   check("revision", () => { sha = revision(); cleanCheckout(); });
