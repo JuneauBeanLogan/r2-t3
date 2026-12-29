@@ -40,6 +40,23 @@
   font-weight: 650;
 }
 .fire:not(:disabled) { color: #08231f; background: var(--mint); }
+.assignment-review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px var(--gutter);
+  font-size: 14px;
+}
+.assignment-review button {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  color: var(--mint);
+  border: 1px solid currentColor;
+  border-radius: 12px;
+}
 .board .icon-button { color: var(--soft); }
 .board .icon-button:focus-visible { outline-offset: -2px; }
 

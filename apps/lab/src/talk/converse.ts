@@ -2,6 +2,7 @@ import type { ApprovalDecision, LabState } from "@r2-t3/shared";
 import { BOT_IDS, PROFILES, SPOKEN, describe, mentions, type Bot, type BotId } from "../bots.ts";
 import type { BotApproval, Link } from "../useLab.ts";
 import { sections } from "./summons.ts";
+import { question, routingNotice, simulatorOwner } from "./routing.ts";
 
 /**
  * R2-T3's side of the conversation. The Studio Bus has no chat endpoint, so questions are answered
@@ -93,18 +94,20 @@ function clean(task: string): string {
 }
 
 function handOff(ids: BotId[], task: string, context: Context, reason = ""): Turn {
-  const present = ids.filter((id) => context.bots.find((bot) => bot.id === id)?.mood !== "away");
+  const present = ids.filter((id) => simulatorOwner("studio.assign", id) === id &&
+    context.bots.some((bot) => bot.id === id && bot.mood !== "away"));
   if (present.length === 0) {
     return say(`I can’t reach ${list(ids)}. There’s been no check-in on the Studio Bus yet.`);
   }
   const text = clean(task);
-  const woken = present.filter((id) => context.bots.find((bot) => bot.id === id)?.mood === "paused");
-  const parts = [`${reason}I passed that to ${list(present)}.`];
-  if (woken.length > 0) {
-    parts.push(`${list(woken)} ${woken.length === 1 ? "was" : "were"} paused, so this starts things up again.`);
+  if (!/^(?:Coffee run|Huddling)$/i.test(text) && (!VERB.test(text) || !/\s+\S/.test(text))) {
+    return { ...say("I couldn’t parse that. Nothing sent."), lost: true };
+  }
+  if (present.some((id) => context.bots.some((bot) => bot.id === id && bot.mood === "paused"))) {
+    return say("A selected bot is paused. Resume it explicitly before assigning work. Nothing sent.");
   }
   return say(
-    parts.join(" "),
+    `${reason}I passed that to ${list(present)}.`,
     present.length === 1 ? present[0]! : null,
     present.map((bot) => ({ do: "nudge", bot, text })),
   );
@@ -176,19 +179,42 @@ const NEXT_INSTRUCTION = new RegExp(
   "i",
 );
 
+/** A newly pending action must never inherit a queued voice or keyboard answer. */
+export function samePendingRequest(before: BotApproval[], current: BotApproval[]): boolean {
+  const now = current.filter((item) => item.status === "pending");
+  if (before.length !== 1 || now.length !== 1) return false;
+  const a = before[0]!;
+  const b = now[0]!;
+  return a.status === "pending" && a.id === b.id && a.requestedAt === b.requestedAt &&
+    a.agentId === b.agentId && a.bot === b.bot && a.stationId === b.stationId &&
+    a.title === b.title && a.detail === b.detail && a.command === b.command;
+}
+
 export function converse(input: string, context: Context): Turn {
-  if (context.mode !== "simulator") return say(connection(context));
+  if (context.mode !== "simulator" || context.link === "reconnecting") return say(connection(context));
+  const notice = routingNotice(input);
+  if (notice) return say(notice);
   const turns = input
     .split(NEXT_INSTRUCTION)
     .flatMap(sections)
     .map(({ bots, text }) => (bots.length > 0 ? answerCall(bots, text, context) : converseOne(text, context)));
+  if (turns.length === 0 || turns.some((turn) => turn.lost)) {
+    return { ...say("I couldn’t parse that. Nothing sent."), lost: true };
+  }
+  if (question(input) && turns.some((turn) => turn.steps.length > 0)) {
+    return say("I read that as a question. Nothing sent.");
+  }
   if (turns.length === 1) return turns[0]!;
+  const actions = turns.flatMap((turn) => turn.steps);
+  if (actions.length > 1 && (actions.some((step) => step.do === "resolve") ||
+      new Set(actions.map((step) => step.do)).size > 1)) {
+    return say("Please review one kind of action at a time. Nothing sent.");
+  }
   return {
     text: turns.map((turn) => turn.text).join(" "),
-    steps: turns.flatMap((turn) => turn.steps),
+    steps: actions,
     topic: turns.at(-1)!.topic,
     waiting: turns.at(-1)!.waiting,
-    lost: turns.every((turn) => turn.lost),
   };
 }
 
@@ -224,7 +250,7 @@ function converseOne(input: string, context: Context): Turn {
 
   // Use the same explicit decision in the simulator as on an approval card.
   const pending = context.approvals.filter((approval) => approval.status === "pending");
-  const verdict = /^(approve(d)?( it| that)?|yes,? approve( it)?|go ahead)[.!]*$/i.test(text)
+  const verdict = /^(approve(d)?( it| that)?|yes,? approve( it)?)[.!]*$/i.test(text)
     ? "approve"
     : /^(deny( it| that)?|denied|reject( it| that)?|no,? (deny|reject)( it)?|don'?t approve( it)?)[.!]*$/i.test(text)
       ? "deny"
@@ -336,7 +362,8 @@ function converseOne(input: string, context: Context): Turn {
 
   // An instruction with nobody named goes to whoever suits it.
   if (VERB.test(text) && !QUESTION.test(text)) {
-    const fit = FIT.find(([, pattern]) => pattern.test(text))?.[0] ?? "dot";
+    const fit = FIT.find(([, pattern]) => pattern.test(text))?.[0] ?? (/^plan\b/i.test(text) ? "dot" : undefined);
+    if (!fit) return { ...say("I couldn’t parse that. Nothing sent."), lost: true };
     const reason = fit === "dot" ? "Dot plans the work, so " : `That’s ${PROFILES[fit].name}’s kind of thing, so `;
     return handOff([fit], text, context, reason);
   }

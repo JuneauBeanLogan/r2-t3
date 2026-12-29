@@ -37,6 +37,7 @@ export function Whiteboard({
   onDismiss,
   onToggle,
   onPass,
+  reviewing,
   onFire,
 }: {
   board: Board;
@@ -45,6 +46,7 @@ export function Whiteboard({
   onDismiss: () => void;
   onToggle: (key: string) => void;
   onPass: (job: Job) => void;
+  reviewing: boolean;
   onFire?: () => void;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ export function Whiteboard({
     <section className="board" aria-label="Whiteboard" data-collapsed={collapsed}>
       <header>
         <div className="board-title">
-          <h2>Whiteboard</h2>
+          <h2>Draft · Simulator</h2>
           <p role="status">{summary(board)}</p>
         </div>
         <button type="button" className="solid fire" disabled={!ready || !onFire} onClick={onFire}>
@@ -127,13 +129,14 @@ export function Whiteboard({
               </div>
             ) : null}
             {drawing.goal ? (
-              <EndNode className="goal" label="Goal" text={board.goal} on={board.goalOn} spot={drawing.goal} onToggle={() => onToggle("goal")} />
+              <EndNode disabled={reviewing} className="goal" label="Goal" text={board.goal} on={board.goalOn} spot={drawing.goal} onToggle={() => onToggle("goal")} />
             ) : null}
             {board.jobs.map((job, index) => (
               <button
                 key={`job-${index}`}
                 type="button"
                 className="node job"
+                disabled={reviewing}
                 aria-pressed={job.on}
                 aria-label={`Step ${index + 1}: ${[titleOf(job), job.note].filter(Boolean).join(". ")}`}
                 title={[titleOf(job), job.note].filter(Boolean).join(". ")}
@@ -152,10 +155,11 @@ export function Whiteboard({
                 key={`owner-${index}`}
                 type="button"
                 className="node owner"
+                disabled={reviewing}
                 data-bot={job.bots.length === 1 ? job.bots[0] : undefined}
                 data-off={!job.on}
                 aria-label={`${namesOf(job.bots)} on step ${index + 1}. Change bot`}
-                title="Tap to change bot"
+                title={reviewing ? "Review the new assignment first" : "Tap to change bot"}
                 style={place(drawing.owners[index]!)}
                 onClick={() => onPass(job)}
               >
@@ -167,6 +171,7 @@ export function Whiteboard({
             ))}
             {drawing.outcome ? (
               <EndNode
+                disabled={reviewing}
                 className="outcome-node"
                 label="Outcome"
                 text={board.outcome}
@@ -178,7 +183,7 @@ export function Whiteboard({
           </div>
         ) : null}
       </div>
-      {!collapsed && board.kind === "plan" ? <p className="board-hint">Tap a step to skip it, or a bot to swap it.</p> : null}
+      {!collapsed && !reviewing && board.kind === "plan" ? <p className="board-hint">Tap a step to skip it, or a bot to swap it.</p> : null}
     </section>
   );
 }
@@ -188,6 +193,7 @@ function place(spot: Spot): CSSProperties {
 }
 
 function EndNode({
+  disabled,
   className,
   label,
   text,
@@ -195,6 +201,7 @@ function EndNode({
   spot,
   onToggle,
 }: {
+  disabled: boolean;
   className: string;
   label: string;
   text: string;
@@ -206,6 +213,7 @@ function EndNode({
     <button
       type="button"
       className={`node ${className}`}
+      disabled={disabled}
       aria-pressed={on}
       aria-label={`${label}: ${text}`}
       title={text}

@@ -365,3 +365,67 @@ test("simulator outage preserves editable drafts without submitting stale action
   await expect(draft).toHaveValue("");
   expect(writes).toHaveLength(1);
 });
+
+test("Talk refuses guesses and rechecks the surviving assignment after a correction", async ({ page }) => {
+  const bus = new StudioBus();
+  const simulator = new Simulator(bus);
+  simulator.start();
+  simulator.stop();
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#talk");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const draft = page.getByRole("textbox");
+  const log = page.getByRole("log");
+  await expect(button("Simulator")).toBeVisible();
+  await draft.fill("Can you make a playlist on Spotify?");
+  await expect(button("Assign")).toHaveCount(0);
+  await draft.press("Enter");
+  await expect(log.getByText(/No connected bot handles Spotify/)).toBeVisible();
+  await draft.fill("Dot, frobnicate wibble");
+  await button("Send").tap();
+  await expect(log.getByText(/couldn’t parse that. Nothing sent/)).toBeVisible();
+  await draft.fill("Muse review the homepage. Dot review the report.");
+  await expect(page.getByRole("heading", { name: "Draft · Simulator" })).toBeVisible();
+  await page.getByRole("button", { name: /Step 1: Review the homepage/ }).tap();
+  await draft.fill("Dot review the report.");
+  await expect(button("Assign")).toBeDisabled();
+  await expect(button("Send")).toBeDisabled();
+  await expect(page.getByText(/Assignment changed/)).toBeVisible();
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Dot review the report.");
+  expect(writes).toEqual([]);
+  await button("I’ve reviewed it").tap();
+  await expect(button("Dot on step 1. Change bot")).toBeVisible();
+  await button("Put the whiteboard away").tap();
+  await expect(button("Send")).toBeDisabled();
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Dot review the report.");
+  await button("Review draft").tap();
+  await expect(button("Dot on step 1. Change bot")).toBeVisible();
+  expect(writes).toEqual([]);
+  await button("Assign").tap();
+  await expect.poll(() => bus.store.messages.filter((entry) => entry.from === "operator").length).toBe(1);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain("/agents/dot/nudge");
+});
+
+test("a partial rehearsal never retries or wakes a paused recipient", async ({ page }) => {
+  const bus = new StudioBus();
+  const simulator = new Simulator(bus);
+  simulator.start();
+  simulator.stop();
+  bus.publish({ type: "agent.state", source: "simulator", agentId: "muse", kind: "muse",
+    stationId: "code-bench", status: "paused" });
+  await serve(bus);
+  const writes = trackWrites(page);
+  await page.goto("/#talk");
+  await expect(page.getByRole("button", { name: "Simulator", exact: true })).toBeVisible();
+  await page.getByRole("textbox").fill("Muse review the homepage. Dot review the report.");
+  await page.getByRole("button", { name: "Assign", exact: true }).tap();
+  await expect(page.getByRole("log").getByText(/Muse didn’t get/)).toBeVisible();
+  expect(bus.store.agents.get("muse")?.status).toBe("paused");
+  expect(bus.store.messages.filter((entry) => entry.from === "operator")).toMatchObject([{ agentId: "dot" }]);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain("/agents/dot/nudge");
+});

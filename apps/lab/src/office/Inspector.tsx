@@ -154,7 +154,7 @@ export function Inspector({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const note = text.trim();
-    if (note && !disconnected && !busy && bot.mood !== "away") void attempt(() => onNudge(note), onClose);
+    if (note && !disconnected && !busy && bot.mood !== "away" && bot.mood !== "paused") void attempt(() => onNudge(note), onClose);
   };
 
   const away = bot.mood === "away";
@@ -202,7 +202,7 @@ export function Inspector({
         <div className="now" aria-live="polite">
           <p className="now-task">{headline(bot)}</p>
           {disconnected ? <p id="inspector-place" className="now-place">Last known status. Reconnecting to the simulator…</p>
-            : !away && <p id="inspector-place" className="now-place">{paused ? `Nudging resumes ${bot.name}.` : where}</p>}
+            : !away && <p id="inspector-place" className="now-place">{paused ? `Resume ${bot.name} before sending a nudge.` : where}</p>}
           {bot.brief.length > 0 && bot.mood !== "idle" && !away ? (
             <div className="now-brief">
               {bot.brief.map((line, index) => (
@@ -228,7 +228,7 @@ export function Inspector({
               aria-describedby={paused ? "inspector-place" : undefined}
               disabled={away}
             />
-            <button type="submit" className="solid" disabled={disconnected || away || busy || !text.trim()}>
+            <button type="submit" className="solid" disabled={disconnected || away || paused || busy || !text.trim()}>
               Nudge
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10H17M11 4L17 10L11 16" /></svg>
             </button>
