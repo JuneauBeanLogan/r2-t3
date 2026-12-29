@@ -1,3 +1,5 @@
+import { boardSummary } from "@r2-t3/shared";
+import { nextBoardCard, type ResetCard } from "./board.ts";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync,
   mkdirSync, openSync, readSync, statSync,
@@ -5,7 +7,7 @@ import {
 import { isUtf8 } from "node:buffer";
 import { dirname } from "node:path";
 import { atomicWrite, decodeImage, encodeImage, retentionPolicy, type JournalImage, type RetentionEnv } from "./journal.ts";
-import type { Agent, JournalHealth, LabState, StudioEvent } from "@r2-t3/shared";
+import type { Agent, BoardCard, JournalHealth, LabState, StudioEvent } from "@r2-t3/shared";
 import { LabStore, TransitionError } from "./store.ts";
 import { newId, nowIso } from "./ids.ts";
 import { normalizeEvent } from "./normalize.ts";
@@ -28,6 +30,8 @@ interface VisibilityRecord {
 export class StudioBus {
   readonly store: LabStore;
   environments?: LabState["environments"];
+  private readonly cards: BoardCard[] = [];
+  private readonly evidence: readonly ResetCard[];
   private readonly listeners = new Set<BusListener>();
   private readonly eventListeners = new Set<EventListener>();
   private readonly modeListeners = new Set<ModeListener>();
@@ -49,7 +53,9 @@ export class StudioBus {
     retention?: RetentionEnv;
     reportJournal?: boolean;
     inspectOnly?: boolean;
+    boardEvidence?: readonly ResetCard[];
   } = {}) {
+    this.evidence = structuredClone(options.boardEvidence ?? []);
     this.retention = retentionPolicy(options.retention);
     this.reportJournal = !!options.reportJournal;
     this.store = new LabStore(options.mode);
@@ -99,6 +105,7 @@ export class StudioBus {
         recoveredTails: this.metrics.recoveredTails,
         seen: limit ? [...this.seen].slice(-limit) : [],
         store: this.store.image(limit, cutoff),
+        ...(this.cards.length && { board: this.cards }),
       };
       contents = encodeImage(data);
       if (Buffer.byteLength(contents) <= this.retention.maxBytes || !limit) break;
@@ -112,6 +119,7 @@ export class StudioBus {
 
   private loadImage(data: JournalImage) {
     this.store.restore(data.store);
+    if (data.board && data.board !== this.cards) this.cards.push(...data.board);
     this.position = data.logicalBytes;
     this.metrics.compactions = data.compactions;
     this.metrics.compactedAt = data.compactedAt;
@@ -150,6 +158,18 @@ export class StudioBus {
 
   refreshView(): void {
     if (this.modeListeners.size) notify(this.modeListeners, this.snapshot());
+  }
+
+  boardCards() { return structuredClone(this.cards); }
+
+  postBoardCard(input: unknown) {
+    if (this.store.mode !== "simulator") throw new TransitionError("T3 is read-only");
+    const card = nextBoardCard(this.cards, input, this.evidence);
+    this.append({ id: card.id, at: card.at, type: "board.card", card });
+    this.cards.push(card);
+    this.maintain();
+    this.refreshView();
+    return structuredClone(card);
   }
 
   publish(input: unknown): StudioEvent {
@@ -260,6 +280,7 @@ export class StudioBus {
 
   snapshot(): LabState {
     const state = this.store.snapshot();
+    if (this.cards.length) state.board = boardSummary(this.cards);
     if (this.logPath && (this.reportJournal || this.metrics.compactions)) state.journal = this.journalHealth;
     if (this.environments) state.environments = structuredClone(this.environments);
     return state;
@@ -303,7 +324,12 @@ export class StudioBus {
           if (!record || typeof record !== "object" || !("id" in record) || !("at" in record)) {
             throw new Error("missing journal identity");
           }
-          if (record.type === "thread.visibility") {
+          if (record.type === "board.card") {
+            if (this.store.mode !== "simulator") throw new TransitionError("Invalid board journal");
+            // The journal contains already committed evidence. Recheck all
+            // structural and sequence rules without requiring a live verifier.
+            this.cards.push(nextBoardCard(this.cards, record.card, [record.card]));
+          } else if (record.type === "thread.visibility") {
             this.store.applyVisibility(record);
           } else {
             const event = normalizeEvent(record);
@@ -348,7 +374,7 @@ export class StudioBus {
     if (this.recent.length > MAX_RECENT) this.recent.shift();
   }
 
-  private append(event: StudioEvent | VisibilityRecord): void {
+  private append(event: StudioEvent | VisibilityRecord | { id: string; at: string; type: "board.card"; card: BoardCard }): void {
     if (!this.logPath) return;
     mkdirSync(dirname(this.logPath), { recursive: true, mode: 0o700 });
     const fd = openSync(this.logPath, "a", 0o600);

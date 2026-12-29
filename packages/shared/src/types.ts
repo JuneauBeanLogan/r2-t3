@@ -141,7 +141,8 @@ export interface RunRef {
   runId: string;
 }
 
-export type BoardFamily = Exclude<ModelFamily, "studio" | "squad">;
+export const BOARD_FAMILIES = ["anthropic", "openai", "google", "xai", "studio", "human"] as const;
+export type BoardFamily = (typeof BOARD_FAMILIES)[number];
 export interface SquadSeat {
   agentId: string;
   modelFamily: BoardFamily;
@@ -152,15 +153,16 @@ interface BoardEntry {
   id: string;
   topicId: string;
   authorAgent: string;
-  modelFamily: ModelFamily;
+  modelFamily: BoardFamily;
   source: "simulator" | "t3" | "bridge";
-  artifactRef: string;
+  artifactRef?: string;
+  url?: string;
   text: string;
   at: string;
-  hop: 1 | 2 | 3;
+  hop: 0 | 1 | 2 | 3;
 }
 
-export type BoardCard = BoardEntry & (
+export type BoardCard = BoardEntry & ({ artifactRef: string } | { url: string }) & (
   | { type: "pitch" }
   | { type: "critique"; replyToId: string; modelFamily: BoardFamily }
   | { type: "squad_call"; lead: string; seats: [SquadSeat, SquadSeat, SquadSeat?]; gate: string; stopRule: string }
@@ -390,6 +392,7 @@ export const DEFAULT_FLEET: FleetNode[] = [
 ];
 
 export interface EnvironmentHealth {
+  lastSyncAt?: string;
   environmentId: string;
   label: string;
   status: "live" | "degraded" | "stale";
@@ -408,6 +411,7 @@ export interface JournalHealth {
 }
 
 export interface LabState {
+  board?: ReturnType<typeof boardSummary>;
   journal?: JournalHealth;
   environments?: EnvironmentHealth[];
   mode: "simulator" | "t3-live" | "t3-degraded";
@@ -486,3 +490,67 @@ export const STATIONS: Station[] = [
     y: 52,
   },
 ];
+
+// Office aliases describe a provider family, never an exact model or account.
+export type OfficeFamily = "opus" | "astra" | "neon" | "sol" | "unknown";
+export function officeFamily(family: unknown): OfficeFamily {
+  switch (family) {
+    case "anthropic": return "opus";
+    case "openai": return "astra";
+    case "google": return "neon";
+    case "xai": return "sol";
+    default: return "unknown";
+  }
+}
+
+export interface GroupProject {
+  builder: OfficeFamily;
+  reviewer: OfficeFamily;
+  reviewed: boolean;
+  remaining: number;
+}
+
+export function boardSummary(cards: readonly BoardCard[]) {
+  const projects: GroupProject[] = [];
+  const topics = new Map<string, BoardCard[]>();
+  for (const card of cards) {
+    if (!topics.has(card.topicId)) topics.set(card.topicId, []);
+    topics.get(card.topicId)!.push(card);
+  }
+  for (const topic of topics.values()) {
+    const head = topic.at(-1)!;
+    if (!head.hop) continue;
+    const call = [...topic].reverse().find(c => c.type === "squad_call" || !c.hop);
+    if (call?.type !== "squad_call") continue;
+    const build = call.seats.find(s => s?.role === "builder");
+    const verify = call.seats.find(s => s?.role === "verifier");
+    if (!build || !verify || build.agentId === verify.agentId) continue;
+    const builder = officeFamily(build.modelFamily);
+    const reviewer = officeFamily(verify.modelFamily);
+    if (builder === reviewer || builder === "unknown" || reviewer === "unknown") continue;
+    const reviewed = topic.some(c => c.type === "critique" && c.replyToId === call.id &&
+      c.authorAgent === verify.agentId && c.authorAgent !== call.authorAgent &&
+      c.modelFamily === verify.modelFamily && c.modelFamily !== call.modelFamily &&
+      ((!!call.artifactRef && c.artifactRef === call.artifactRef) || (!!call.url && c.url === call.url)));
+    projects.push({ builder, reviewer, reviewed, remaining: 3 - head.hop });
+  }
+  const recent = cards.slice(-3).reverse().map(card => ({
+    stage: card.type, owner: officeFamily(card.modelFamily), hop: card.hop,
+  }));
+  return { count: cards.length, projects, recent };
+}
+
+/** Fixed simulator rehearsal. Never accepts arbitrary author or target data. */
+export function groupCards(key: string, at: string): BoardCard[] {
+  const base = { source: "simulator" as const, topicId: key, at, artifactRef: "prototype-" + key };
+  return [
+    { ...base, type: "squad_call", id: key + "-build", authorAgent: "grok-bot", modelFamily: "xai",
+      hop: 1, text: "Build a studio prototype", lead: "grok-bot", gate: "Independent review",
+      stopRule: "Stop after critique", seats: [
+        { agentId: "grok-bot", modelFamily: "xai", role: "builder" },
+        { agentId: "duet", modelFamily: "anthropic", role: "verifier" },
+      ] },
+    { ...base, type: "critique", id: key + "-review", replyToId: key + "-build",
+      authorAgent: "duet", modelFamily: "anthropic", hop: 2, text: "Check narrow layouts before release" },
+  ];
+}

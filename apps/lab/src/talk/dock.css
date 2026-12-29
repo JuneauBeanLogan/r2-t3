@@ -1,0 +1,73 @@
+.dock-launch {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  color: var(--mint);
+  font-size: 14px;
+  min-height: 44px;
+}
+.dock-launch small { color: var(--soft); }
+.bot-dock {
+  margin: auto;
+  width: min(790px, 94vw);
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid #416078;
+  border-radius: 22px;
+  background: #0a1929;
+  color: var(--ink);
+  text-align: left;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.bot-dock::backdrop { background: #030b16ca; }
+.bot-dock header {
+  position: sticky;
+  top: 0;
+  background: #102439;
+  padding: 12px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.bot-dock small { color: var(--mint); font: 600 12px/1.5 var(--mono); }
+.bot-dock h2 { font-size: 21px; letter-spacing: -.03em; }
+.bot-dock button {
+  min-height: 44px;
+  min-width: 44px;
+  background: #18334a;
+  color: var(--ink);
+  border: 1px solid #39586d;
+  border-radius: 12px;
+}
+.bot-dock header button { font-size: 24px; }
+.dock-body { padding: 18px; display: grid; gap: 20px; font-size: 15px; }
+.dock-body > * { min-width: 0; }
+.dock-body input {
+  width: 100%;
+  margin-block: 8px;
+  min-height: 48px;
+  padding: 10px;
+  background: #06111e;
+  color: var(--ink);
+  border: 1px solid #597887;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.dock-examples, .dock-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dock-examples button { padding: 6px 10px; font-size: 14px; }
+.dock-result, .bot-dock li { display: grid; gap: 5px; padding: 14px; }
+.dock-result { border-left: 3px solid var(--amber); background: #ffbe720c; margin-block: 16px; }
+.dock-result strong, .bot-dock li small { color: var(--amber); }
+.bot-dock h3, .bot-dock label { font-weight: 600; font-size: 16px; }
+.dock-actions { margin-top: 10px; }
+.dock-actions code { padding: 5px 7px; background: #18334a; border-radius: 6px; }
+.bot-dock ul { list-style: none; margin: 0; padding: 0; border: 1px solid #354c60; border-radius: 14px; }
+.bot-dock li + li { border-top: 1px solid #354c60; }
+.bot-dock code, .bot-dock li span { color: var(--soft); font-size: 13px; }
+@media (min-width: 760px) {
+  .dock-body { grid-template-columns: 1fr 1fr; padding: 24px; gap: 24px; }
+}

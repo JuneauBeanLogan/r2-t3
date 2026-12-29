@@ -1,3 +1,4 @@
+import { groupCards } from "@r2-t3/shared";
 import { AGENT_KINDS, MODEL_FAMILIES, STATION_IDS, STUDIO_EVENT_TYPES } from "@r2-t3/shared";
 import type {
   AgentKind, AgentStatus, ApprovalDecision, ApprovalStatus, ComputerControlAction, LabState, StationId, StudioEvent,
@@ -138,4 +139,10 @@ export function postStatus(
     source: "studio-bus",
     payload: { agentId: agent.id, kind: agent.kind, stationId: agent.stationId, status },
   });
+}
+
+export async function postSimulatorGroup() {
+  for (const card of groupCards(crypto.randomUUID(), new Date().toISOString())) {
+    await post("/api/board/cards", card);
+  }
 }

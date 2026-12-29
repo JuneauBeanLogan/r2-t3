@@ -1,3 +1,4 @@
+import { BotDock } from "./BotDock.tsx";
 import { Fragment, memo, useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BotFigure } from "../BotFigure.tsx";
 import { PROFILES, type BotId } from "../bots.ts";
@@ -184,6 +185,7 @@ export function Talk({ lab, conversation, active, onVisit, writing, onSent, onDe
         greeting={welcomeLine(called, about, film?.addressed)}
         onExample={!about && !text && !draft.speech.listening ? tryExample : undefined}
       />
+      {active && !text && !draft.speech.listening && <BotDock />}
       <SummonStage performers={performers} />
       {writing && !text && (
         <p className="prompt-hint" role="status">Try “Grow a tiny garden” or “Launch a rocket”. For a video prompt, start with “Flow,” and describe a scene.</p>

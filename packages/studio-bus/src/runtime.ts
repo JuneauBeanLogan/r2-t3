@@ -127,7 +127,13 @@ export async function startStudio(env: NodeJS.ProcessEnv) {
       },
       onFailure: summary => { lastError = summary; },
       onStatus: status => {
-        if (status === "live") lastError = undefined;
+        if (status === "live") {
+          lastError = undefined;
+          if (fleet) {
+            health.lastSyncAt = new Date().toISOString();
+            changed = true;
+          }
+        }
         changed ||= health.status !== status || health.lastError !== lastError;
         health.status = status;
         health.lastError = lastError;

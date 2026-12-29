@@ -1,3 +1,6 @@
+import { BoardWall } from "./BoardWall.tsx";
+import { officeFamily } from "@r2-t3/shared";
+import { findAgent } from "../bots.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Cinema, Reel } from "../cinema/Cinema.tsx";
 import { OfficeFigure } from "./OfficeFigure.tsx";
@@ -53,6 +56,20 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
   onNudge: (bot: BotId, text: string) => Promise<void>;
   onTalkAbout: (bot: BotId) => void;
 }) {
+  const wide = useMedia("(min-width: 1100px) and (min-height: 640px)");
+  const [visitor, setVisitor] = useState<BotId>();
+  const count = lab.state.board?.projects.length;
+  useEffect(() => {
+    if (!wide || !active || !count) return;
+    setVisitor("grokbot");
+    const review = window.setTimeout(() => setVisitor("claude"), 2400);
+    const finish = window.setTimeout(() => setVisitor(undefined), 5000);
+    return () => { clearTimeout(review); clearTimeout(finish); setVisitor(undefined); };
+  }, [count, wide, active]);
+  const bots = useMemo(() => lab.bots.map((bot): Bot => ({
+    ...bot, family: officeFamily(findAgent(lab.state, bot.id)?.modelFamily),
+    ...(visitor === bot.id && !show?.run && bot.mood === "working" && { zone: "board" as const }),
+  })), [lab.bots, lab.state, visitor, show?.run]);
   const selected = lab.bots.find((bot) => bot.id === open);
   const close = useCallback(() => onPick(null), [onPick]);
   const [project, choose] = useState<Project>("rocket");
@@ -63,7 +80,7 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
   return (
     <div className="office" data-local={!!show || undefined}>
       <Floor
-        bots={lab.bots}
+        bots={bots}
         show={show}
         stack={stack}
         frozen={!active || show?.frozen || lab.link === "reconnecting"}
@@ -85,6 +102,7 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
           />
         ) : undefined}
       />
+      {wide && <BoardWall state={lab.state} link={lab.link} visiting={!!visitor || bots.some(b => b.zone === "board")} />}
       {active && stack.slot !== null && <Toolbox stack={stack} show={show} />}
     </div>
   );
@@ -102,6 +120,7 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
   onActivity?: () => void;
   sample?: boolean;
 }) {
+  const wide = useMedia("(min-width: 1100px) and (min-height: 640px)");
   const previous = useRef<ThreadActor[]>([]);
   const cast = useMemo(() => castThreads(lab.state, previous.current, follow), [lab.state, follow]);
   useLayoutEffect(() => { previous.current = cast; }, [cast]);
@@ -122,6 +141,7 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
     <div className="office" data-monitor>
       <Floor bots={bots} active={active} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} cast={cast}
         following={watching?.bot.id} frozen={stale || !active} />
+      {wide && !sample && <BoardWall state={lab.state} link={lab.link} visiting={bots.some(b => b.zone === "board")} />}
       <div className="studio-dock">
         {watching ? (
           <div className="room-report watching" data-stale={stale}>
@@ -432,6 +452,7 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
             data-pick={bot.id}
             data-mood={bot.mood}
             data-model={bot.threadLook}
+            data-family={bot.family}
             data-projectionist={operatorId === bot.id || undefined}
             data-lead={helper === bot.id && bot.mood === "working" || owner === bot.id || following === bot.id || undefined}
             data-following={following === bot.id || undefined}
@@ -447,6 +468,7 @@ function Floor({ bots, stack, selected, onOpen, onTalk, active, launch, inspect,
             } as React.CSSProperties}
           >
             <OfficeFigure id={bot.id} look={bot.threadLook} asleep={bot.mood === "paused" || bot.mood === "away" || bot.mood === "idle"} />
+            <span className="family-pin" aria-hidden="true" />
             {operatorId === bot.id && !drawing && <Reel />}
             {run && owner === bot.id && <Carry run={run} />}
             <span className="gesture" aria-hidden="true" />

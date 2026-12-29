@@ -284,3 +284,26 @@ it("soaks 2,000 interleaved requests through outages, three compactions and torn
   expect(studio.bus.snapshot()).toEqual(final);
   console.log(JSON.stringify({ outages, compacted, peak, finalBytes: diskBytes(), pending: final.approvals.length }));
 }, 30_000);
+
+it("advances freshness only after a complete sync and preserves the previous time during outages", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  vi.setSystemTime(new Date(at));
+  const f = fixture();
+  f.faults.add("fsd");
+  const { bus } = await f.start(["air", "fsd"]);
+  await f.probe("air", "fsd");
+  const times = () => bus.snapshot().environments!.map(h => h.lastSyncAt);
+  const first = new Date(at).toISOString();
+  expect(times()).toEqual([first, undefined]);
+  vi.setSystemTime(Date.parse(at) + 120000);
+  f.faults.clear();
+  f.faults.add("air");
+  await f.probe("air", "fsd");
+  const second = new Date().toISOString();
+  expect(times()).toEqual([first, second]);
+  vi.setSystemTime(Date.parse(at) + 180000);
+  f.faults.clear();
+  await f.probe("air", "fsd");
+  expect(times()).toEqual([new Date().toISOString(), new Date().toISOString()]);
+});

@@ -1,3 +1,4 @@
+import { BoardError } from "./board.ts";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { STATION_IDS, type StationId, type StudioEvent } from "@r2-t3/shared";
@@ -160,6 +161,11 @@ export function startServer(options: ServerOptions) {
         streams.open(res, typeof cursor === "string" ? cursor : null, path.searchParams.get("view") === "snapshot");
         return;
       }
+      if (path.pathname === "/api/board/cards" && req.method === "GET") {
+        if (bus.store.mode !== "simulator") throw new HttpError(409, "T3 is read-only");
+        sendJson(res, 200, { cards: bus.boardCards() });
+        return;
+      }
       if (req.method !== "POST") throw new HttpError(404, "not found");
 
       if (path.pathname === "/api/ingest") {
@@ -171,6 +177,10 @@ export function startServer(options: ServerOptions) {
       }
 
       if (bus.store.mode !== "simulator") throw new HttpError(409, "T3 is read-only");
+      if (path.pathname === "/api/board/cards") {
+        sendJson(res, 201, { card: bus.postBoardCard(await readJson(req)) });
+        return;
+      }
       if (path.pathname === "/api/demo/burst") {
         if (!demoBurst) throw new HttpError(409, "demo burst is unavailable");
         sendJson(res, 202, demoBurst());
@@ -233,7 +243,7 @@ export function startServer(options: ServerOptions) {
     } catch (error) {
       if (res.headersSent || res.destroyed) {
         res.destroy();
-      } else if (error instanceof HttpError || error instanceof TransitionError) {
+      } else if (error instanceof HttpError || error instanceof TransitionError || error instanceof BoardError) {
         sendJson(res, error.status, { error: error.message });
       } else if (error instanceof NormalizeError) {
         sendJson(res, 400, { error: error.message });
