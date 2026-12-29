@@ -1,0 +1,70 @@
+.brand .guide-trigger {
+  position: relative;
+  display: block;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  white-space: inherit;
+}
+.brand b { font-weight: inherit; position: relative; }
+.guide-trigger b::after {
+  content: "?";
+  position: absolute;
+  left: calc(100% + 7px);
+  top: 0;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--mint);
+  text-align: center;
+  line-height: 1.05;
+}
+.beta-guide {
+  width: min(420px, 92vw);
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: clamp(14px, 4vw, 22px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.beta-guide::backdrop { background: #020c19c9; }
+.beta-guide header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.beta-guide h2 { font-size: 20px; }
+.beta-guide h3 { font-size: 16px; margin: 16px 0 6px; }
+.beta-guide p, .beta-guide dt { color: var(--soft); }
+.beta-guide .guide-lock { color: var(--mint); margin-bottom: 6px; }
+.beta-guide .guide-warning { color: var(--amber); margin-top: 6px; }
+.beta-guide dl, .beta-guide ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.beta-guide dl { padding-block: 10px; border-block: 1px solid var(--line); }
+.beta-guide dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.beta-guide kbd {
+  display: inline-block;
+  min-width: 30px;
+  text-align: center;
+  font: 13px/24px var(--mono);
+  color: var(--ice);
+  background: var(--paper);
+  border-radius: 6px;
+}
+@container (max-width: 189px) {
+  .identity:has(.flow-ticket) .guide-trigger { min-width: 76px; font-size: 14px; }
+}

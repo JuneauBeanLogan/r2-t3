@@ -1,3 +1,5 @@
+import { BetaGuide } from "./BetaGuide.tsx";
+import { useKeyboardNav } from "./navigation/useKeyboardNav.ts";
 import { hostLabel } from "./office/environment.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { BotId } from "./bots.ts";
@@ -177,10 +179,14 @@ function Simulator({ lab }: { lab: Lab }) {
   );
 }
 
-function Brand({ compact }: { compact?: boolean }) {
+function Brand({ compact, onGuide }: { compact?: boolean; onGuide?: () => void }) {
+  const title = <><b>R2-T3:</b> <span>One Step Closer to JARVIS</span></>;
   return (
-    <h1 className={compact ? "visually-hidden" : "brand"}>
-      R2-T3: <span>One Step Closer to JARVIS</span>
+    <h1 aria-label="R2-T3: One Step Closer to JARVIS" className={compact ? "visually-hidden" : "brand"}>
+      {onGuide && !compact ? (
+        <button className="guide-trigger" type="button" aria-label="Beta Guide" aria-haspopup="dialog"
+          aria-keyshortcuts="?" onClick={onGuide}>{title}</button>
+      ) : title}
     </h1>
   );
 }
@@ -200,6 +206,9 @@ interface ShellProps {
 }
 
 function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, player, sample, children }: ShellProps) {
+  const [guide, setGuide] = useState(false);
+  const openGuide = useCallback(() => setGuide(true), []);
+  useKeyboardNav(tabs, lab.mode, select, openGuide);
   const previous = useRef(tab);
   useLayoutEffect(() => {
     const last = previous.current;
@@ -215,11 +224,12 @@ function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, pla
   return (
     <main className="app" data-tab={tab} data-playing={!!player || undefined}>
       <div className="identity">
-        <Brand compact={!!player} />
+        <Brand compact={!!player} onGuide={openGuide} />
         {player}
         <FlowTicket state={ticket} onOpen={() => { resume(); select("office"); }} />
       </div>
-      <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
+      {guide && <BetaGuide lab={lab} tabs={tabs} onClose={() => setGuide(false)} />}
+      <Connection onGuide={player ? openGuide : undefined} link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
       {tab === "office" && lab.state.environments && (
         <div className="host-health" role="status" aria-label="T3 environments">
           {lab.state.environments.map(host => (
@@ -243,7 +253,7 @@ function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, pla
   );
 }
 
-type ConnectionProps = Pick<Lab, "link" | "mode"> & { sample: boolean };
+type ConnectionProps = Pick<Lab, "link" | "mode"> & { sample: boolean; onGuide?: () => void };
 
 function connection({ link, mode, sample }: ConnectionProps) {
   if (sample) return ["T3 preview", "These example threads are read only. No T3 account is connected."];
@@ -263,7 +273,9 @@ function Connection(props: ConnectionProps) {
         type="button"
         aria-label={label}
         aria-describedby="connection-text"
-        onClick={() => setOpen((value) => !value)}
+        aria-haspopup={props.onGuide ? "dialog" : undefined}
+        aria-description={props.onGuide ? "Open Beta Guide" : undefined}
+        onClick={props.onGuide ?? (() => setOpen((value) => !value))}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
       >
