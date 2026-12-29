@@ -325,3 +325,72 @@
   .live-content { padding-right: max(var(--edge), var(--reach)); }
 }
 :root[data-keyboard=open] .live-view { --reach: 14px; mask-image: none; }
+
+.triage-hosts {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 4px;
+  margin-inline: -4px;
+  scrollbar-width: thin;
+}
+.triage-hosts button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 13px;
+  gap: 7px;
+  border-radius: 24px;
+  color: var(--ink);
+  border: 1px solid #a6d9ff40;
+  font-size: 14px;
+}
+.triage-hosts bdi {
+  max-width: min(38vw, 14em);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.triage-hosts b { font: 500 13px var(--mono); color: var(--soft); }
+.triage-hosts i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.triage-hosts i[data-health=live] { background: var(--mint); }
+.triage-hosts i[data-health=stale] { background: var(--coral); }
+.triage-hosts [aria-pressed=true] { border-color: var(--mint); background: #63ebce15; }
+.live-content > .triage-only {
+  margin: 2px 0;
+  width: auto;
+  min-height: 44px;
+  color: var(--soft);
+  font-size: 15px;
+}
+.triage-only span { color: var(--amber); font-size: 20px; }
+.live-content > .triage-only[aria-pressed=true] { color: var(--amber); box-shadow: inset 0 -2px; }
+.triage-notice {
+  margin-block: 8px 12px;
+  padding: 9px 12px;
+  border-inline-start: 3px solid var(--amber);
+  background: #ffbd6d0c;
+  color: var(--amber);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.triage-notice p + p { margin-top: 5px; }
+.triage-reference {
+  margin-left: var(--rail);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  font-size: 14px;
+}
+.triage-reference button { min-height: 44px; }
+.triage-reference code { user-select: all; -webkit-user-select: all; }
+.single-attention {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 9px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.single-attention input { accent-color: var(--amber); width: 18px; height: 18px; }

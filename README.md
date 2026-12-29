@@ -112,6 +112,12 @@ The authenticated `/api/state` and event stream include `environments`. Join age
 - **Current status plus new events.** The first connection lists active, unarchived threads and follows new events from that point. T3 decides which event types are available. Workflows can be off. An existing workflow question may only become visible after a new event.
 - **Connection loss.** A stale or reconnecting view retains its last snapshot. Check T3 Code for current state. After a history gap, some events may be missing even when the thread list is current.
 
+### Triage on a phone
+
+In **Activity** or **Threads**, swipe the host row and tap a machine to filter. Tap **All** to restore the fleet. Each count includes threads that need input or are blocked, plus one alert for an unavailable host. **All** also counts journal warnings. **Needs attention** keeps affected threads and activity from unavailable hosts in view. Journal warnings apply to the whole bus and remain visible for every selection.
+
+Expand a live thread and tap **Copy thread reference** to copy its environment-scoped `t3-thread://` identifier. This opaque reference is for matching observations in R2-T3. It contains no endpoint or credentials and does not open a T3 session. Review requests in T3 Code.
+
 ### Journal retention and recovery
 
 Each Studio Bus journal has one writer. Set these positive decimal integers in its environment. Zero, fractions and unsafe integers stop startup.

@@ -1,3 +1,4 @@
+import { hostLabel } from "./office/environment.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { BotId } from "./bots.ts";
 import { FlowTicket } from "./flow/Ticket.tsx";
@@ -219,12 +220,11 @@ function Shell({ lab, tab, select, tabs, ticket, resume, unread, previewing, pla
         <FlowTicket state={ticket} onOpen={() => { resume(); select("office"); }} />
       </div>
       <Connection link={lab.link} mode={lab.mode} sample={lab.link === "local" && (tab === "activity" || tab === "threads" || (tab === "office" && !!previewing))} />
-      {lab.state.environments && (
+      {tab === "office" && lab.state.environments && (
         <div className="host-health" role="status" aria-label="T3 environments">
           {lab.state.environments.map(host => (
             <span key={host.environmentId} data-live={lab.link === "live" && host.status === "live"}>
-              <bdi>{host.label}</bdi> · {lab.link === "live" ? host.status : "disconnected"}
-              {host.lastError && " · " + host.lastError}
+              <bdi>{hostLabel(host, lab.state.environments!)}</bdi> · {lab.link === "live" ? host.status : "disconnected"}
               {host.historyGapAt && " · History gap"}
             </span>
           ))}
