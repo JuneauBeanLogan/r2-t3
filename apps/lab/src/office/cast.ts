@@ -26,6 +26,9 @@ function presentation(agent: Agent, pending: boolean): { priority: number; mood:
   }
 }
 
+/** The words a thread's row uses for it, seated or not. */
+export const threadLabel = (agent: Agent, pending: boolean) => presentation(agent, pending).label;
+
 /** Characters are visual slots. A slot never determines a thread's identity or provider. */
 export function castThreads(state: LabState, previous: readonly ThreadActor[] = [], follow?: string | null): ThreadActor[] {
   const pending = new Set(state.approvals

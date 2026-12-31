@@ -2,13 +2,24 @@ import { useState } from "react";
 import { officeFamily, type LabState } from "@r2-t3/shared";
 import { localLab } from "../localLab.ts";
 import { postSimulatorGroup } from "../api.ts";
+import { Datapad } from "../hud/Hud.tsx";
+import type { HudModel } from "../hud/model.ts";
 import type { Link } from "../useLab.ts";
 import "./wall.css";
 
 const stages = { pitch: "Pitch", squad_call: "Squad formed", critique: "Critique", receipt: "Receipt", decision: "Decision" };
 const names = ["Air", "FSD", "Egghead", "Rushbox", "Slapshot", "Zamboni"];
 
-export function BoardWall({ state, link, visiting }: { state: LabState; link: Link; visiting?: boolean }) {
+interface WallProps { state: LabState; link: Link; visiting?: boolean }
+
+/** The desktop rail. The datapad leads and the wall follows in its own section. */
+export function BoardWall({ hud, active = true, ...wall }: WallProps & { hud?: HudModel; active?: boolean }) {
+  return <aside className="board-wall" aria-label="Shared Studio Board Wall">
+    {hud ? <Datapad model={hud} active={active}><WallSection {...wall} /></Datapad> : <WallSection {...wall} />}
+  </aside>;
+}
+
+export function WallSection({ state, link, visiting }: WallProps) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const simulation = state.mode === "simulator";
@@ -25,7 +36,7 @@ export function BoardWall({ state, link, visiting }: { state: LabState; link: Li
     } catch { setFailed(true); }
     finally { setPending(false); }
   }
-  return <aside className="board-wall" aria-label="Shared Studio Board Wall">
+  return <section className="wall-section">
     <small>{simulation ? "SIMULATOR" : "READ ONLY"} · {board?.count ?? 0} {board?.count === 1 ? "card" : "cards"}</small>
     <h2>Shared Studio Board Wall</h2>
     <div className="wall-roster">{families.map(f => <span key={f} data-family={f}>{f}</span>)}</div>
@@ -50,5 +61,5 @@ export function BoardWall({ state, link, visiting }: { state: LabState; link: Li
       <div data-family={project.reviewer}>Independent reviewer · {project.reviewer}</div>
       <small>{project.reviewed ? "Cross-family review recorded" : "Review pending"} · {project.remaining} {project.remaining === 1 ? "hop" : "hops"} left</small>
     </article>)}
-  </aside>;
+  </section>;
 }

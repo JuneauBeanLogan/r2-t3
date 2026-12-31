@@ -83,7 +83,10 @@ test("the clock stops offstage and resumes the same step, even in reduced motion
 test("custom prompts can queue, replay without resending, and share a scene with the menu", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", (request) => {
-    if (request.method() !== "GET" || new URL(request.url()).pathname.startsWith("/api/")) calls.push(request.url());
+    const { pathname, search } = new URL(request.url());
+    // The datapad reads the serving machine's load. That one request carries nothing from the page.
+    if (request.method() === "GET" && pathname === "/api/hud/host" && !search) return;
+    if (request.method() !== "GET" || pathname.startsWith("/api/")) calls.push(request.url());
   });
   await page.goto("/");
   await page.getByRole("combobox").selectOption("write");

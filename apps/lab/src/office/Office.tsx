@@ -1,4 +1,5 @@
-import { BoardWall } from "./BoardWall.tsx";
+import { BoardWall, WallSection } from "./BoardWall.tsx";
+import { Datapad, Glance, useHud } from "../hud/Hud.tsx";
 import { officeFamily } from "@r2-t3/shared";
 import { findAgent } from "../bots.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -72,6 +73,7 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
   })), [lab.bots, lab.state, visitor, show?.run]);
   const selected = lab.bots.find((bot) => bot.id === open);
   const close = useCallback(() => onPick(null), [onPick]);
+  const hud = useHud(lab, active, lab);
   const [project, choose] = useState<Project>("rocket");
   const launch = show && !show.run && !stack.director.watching && !stack.director.ticket && (
     <Launch show={show} project={project} choose={choose} onWrite={onWrite} />
@@ -79,6 +81,7 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
 
   return (
     <div className="office" data-local={!!show || undefined}>
+      <Glance model={hud} active={active} wide={wide}><WallSection state={lab.state} link={lab.link} /></Glance>
       <Floor
         bots={bots}
         show={show}
@@ -102,7 +105,8 @@ export function Office({ lab, show, stack, active, open, onPick, onNudge, onTalk
           />
         ) : undefined}
       />
-      {wide && <BoardWall state={lab.state} link={lab.link} visiting={!!visitor || bots.some(b => b.zone === "board")} />}
+      {wide && <BoardWall hud={hud} active={active} state={lab.state} link={lab.link}
+        visiting={!!visitor || bots.some(b => b.zone === "board")} />}
       {active && stack.slot !== null && <Toolbox stack={stack} show={show} />}
     </div>
   );
@@ -136,12 +140,18 @@ export function ThreadOffice({ lab, stack, active, follow, onRelease, onThreads,
   const bots = useMemo(() => cast.map(({ bot }) => bot), [cast]);
   const total = lab.state.agents.filter((agent) => agent.kind === "t3-thread").length;
   const attention = onActivity && !stale ? attentionCount(lab.state) : 0;
-  const alerts = attention + (attention === 1 ? " alert" : " alerts");
+  // The datapad beside this also counts hosts, history and the journal.
+  const alerts = attention + (attention === 1 ? " thread alert" : " thread alerts");
+  const hud = useHud(lab, active, { cast });
   return (
     <div className="office" data-monitor>
+      <Glance model={hud} active={active} wide={wide}>
+        {!sample && <WallSection state={lab.state} link={lab.link} />}
+      </Glance>
       <Floor bots={bots} active={active} stack={stack} selected={selected?.bot.id ?? null} onOpen={pick} cast={cast}
         following={watching?.bot.id} frozen={stale || !active} />
-      {wide && !sample && <BoardWall state={lab.state} link={lab.link} visiting={bots.some(b => b.zone === "board")} />}
+      {wide && (sample ? <aside className="board-wall" aria-label="Datapad"><Datapad model={hud} active={active} /></aside>
+        : <BoardWall hud={hud} active={active} state={lab.state} link={lab.link} visiting={bots.some(b => b.zone === "board")} />)}
       <div className="studio-dock">
         {watching ? (
           <div className="room-report watching" data-stale={stale}>

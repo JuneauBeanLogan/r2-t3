@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a heads-up datapad to The Office: alerts, crew or threads, approvals, board reviews, fleet machines, quotas and the serving host. It leads the desktop Board Wall rail and opens from a glance strip on phones. Every reading is labeled SIM, LIVE, STALE or HOST. Tokens, cost, quota resets, CI, PR and merge state show NOT REPORTED. The development and preview servers answer a read-only `GET /api/hud/host` with load, memory and uptime.
 - Moved simulation controls onto the worktable, desks and radio. The Views star previews each destination before you switch. Finished miniatures live on the windowsill.
 - Added in-office screenings from Talk and the projector. Local illustrated shorts play inline, with saveable MP4s on compatible devices. A separately approved Gemini render follows the same path and can also be reached through a private Tailscale Serve setup.
 - Added a filmstrip, live sketch and camera diagram to the Flow projector. Adjust supported camera directions directly in the diagram and reset without another request. A complete camera note can survive a failed ending.

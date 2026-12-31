@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import { directorPlugin } from "./server/director.ts";
+import { hudHostPlugin } from "./server/hudHost.ts";
 import { phoneAccess } from "./server/phone.ts";
 import { workspacePlugin } from "./server/workspace.ts";
 
@@ -67,8 +68,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const useBus = !studio && ((command === "serve" && !!credentials) || process.env.VITE_STUDIO_BUS === "true");
   return {
     appType: phone ? "mpa" : "spa",
+    // The phone gate comes with the director, so it runs before the host reading.
     plugins: [react(), director.plugin, socket && isPreview
-      ? workspacePlugin(labPort, socket, process.env.CODEX_PREVIEW_HOST) : undefined],
+      ? workspacePlugin(labPort, socket, process.env.CODEX_PREVIEW_HOST) : undefined, hudHostPlugin()],
     // Prebundle the worker-only codec during development. Discovering it
     // midway through the first screening would force a page reload.
     optimizeDeps: { include: ["mediabunny"] },
