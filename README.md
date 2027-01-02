@@ -13,7 +13,17 @@ See every coding agent you have running, find the one that is stuck, and answer 
 | The workshop at r2t3.dev | Playable demo. Keyboard, touch or controller. |
 | Monitor for real T3 Code threads | Runs from source. It only reads: it never starts, messages or stops a thread. |
 | Answering a real thread from a desk | Not yet. |
-| An app to download | Not yet. |
+| The workshop with your own threads | [Download the alpha](https://github.com/JuneauBeanLogan/r2-t3/releases). It only looks: it can't send anything to an agent. |
+
+## Run the workshop on your own threads
+
+You need Node 18 or newer, and T3 Code running on a Mac or Linux. Download `r2-t3-workshop.zip` from [Releases](https://github.com/JuneauBeanLogan/r2-t3/releases), then:
+
+```sh
+unzip r2-t3-workshop.zip
+cd r2-t3-workshop
+node r2t3.mjs
+```
 
 ## Run the monitor
 
